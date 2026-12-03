@@ -1,0 +1,44 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Transparency logs:\nkeeping a log honest
+** RFC 9162 tree
+*** leaf = SHA-256(0x00 || entry)
+*** node = SHA-256(0x01 || left || right)
+*** split at the largest power of two
+** Proofs
+*** Inclusion: entry at index in size n
+*** Consistency: size m is a prefix of size n
+*** about log2(n) hashes
+** Checkpoints
+*** origin, size, root, signed note
+*** never sign two inconsistent heads
+*** SCT and Maximum Merge Delay (CT)
+left side
+** Split views
+*** two consistent views, one per audience
+*** Cox client: keep (N, T), accept extensions only
+*** a lying log must keep lying
+** Watchers
+*** Monitors read every entry
+*** Witnesses cosign after a consistency proof
+*** Clients require a quorum
+** Deployments
+*** Certificate Transparency
+*** Sigstore Rekor
+*** Go checksum database
+*** Merkle Tree Certificates (draft)
+** Tiled logs
+*** 256-hash immutable tiles
+*** static-ct-api, Tessera
+@endmindmap

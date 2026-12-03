@@ -1,0 +1,39 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #FDEEEE
+    LineColor #B54A4A
+  }
+  :depth(1) {
+    BackgroundColor #B54A4A
+    FontColor white
+  }
+}
+</style>
+* Merkle proofs in Solidity:\naudit pitfalls
+** Leaf design
+*** 1 64-byte leaf hashed once\n(inner node as leaf)
+*** 2 abi.encodePacked\nwith two dynamic values
+*** 3 No claimant in the leaf
+*** 4 No chain id or contract\n(Across V2, critical)
+*** 5 Free index\n(sorted pairs: membership, not position)
+** Verifier
+*** 6 Empty multiproof is valid
+*** 7 OpenZeppelin 4.7.0 to 4.9.1\nmultiproof bug (GHSA-wprv-93r4-jj2p)
+*** Proof field outside the hash\n(BNB Chain bridge, IAVL)
+left side
+** Claim records
+*** 8 Record reset by a new root\n(KarmaAirdrop)
+*** Cumulative totals persist
+** Root management
+*** 9 Zero root trusted (Nomad)
+*** Open root setter (AmpleEarn C-01)
+** Fixes
+*** Double-hash with abi.encode
+*** Bind account, chain, contract, index
+*** Reject empty batches
+*** Pin and check the library version
+*** Guard claims during root updates
+*** Reject the zero root, authorise every setter path
+@endmindmap

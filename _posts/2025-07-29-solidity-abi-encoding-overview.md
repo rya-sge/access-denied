@@ -2,7 +2,7 @@
 layout: post
 title: Solidity ABI Encoding – Overview
 date: 2025-07-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: solidity ethereum blockchain
@@ -323,3 +323,5 @@ The mindmap below summarizes the article.
 ## Related articles
 
 - [SSZ vs RLP: How Ethereum Serialises Data on Each Layer]({{site.url_complet}}/2026/11/04/ssz-vs-rlp-ethereum-serialization/)
+- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
+- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)

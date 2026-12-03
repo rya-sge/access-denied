@@ -1,0 +1,11 @@
+Ran 8 tests for test/StateReader.t.sol:StateReaderTest
+[PASS] test_1_readsDecimals() (gas: 630491)
+[PASS] test_2_readsMappingEntry() (gas: 631491)
+[PASS] test_3_absentSlotCannotBeProvenWithTrieProof() (gas: 866486)
+[PASS] test_4_unhashedMappingKeyFails() (gas: 40206)
+[PASS] test_5_wrongHeaderRejected() (gas: 20779)
+[PASS] test_6_blockOutsideTheWindowGivesZero() (gas: 23631)
+[PASS] test_7_callerSuppliedStorageRootAcceptsAForgery() (gas: 58535)
+[PASS] test_8_chainedReaderRejectsTheSameForgery() (gas: 392496)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 11.11ms (21.16ms CPU time)
+Ran 1 test suite in 15.48ms (11.11ms CPU time): 8 tests passed, 0 failed, 0 skipped (8 total tests)

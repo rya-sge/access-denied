@@ -1,0 +1,43 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EAF2FB
+    LineColor #3A6EA5
+  }
+  :depth(1) {
+    BackgroundColor #3A6EA5
+    FontColor white
+  }
+}
+</style>
+* eth_getProof:\nreading state without trusting the RPC
+** Anchor
+*** block hash from an independent source
+*** keccak256(RLP(header)) = trusted hash
+*** stateRoot = header field 3
+** Account proof
+*** walk keccak256(address)
+*** [nonce, balance, storageRoot, codeHash]
+*** WETH: 9 nodes, 8 branches + leaf
+** Storage proofs
+*** walk keccak256(slot) from the proven storageRoot
+*** mapping slot hashed twice
+*** absence proves zero
+** Trie rules
+*** branch (17), extension, leaf
+*** hex-prefix nibbles
+*** nodes < 32 bytes embedded
+left side
+** On chain (OpenZeppelin)
+*** Blockhash: 256 blocks, then EIP-2935 8,191
+*** returns zero outside the window
+*** TrieProof: inclusion only
+** Verifier mistakes
+*** storage root from the caller
+*** unhashed or single-hashed key
+*** absence treated as an error or as valid
+** Uses
+*** Aave governance v3 DataWarehouse
+*** bridges and light clients
+@endmindmap

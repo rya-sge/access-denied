@@ -1,0 +1,23 @@
+header fields 21  RLP bytes 649
+keccak256(RLP(header)) 0x0993a51606a5738c247c5c0254f97bc0e3e9ddfd1e7f7eeb3224f8964b30fb20
+PASS header hash equals the trusted block hash
+PASS both providers report the same state root
+stateRoot (header field 3) 0x34a0f1aecd382f6ad075bbe6dfd836be4a3e304bd1954894bc203c89f97b9f8b
+account key keccak256(address) 0x8679e8eda65bd257638cf8cf09b8238888947cc3c0bea2aa2cc3f1c4ac7a3002
+accountProof nodes 9 sizes [532, 532, 532, 532, 532, 532, 372, 115, 115]
+account nonce 1 balance (wei) 2357004255612169694731212
+storageRoot 0x50aae2382f3d7e4abaa2103ba9b1c33ee4e9ac75a52905285731aeb3e13dd5b2  codeHash 0xd0a06b12ac47863b5c7be4185c2deaad1c61557033f56c7d4ea74429cbb25e23
+PASS claimed nonce, balance, storageHash and codeHash match the proven account
+balanceOf[pair] slot keccak256(abi.encode(pair, 3)) 0xb374801ace2c02f5db0425ab5920a2b7ed1d5a00abbcd395fda7530ba1d666c0
+PASS storage key 2 is the slot the reply names
+slot 2: trie key 0x405787fa12a823e0..., 7 nodes, value 18
+PASS slot 2: proven value equals the claimed value 18
+PASS storage key map is the slot the reply names
+slot map: trie key 0x78d312e00df8ea13..., 7 nodes, value 4992563741402177492304
+PASS slot map: proven value equals the claimed value 4992563741402177492304
+PASS storage key 5 is the slot the reply names
+slot 5: trie key 0x036b6384b5eca791..., 7 nodes, ABSENT 0
+PASS slot 5: proven value equals the claimed value 0
+PASS unhashed slot 2 used as the trie key is rejected (proof node 4281de1352d403f8… missing)
+PASS account proof against another root is rejected (root node missing from the proof)
+-- 11/11 PASS

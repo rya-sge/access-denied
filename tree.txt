@@ -1447,3 +1447,15 @@ _posts/2026-11-25-kg-local-search-index-sqlite-fts5.md
   assets/article/programmation/kg/kg-architecture-concept.puml   (concept -> .png, asset only)
   assets/article/programmation/kg/kg-index-update-workflow.puml   (workflow -> .png, asset only)
   in-section diagrams: inline Mermaid in the article (module flowchart, incremental index flowchart), no .puml
+
+_posts/2026-12-02-merkle-proofs-solidity-airdrop-audit.md
+  assets/article/blockchain/solidity/merkle-proof/2026-12-02-merkle-proofs-solidity-airdrop-audit-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article (claim path with the nine cases, 64-byte leaf tree, root-update sequence), no .puml
+
+_posts/2026-12-02-certificate-transparency-sigstore-log-honesty.md
+  assets/article/cryptographie/merkle-tree/2026-12-02-certificate-transparency-sigstore-log-honesty-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article (seven-leaf tree, split view, witness sequence), no .puml
+
+_posts/2026-12-02-eth-getproof-state-verification-step-by-step.md
+  assets/article/blockchain/ethereum/state-proofs/2026-12-02-eth-getproof-state-verification-step-by-step-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article (verification chain), no .puml

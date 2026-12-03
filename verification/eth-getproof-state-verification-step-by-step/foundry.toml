@@ -1,0 +1,12 @@
+# Pinned compiler and EVM. Run from this directory. See README.md.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+solc_version = "0.8.28"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 200
+offline = true

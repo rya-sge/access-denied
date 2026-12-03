@@ -2,12 +2,12 @@
 layout: post
 title: OpenZeppelin v5 Data - Overview
 date: 2025-07-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: solidity blockchain ethereum
 tags: solidity ethereum openzeppelin data
-description: "Data structures in OpenZeppelin Contracts v5: BitMaps, EnumerableMap, EnumerableSet, DoubleEndedQueue, CircularBuffer, Checkpoints, Heap and MerkleTree."
+description: "Data structures in OpenZeppelin Contracts v5.7: BitMaps, EnumerableMap and Set, DoubleEndedQueue, CircularBuffer, Checkpoints, Heap, MerkleTree, Accumulators."
 image: /assets/article/blockchain/solidity/2025-07-29-openzeppelin-data-structure-mindmap.png
 isMath: 
 ---
@@ -22,10 +22,11 @@ OpenZeppelin Contracts v5 is a robust and widely used smart contract library for
 - `Checkpoints`
 - `Heap`
 - `MerkleTree`
+- `Accumulators`
 
 Each data structure is tailored to specific use cases in blockchain applications, balancing efficiency, gas cost, and usability.
 
-See [OpenZeppelin V5 - data structure](https://docs.openzeppelin.com/contracts/5.x/api/utils#data_structures)
+See [OpenZeppelin V5 - data structure](https://docs.openzeppelin.com/contracts/5.x/api/utils#data_structures). The descriptions were checked against the source of v5.7.0, released on 29 July 2026; the [release table](#changes-across-v5-releases) lists what each minor version added.
 
 > This article comes primarily from OpenZeppelin and ChatGPT. I hope to make it more personal in the future.
 
@@ -105,9 +106,13 @@ function isWhitelisted(address user) external view returns (bool) {
 }
 
 function getWhitelisted(uint256 index) external view returns (address) {
-    return whitelist.at(index);
+    return whitelist.pos(index); // at(index) before v5.7.0
 }
 ```
+
+Since v5.7.0, `at` is deprecated in `EnumerableSet`, `EnumerableMap`, `DoubleEndedQueue` and `Checkpoints`, because its name "clashes with a keyword scheduled for inclusion in Solidity"; `pos` replaces it with the same behaviour. The order of values is not guaranteed and "may change when more values are added or removed".
+
+The library also warns that deleting a set from storage with `delete` "will likely result in data corruption, rendering the structure unusable". To empty a set, remove its elements one by one or call `clear`, added in v5.3.0.
 
 ------
 
@@ -185,11 +190,11 @@ To create a history of checkpoints define a variable type `Checkpoints.Trace*` i
 
 ### Description:
 
-`Heap` is a **priority queue** that always gives access to the highest (or lowest) value. It can be configured as a **min-heap** or **max-heap**, and is useful in **auctions, job queues, or game leaderboards**.
+`Heap` is a **priority queue** that always gives access to the highest-priority value. Priority is defined by a comparator: the default, `Comparators.lt`, treats smaller values as higher priority (a **min-heap**), and `Comparators.gt` gives a **max-heap**. The library provides one type, `Uint256Heap`, and is useful in **auctions, job queues, or game leaderboards**. It is available since v5.1.
 
 Heaps are represented as a tree of values where the first element (index 0) is the root, and where the node at index i is the child of the node at index (i-1)/2 and the parent of nodes at index 2*i+1 and 2*i+2. Each node stores an element of the heap.
 
-The structure is ordered so that each node is bigger than its parent. An immediate consequence is that the highest priority value is the one at the root. This value can be looked up in constant time (O(1)) at `heap.tree[0]`
+The structure is ordered so that, per the comparator, each node has lower priority than its parent. An immediate consequence is that the highest-priority value is the one at the root. This value can be looked up in constant time (O(1)) at `heap.tree[0]`.
 
 The structure is designed to perform the following operations with the corresponding complexities:
 
@@ -218,13 +223,52 @@ A tree is defined by the following parameters:
 - `Zero value`: The value that represents an empty leaf. Used to avoid regular zero values to be part of the tree.
 - `Hashing function`: A cryptographic hash function used to produce internal nodes. Defaults to [`Hashes.commutativeKeccak256`](https://docs.openzeppelin.com/contracts/5.x/api/utils/cryptography#Hashes-commutativeKeccak256-bytes32-bytes32-).
 
+The library's documentation adds several points a user has to handle:
+
+- **The root is not stored.** `setup`, `push` and `update` return the new root; a contract that needs past roots keeps them itself, for example in a mapping, `BitMaps` or `Checkpoints`.
+- **Leaves should be hashed.** "Hashing the leaf before calling this function is recommended as a protection against second pre-image attacks": a leaf of 64 bytes could otherwise be confused with an inner node. [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) reproduces this attack against `MerkleProof`.
+- **Parameters are fixed.** "Updating any of the tree's parameters after the first insertion will result in a corrupted tree."
+- **Updates race.** Since v5.3.0, `update` replaces an existing leaf, given an up-to-date proof. The documentation notes that this "is vulnerable to front-running": any `push` or `update` that lands first changes the root and invalidates the proofs of updates still in flight.
+- **Custom hashing limits proofs.** A tree may use a non-commutative hash function, but `MerkleProof` only verifies commutative ones, so such a tree needs its own verifier.
+
 ------
+
+## Accumulators
+
+```solidity
+import "@openzeppelin/contracts/utils/structs/Accumulators.sol";
+```
+
+`Accumulators`, added in v5.5.0, is a structure in memory rather than in storage. It concatenates a dynamic number of `bytes` buffers without copying each one on every step: it builds a linked list of references to the existing data and allocates the result once, in `flatten`. The library documentation gives this method a linear cost, against a quadratic cost for repeated concatenation. OpenZeppelin's own `RLP` encoder uses it.
+
+------
+
+## Changes across v5 releases
+
+The CHANGELOG of v5.7.0 records when each structure and feature arrived:
+
+| Version | Date | Data-structure changes |
+|---|---|---|
+| 5.0.0 | 5 October 2023 | `Checkpoints` moves from `utils` to `utils/structs`. |
+| 5.1.0 | 17 October 2024 | New `CircularBuffer`, `Heap` (with the `Comparators` library) and `MerkleTree`; new `EnumerableMap` types. |
+| 5.3.0 | 9 April 2025 | `clear` for `EnumerableSet` and `EnumerableMap`; `MerkleTree.update`. |
+| 5.4.0 | 17 July 2025 | `StringSet`, `BytesSet` and `BytesToBytesMap`; paginated `values` and `keys`. |
+| 5.5.0 | 31 October 2025 | `Checkpoints` variant with 256-bit keys and values; new `Accumulators`. |
+| 5.6.0 | 25 February 2026 | `Bytes4Set` and `Bytes4ToAddressMap`; non-reverting `try*` functions on `DoubleEndedQueue`. |
+| 5.7.0 | 29 July 2026 | `at` deprecated in favour of `pos`; paginated `values` on `DoubleEndedQueue`. |
 
 ## Conclusion
 
 OpenZeppelin’s data structures offer powerful building blocks for secure, efficient, and readable smart contracts. Understanding when and how to use them can greatly improve your smart contract design and reliability.
 
-OpenZeppelin Contracts v5 provides a data structure for each of these uses: `EnumerableSet` for whitelists, `Checkpoints` for tracking history, `CircularBuffer` and `Deque` for handling events, and `MerkleTree` for airdrops.
+OpenZeppelin Contracts v5 provides a data structure for each of these uses:
+
+- `EnumerableSet` for whitelists;
+- `Checkpoints` for tracking history;
+- `CircularBuffer` and `DoubleEndedQueue` for handling events;
+- `MerkleTree` for airdrops.
+
+Projects that upgrade to v5.7.0 should replace the deprecated `at` calls with `pos`.
 
 ## Annex
 
@@ -246,12 +290,22 @@ OpenZeppelin Contracts v5 provides a data structure for each of these uses: `Enu
 | **Heap** | A priority queue stored as a tree in an array, where the root at index 0 holds the highest-priority value, with O(1) peek and O(log n) insert and pop. |
 | **Merkle tree** | A complete binary tree of hashes whose root commits to all its leaves; OpenZeppelin's `MerkleTree` inserts leaves sequentially and updates the root. |
 | **Merkle proof** | The data that shows a leaf belongs to a tree whose root is known, verified with OpenZeppelin's `MerkleProof`. |
+| **Accumulators** | A memory structure that concatenates many `bytes` buffers with a single allocation, added in v5.5.0. |
+| **`pos`** | The v5.7.0 replacement for the deprecated `at` accessor of sets, maps, queues and checkpoints. |
 | **Zero value** | The value that represents an empty leaf in a `MerkleTree`, so that regular zero values are kept out of the tree. |
 
-## Reference
+## References
 
+- OpenZeppelin, [Contracts CHANGELOG at v5.7.0](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/CHANGELOG.md) (commit `cab19933c33c2ad1d4c7a84864a3601dddfd16f3`), and the library sources in `contracts/utils/structs/` at the same commit.
 - ChatGPT with the input "Write me an article about these different data strucutre available with openzeppelin v5. EnumerableSet DoubleEndedQueue CircularBuffer Checkpoints Heap MerkleTree If possible provide small example"
 - [OpenZeppelin V5 - data structure](https://docs.openzeppelin.com/contracts/5.x/api/utils#data_structures)
+
+### Related articles
+
+- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
+- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
+- [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
+- [Cyfrin First Fight 42 - Snowman Merkle Airdrop]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-42-snowman-merkle-aidrop/)
 
 ## Mindmap
 

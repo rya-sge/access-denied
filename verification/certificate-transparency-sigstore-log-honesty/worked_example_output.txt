@@ -1,0 +1,33 @@
+leaf hash of d3       61ca1139f6815841d5baf2d0d2d9bd9dfee97c898dd6f7ba0c0aa941ee6c01eb
+root of size 3        94fbd0dd836f50301692e6d0eade728ee19ec52bfff1606ed807c8575d5aaa19
+root of size 4        9799f307517ef517c2205df9b67762bf34756b20099fb7dfcce76bcebd273b2e
+root of size 7        98c97f0ba3175cd08b031dd084b9dc4e649b64d1a28e6ea694646503173ab587
+inclusion proof [c]   57c79f4f31ae029c5d4bd30b073c27c94df93438b2b4697e1e1eef5bc0394a41
+inclusion proof [g]   5a47662fd8a317d96049a3f9f47c55dc67ca66051baa3683dbb19b2fe09a07b0
+inclusion proof [l]   94afb8a2ca051c05458ea39dcd19b1bd68e7e33529f10b439d2a615a51f636e2
+PASS d3 is included in the tree of size 7
+PASS the same proof fails for d2
+consistency 3->7 items 4  4->7 items 1
+PASS size 3 is a prefix of size 7
+PASS size 4 is a prefix of size 7
+PASS the 4->7 proof is the hash l of the inclusion proof
+inner node h = H(0x01||c||d) ddbde80fccdeb3198ef69b8e1f0934fbce296c6babfb738574a4f62972266793
+inner node k = H(0x01||g||h) 9799f307517ef517c2205df9b67762bf34756b20099fb7dfcce76bcebd273b2e
+PASS 3->7 by hand: H(g, c) is the size-3 root and H(H(g, H(c, d)), l) the size-7 root
+PASS both views have size 7 and different roots
+PASS both views extend the same size-4 head
+PASS B's own 7->8 proof verifies against B's head
+PASS a witness holding A's head rejects B's size-8 head
+PASS Cox client: update accepted, then record 5 accepted
+PASS Cox client: B's record 5 fails against the cached head of A
+PASS victim's client accepts view B and B's record 5, then rejects A's size-8 head
+---- checkpoint ----
+example.org/article-log
+7
+mMl/C6MXXNCLAx3QhLncTmSbZNGijm6mlGRlAxc6tYc=
+
+— example.org/article-log 2fHXKGlFRQ83JsWRKVXSdoN0z4tB+n1E4dCn/IOoiksecc///p9MqofpsVVAsPYS9Tq62N/NXUQCy1SCcsU5/xmjDQI=
+--------------------
+vkey example.org/article-log+d9f1d728+AQ3rY1KLQNDTaw5Jb0mxnnLhUQUurmYO859XDvkrG0Aj
+PASS Ed25519 signature over the note text verifies
+-- 14/14 PASS

@@ -1,0 +1,27 @@
+No files changed, compilation skipped
+
+Ran 9 tests for test/ProofAndRoot.t.sol:ProofAndRootTest
+[PASS] test_6_emptyMultiproofEarnsFee() (gas: 466558)
+[PASS] test_6_fix_rejectEmptyBatch() (gas: 439597)
+[PASS] test_7_v483_acceptsForgedLeaf() (gas: 563547)
+[PASS] test_7_v496_rejectsForgedLeaf() (gas: 566474)
+[PASS] test_7_v570_rejectsForgedLeaf() (gas: 566111)
+[PASS] test_8_doubleClaimAcrossRootUpdate() (gas: 519176)
+[PASS] test_8_fix_pauseGuardOnClaim() (gas: 496117)
+[PASS] test_9_fix_rejectZeroRoot() (gas: 357670)
+[PASS] test_9_zeroRootProcessesUnprovenMessage() (gas: 373622)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 1.37ms (2.02ms CPU time)
+
+Ran 9 tests for test/Leaf.t.sol:LeafTest
+[PASS] test_1_fix_doubleHashedLeafRejectsInnerNode() (gas: 293802)
+[PASS] test_1_innerNodeAcceptedAsSingleHashedLeaf() (gas: 281920)
+[PASS] test_2_packedCollision() (gas: 694520)
+[PASS] test_3_anyoneClaimsAnonymousLeaf() (gas: 290198)
+[PASS] test_3_fix_accountInLeafIsPaid() (gas: 301940)
+[PASS] test_4_fix_leafBoundToChainAndContract() (gas: 590245)
+[PASS] test_4_sameRootReplaysOnAnotherChain() (gas: 589207)
+[PASS] test_5_freeIndexDoubleClaim() (gas: 341340)
+[PASS] test_5_sortedPairsDoNotEncodePosition() (gas: 1337)
+Suite result: ok. 9 passed; 0 failed; 0 skipped; finished in 1.82ms (1.77ms CPU time)
+
+Ran 2 test suites in 2.87ms (3.19ms CPU time): 18 tests passed, 0 failed, 0 skipped (18 total tests)
