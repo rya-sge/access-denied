@@ -2,7 +2,7 @@
 layout: post
 title:  Solana Core Concept
 date:   2024-09-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: blockchain solana
@@ -273,3 +273,8 @@ pub fn invoke_signed(
 Learn more about [Cross Program Invocation](https://solana.com/docs/core/cpi) here.
 
 Reference: [Solanacookbook.com/core-concepts/cpi.html#facts](https://solanacookbook.com/core-concepts/cpi.html#facts)
+
+## Related articles
+
+- [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)
+- [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)

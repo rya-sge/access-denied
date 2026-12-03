@@ -2,7 +2,7 @@
 layout: post
 title: "Merkle Patricia Forestry on Cardano — How It Differs From Other Merkle Trees"
 date:   2026-08-28
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: blockchain
@@ -522,3 +522,5 @@ The second point is what makes concurrent writers hard under eUTXO. Two parties 
 - [Writing Cardano Smart Contracts with Aiken]({{site.url_complet}}/2026/07/16/aiken-smart-contracts-cardano/)
 - [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/)
 - [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
+- [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/)
+- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)

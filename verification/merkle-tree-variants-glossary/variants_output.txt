@@ -1,0 +1,21 @@
+PASS no prefixes: 64-byte leaf tree [H(a)||H(b)] has the root of tree [a, b] (root 44147676c4d8f0ee...)
+PASS RFC 9162 prefixes: the same trick gives a different root
+PASS Bitcoin: [1..6] and [1..6,5,6] give the same root (root 8d94f7b326997cb9...)
+PASS RFC 9162: the same two lists give different roots
+PASS MMR: 13 leaves form peaks of 8, 4 and 1 ([8, 4, 1])
+PASS MMR: 6 leaves form peaks of 4 and 2 (Todd's two-mountain example)
+PASS MMR: 14 leaves form peaks of 8, 4 and 2 (Todd's three-mountain example)
+PASS BLAKE3 left subtree (in whole chunks) = RFC 9162 k, for 2 to 4096 chunks
+PASS BLAKE3: a 5-chunk input puts 4 chunks on the left
+PASS SMT: one precomputed default digest per height, 257 for heights 0 to 256 (empty root a45c21aea4f50a10...)
+PASS SMT: setting one key changes the empty root
+PASS SMT: its membership proof is 256 siblings and recomputes the root
+PASS SMT: another key's absence proof (empty leaf, 256 siblings) recomputes the same root (paths split at depth 1)
+PASS SMT: the same proof with the leaf set to 'present' fails
+PASS git: blob 'what is up, doc?' has id bd9dbf5a... (bd9dbf5aae1a3862dd1526723246b20206e5fc37)
+PASS indexed tree: 7 is absent, shown by the leaf (5, next 9) ((1, 5, 50, 9))
+PASS indexed tree: 9 is present, so no leaf has low < 9 < next
+PASS concurrent tree: the stale proof for leaf 0 fails after the write to leaf 2
+PASS concurrent tree: 0 XOR 2 = 010b, one leading zero, patch the proof node at depth 2
+PASS concurrent tree: the patched proof reaches the current root
+-- 20/20 PASS

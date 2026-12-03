@@ -1459,3 +1459,16 @@ _posts/2026-12-02-certificate-transparency-sigstore-log-honesty.md
 _posts/2026-12-02-eth-getproof-state-verification-step-by-step.md
   assets/article/blockchain/ethereum/state-proofs/2026-12-02-eth-getproof-state-verification-step-by-step-mindmap.puml   (mindmap -> .png, cover image)
   in-section diagrams: inline Mermaid in the article (verification chain), no .puml
+
+_posts/2026-12-03-merkle-tree-variants-glossary.md
+  assets/article/cryptographie/merkle-tree/2026-12-03-merkle-tree-variants-glossary-mindmap.puml   (level mindmap -> .png, cover image)
+  assets/article/cryptographie/merkle-tree/2026-12-03-merkle-tree-variants-glossary-themes.puml   (theme mindmap -> .png)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-03-non-membership-proofs-sparse-vs-indexed-merkle-trees.md
+  assets/article/cryptographie/merkle-tree/2026-12-03-non-membership-proofs-sparse-vs-indexed-merkle-trees-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts.md
+  assets/article/blockchain/solana/compression/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml

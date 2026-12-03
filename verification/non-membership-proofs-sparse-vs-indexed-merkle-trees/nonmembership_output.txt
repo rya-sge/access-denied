@@ -1,0 +1,52 @@
+== Sparse Merkle tree, depth 8, keys 3, 77, 200
+   empty-tree root   8e4b3745e5f2f7d4
+   root              472435c03905b4e4
+PASS membership of key 77 = 2222
+PASS wrong value for key 77 is rejected
+PASS non-membership of key 100 (empty leaf at index 100)
+PASS non-membership of key 77 is rejected
+   key 100: path bits 01100100 (read from the right), non-default siblings at heights [5, 6, 7]
+   full proof 8 x 32 = 256 bytes; compressed: bitmap 11100000 + 3 x 32 = 96 bytes
+PASS compressed proof decompresses to the full proof
+PASS compressed proof with an extra unused sibling is rejected
+PASS same keys inserted in another order give the same root (history independence)
+PASS naive encoding: storing value 0 at key 42 leaves the empty-tree root unchanged
+PASS so key 42 'absent' verifies although 42 was written
+PASS encoding H(0x00, key, value): storing 0 changes the root
+
+== Indexed Merkle tree, depth 3: genesis keys 0 and 1, then insert 30, 10, 20, 50
+   leaf 0: value  0  next_value  1  next_index 1   hash b720b646d6f63afe
+   leaf 1: value  1  next_value 10  next_index 3   hash fcc21852be26d1f3
+   leaf 2: value 30  next_value 50  next_index 5   hash e9703f63072d5a93
+   leaf 3: value 10  next_value 20  next_index 4   hash 7183bbccb385a951
+   leaf 4: value 20  next_value 30  next_index 2   hash bf7112ad49420d0f
+   leaf 5: value 50  next_value  0  next_index 0   hash 71ecf560b1fecf1e
+   root              155d295d26202d6b
+PASS following next_index from leaf 0 visits the values in sorted order (0 -> 1 -> 10 -> 20 -> 30 -> 50)
+PASS non-membership of 25: low leaf (20, next 30) at index 4
+PASS non-membership of 60: low leaf 50 points to infinity
+PASS membership of 20 at index 4
+
+== Broken verifiers (each one accepts a false 'absent' claim that the correct one rejects)
+PASS correct verifier rejects leaf 20 as the low leaf of 20
+PASS verifier using low <= key accepts it: 20 is 'absent'
+PASS correct verifier rejects the empty leaf at index 7 as a low leaf
+PASS verifier without the empty-leaf check accepts it: 20 is 'absent'
+PASS the same forgery works for every key, here 30 and 50
+PASS correct verifier rejects an invented low leaf (19, next 21)
+PASS verifier that skips the membership proof accepts it
+PASS correct verifier rejects (10, next 20, next_index 0) as the low leaf of 30
+PASS verifier testing next_index == 0 alone accepts it: 30 is 'absent'
+
+== Inserting 25 into the worked-example tree
+   leaf 4: (20, 30, 2) -> (20, 25, 6)
+   leaf 6: empty -> (25, 30, 2)
+   root 155d295d26202d6b -> 783b949705c18b53
+PASS inserting 25 changes leaf 4 to (20, 25, 6) and fills leaf 6 with (25, 30, 2)
+
+== Order and cost
+PASS indexed tree: same set inserted in another order gives another root (no history independence)
+   sparse, key = 254-bit field element           depth 254: 254 node hashes per proof
+   indexed, Aztec docs                           depth  32: 32 node hashes per proof
+   indexed, Aztec code NULLIFIER_TREE_HEIGHT     depth  42: 42 node hashes per proof
+-- 25/25 PASS

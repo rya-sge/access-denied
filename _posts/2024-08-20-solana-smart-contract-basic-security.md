@@ -2,7 +2,7 @@
 layout: post
 title:  Solana Programs - Basic Security with Anchor
 date:   2024-08-20
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: blockchain security solana 
@@ -424,3 +424,4 @@ pub struct Example<'info> {
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
 - [Bio's Voter Stake Registry - Vote-Escrow Governance on Solana with spl-governance]({{site.url_complet}}/2026/09/18/bio-voter-stake-registry-vote-escrow-spl-governance/)
 - [Three Launchpad Bugs from the Bio Protocol Solana Audits - Stranded Supply, Refund Races and Dust Denial of Service]({{site.url_complet}}/2026/09/22/bio-launchpad-solana-audit-findings/)
+- [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)

@@ -1,0 +1,49 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EAF4EC
+    LineColor #3F7F56
+  }
+  :depth(1) {
+    BackgroundColor #3F7F56
+    FontColor white
+  }
+}
+</style>
+* Merkle tree variants
+** Beginner
+*** Cryptographic hash function
+*** Merkle tree
+*** Leaf
+*** Inner node
+*** Merkle root
+*** Inclusion proof
+*** Arity
+*** Tree authentication
+*** Content addressing
+*** Append-only log
+** Intermediate
+*** Domain separation
+*** RFC 9162 Merkle Tree Hash
+*** Consistency proof
+*** Anti-entropy tree
+*** Merkle Mountain Range
+*** Incremental Merkle tree
+*** Merkle DAG
+*** Git object graph
+*** Merkle Patricia trie
+*** BLAKE3 tree mode
+left side
+** Advanced
+*** Last-node duplication
+*** Layer separation
+*** Non-membership proof
+*** Sparse Merkle tree
+*** Indexed Merkle tree
+*** Jellyfish Merkle tree
+*** Concurrent Merkle tree
+*** Stateless client
+*** Verkle tree
+*** Binary state tree
+@endmindmap

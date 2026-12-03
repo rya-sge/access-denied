@@ -2,7 +2,7 @@
 layout: post
 title: "SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)"
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -282,3 +282,4 @@ The trade-off pays off when the application values the minimal-assumption securi
 - [The SHA-3 Standard (FIPS 202) — A Second Family of Hash Functions]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/)
 - [Post-Quantum Cryptography in 2026 — The Algorithms, What They Do and Who Deploys Them]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-algorithms-overview/)
 - [Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/)
+- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)

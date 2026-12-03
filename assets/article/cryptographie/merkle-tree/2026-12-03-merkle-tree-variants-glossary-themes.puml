@@ -1,0 +1,52 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EAF4EC
+    LineColor #3F7F56
+  }
+  :depth(1) {
+    BackgroundColor #3F7F56
+    FontColor white
+  }
+}
+</style>
+* Merkle tree variants\nby theme
+** Building blocks
+*** Cryptographic hash function\n//fixed-length digest, hard to collide//
+*** Merkle tree\n//parents hash their children's hashes//
+*** Leaf\n//bottom node holding one item//
+*** Inner node\n//hash of its children's hashes//
+*** Merkle root\n//one hash committing to every item//
+*** Inclusion proof\n//sibling hashes from leaf to root//
+*** Arity\n//children per inner node//
+** Logs and append-only growth
+*** Append-only log\n//entries only added at the end//
+*** RFC 9162 Merkle Tree Hash\n//split at largest power of two//
+*** Consistency proof\n//old tree is a prefix of new//
+*** Merkle Mountain Range\n//forest of perfect trees, bagged peaks//
+*** Incremental Merkle tree\n//fixed depth, filled left to right//
+*** Concurrent Merkle tree\n//patches stale proofs from a change log//
+** Keeping the tree unambiguous
+*** Domain separation\n//distinct prefixes for leaves and nodes//
+*** Layer separation\n//node level inside every hash//
+*** Last-node duplication\n//bitcoin's odd-level copy, two lists one root//
+left side
+** Proving absence
+*** Non-membership proof\n//shows a key is not in the set//
+*** Sparse Merkle tree\n//one leaf per possible key hash//
+*** Indexed Merkle tree\n//leaves form a sorted linked list//
+*** Merkle Patricia trie\n//radix-16 trie over hashed keys//
+*** Jellyfish Merkle tree\n//radix-16, version-keyed nodes on disk//
+** Content addressing and hashing
+*** Content addressing\n//data named by its hash//
+*** Merkle DAG\n//hash-linked graph, no shape rules//
+*** Git object graph\n//objects named by sha-1 of header and content//
+*** BLAKE3 tree mode\n//hash function built as a tree//
+*** Tree authentication\n//one root authenticates many one-time keys//
+*** Anti-entropy tree\n//finds keys that differ between replicas//
+** State at scale
+*** Stateless client\n//verifies blocks with shipped witnesses//
+*** Verkle tree\n//vector commitments instead of hashes//
+*** Binary state tree\n//one binary tree for all state//
+@endmindmap

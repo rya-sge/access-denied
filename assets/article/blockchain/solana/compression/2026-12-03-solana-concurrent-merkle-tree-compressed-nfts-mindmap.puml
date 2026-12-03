@@ -1,0 +1,52 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF0FB
+    LineColor #5B4FB5
+  }
+  :depth(0) {
+    BackgroundColor #5B4FB5
+    FontColor white
+  }
+  :depth(1) {
+    BackgroundColor #D9D5F5
+  }
+}
+</style>
+* SPL concurrent Merkle tree
+** Problem
+*** One root, many writers
+*** Each write invalidates proofs in flight
+** Change log buffer
+*** Ring of recent writes
+*** Leaf index, new path, root after
+*** Power-of-two size
+** Fast-forwarding
+*** XOR of leaf indices
+*** Swap one node per later write
+*** Leaf changed: LeafContentsModified
+*** Final check: current root
+** Root is a hint
+*** Unknown root: full replay
+*** Insert: RootNotFound
+*** Guaranteed window: buffer - 1
+left side
+** Appends
+*** Rightmost proof
+*** Trailing zeros give the meeting level
+*** No proof needed
+** Canopy
+*** Top N levels cached
+*** 2^(N+1) - 2 nodes
+*** Depth above 24 needs it
+** Sizing
+*** Depth: capacity
+*** Buffer: proof age
+*** Canopy: proof length
+** Program on top
+*** Check the tree address
+*** Authority as a PDA
+*** What the leaf hashes
+*** Indexer for proofs
+@endmindmap

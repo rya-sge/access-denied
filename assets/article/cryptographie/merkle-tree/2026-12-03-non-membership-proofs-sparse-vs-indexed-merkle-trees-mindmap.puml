@@ -1,0 +1,46 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Proving absence\nin a Merkle tree
+** Why it is hard
+*** a plain tree proves positions, not gaps
+*** the position must depend on the key or on order
+** Sparse Merkle tree
+*** one leaf per possible key
+*** empty subtrees = precomputed defaults
+*** absent = empty leaf at index k
+*** compressed proof: bitmap + non-default siblings
+*** same root for any insertion order
+*** depth 254 for a field element
+** Indexed Merkle tree
+*** sorted linked list in the leaves
+*** leaf = (value, next_value, next_index)
+*** absent = low leaf with low < key < next
+*** insert: update low leaf, fill a free leaf\n(Aztec: append)
+*** depth 42 for Aztec nullifiers
+left side
+** Circuit cost
+*** sparse: 254 hashes per path
+*** indexed: tree height + 2 range checks
+*** Aztec docs: 2032 vs 327 hashes for 4 inserts
+** Verifier checks
+*** strict low < key
+*** reject the empty low leaf
+*** prove the low leaf's membership
+*** empty value never storable
+*** use every proof element
+** Where it is used
+*** revocation and key transparency
+*** Verdict transparency dictionary
+*** Aztec nullifier and public data trees
+@endmindmap

@@ -1,0 +1,23 @@
+PASS keccak256('') = c5d24601…a470 (Keccak, not SHA3-256)
+PASS empty root equals the plain tree of 8 zero leaves
+PASS 6 appends: root and rightmost proof equal the plain tree after each (root 9928fce3)
+PASS appending at index 6 takes the old path's node at level 1, X6 (trailing_zeros(6) = 1)
+PASS after the cyan write, the orange proof fails a plain check against the new root
+PASS the orange write still succeeds: one proof node swapped at index 1 (X5 -> X5c) (critbit indices [1], root b619ecaa)
+PASS rewriting a leaf from its old value is refused (LeafContentsModified)
+PASS a leaf changed and changed back: the old proof for the old value is accepted
+PASS set_leaf with a root that never existed, but a current proof, succeeds
+PASS insert_or_append with an unknown root is refused (RootNotFound)
+PASS after 8 writes the original root is no longer in the buffer of 8
+PASS set_leaf with that stale proof still succeeds: the full-buffer replay rebuilt proof[3]
+PASS buffer full: Rs is gone and the oldest stored entry is the write on index 2
+PASS the replay starts after the oldest entry, so the write on index 2 is not applied (InvalidProof)
+PASS applying that entry too would have produced a valid proof
+PASS with 7 changes since the proof (buffer 8) the root is found and the write succeeds
+PASS 8 requests built against the same root (buffer 8) all succeed, as lib.rs documents
+PASS canopy of 2 levels: 6 nodes accepted (2^(N+1)-2)
+PASS canopy of 7 nodes, the doc comment's 2^(N+1)-1, is refused
+PASS canopy fills the top 2 proof nodes of leaf 3
+PASS replace with a 2-node proof plus canopy succeeds
+PASS depth 24, buffer 1024: change logs 827,392 bytes, rightmost proof 808 bytes (tree 828,224 bytes + 56-byte header)
+-- 22/22 PASS
