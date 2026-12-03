@@ -1,0 +1,23 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+title Adding ticket 25 to the chain of cards (indexed Merkle tree)\nstart cards 0 and 1 (pages 0 and 1) left out
+rectangle "Card 10 (page 3)\nnext: 20" as C10
+rectangle "Card 20 (page 4)\nbefore: next 30\nafter: next 25" as C20 #E6DDF7
+rectangle "NEW card 25 (page 6)\nnext: 30\n(copied from card 20)" as C25 #7A5BB5;text:white
+rectangle "Card 30 (page 2)\nnext: 50\n(unchanged)" as C30
+rectangle "Card 50 (page 5)\nnext: nobody\n(end of the line)" as C50
+C10 -right-> C20
+C20 -down-> C25 : after: next 25
+C20 .right.> C30 : before: next 30
+C25 -up-> C30 : next 30
+C30 -right-> C50
+note bottom of C50
+  The checker checks both changes
+  and works out the new seal itself.
+end note
+@enduml

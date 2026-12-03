@@ -1,0 +1,22 @@
+@startuml
+title One ID card, start to finish
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam ArrowColor #7A5BB5
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+rectangle "Card office" as O
+rectangle "Keeper\n(public notebook)\n3. new page, new signed top code" as K
+rectangle "Witnesses" as W
+rectangle "Visitor's checker\n5. checks card, receipt and stamps" as V
+rectangle "Bakery" as B
+O -down-> K : 1. card sent
+K -up-> O : 2. stamped promise
+K -right-> W : 4. top code + growth proof
+W -left-> K : 4. stamps
+K -down-> V : 5. receipt + signed top code
+W -down-> V : 5. stamps
+B -right-> K : 6. reads the new pages
+@enduml

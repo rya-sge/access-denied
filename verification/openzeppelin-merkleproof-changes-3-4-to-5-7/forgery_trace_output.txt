@@ -1,0 +1,10 @@
+loop lines found in src/vendor/oz-v4.8.3/MerkleProof.sol (both functions): ok
+length check: 1 + 2 - 1 == 2: passes
+| step | flag | a | b | hashes[i] written | proofPos after |
+|---|---|---|---|---|---|
+| 0 | true | leaves[0] = LEAF | hashes[0] (not written yet: 0) = 0 | hashes[0] = H(LEAF, 0) | 0 |
+| 1 | false | hashes[1] (not written yet: 0) = 0 | proof[0] = x | hashes[1] = H(0, x) | 1 |
+returned root: H(0, x)
+LEAF appears in the returned root: False
+proofPos = 1, proof.length = 2: 4.9.2 check proofPos == proofLen fails
+-- trace checks: PASS

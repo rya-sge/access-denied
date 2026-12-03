@@ -378,3 +378,7 @@ Verification: [`variants.py`](https://github.com/rya-sge/access-denied/tree/main
 - [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
 - [OpenZeppelin v5 Data - Overview]({{site.url_complet}}/2025/07/29/openzeppelin-data-structure/)
 - [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
+- [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)
+- [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
+- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
+- [OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/)

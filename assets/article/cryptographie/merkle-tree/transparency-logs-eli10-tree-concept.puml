@@ -1,0 +1,37 @@
+@startwbs
+<style>
+wbsDiagram {
+  node {
+    BackgroundColor #FFFFFF
+    LineColor #9A9A9A
+  }
+  .walk {
+    BackgroundColor #D9CCF0
+    LineColor #7A5BB5
+  }
+  .given {
+    BackgroundColor #FFF4D6
+    LineColor #B58A1E
+  }
+}
+</style>
+title A notebook of seven pages and its tree of fingerprints
+* Top code: stands for all 7 pages <<walk>>
+** Code for pages 1 to 4 (you compute it) <<walk>>
+*** Code for pages 1 and 2 (receipt, item 2, grown-ups call it g) <<given>>
+**** Page 1
+**** Page 2
+*** Code for pages 3 and 4 (you compute it) <<walk>>
+**** Page 3 (receipt, item 1, grown-ups call it c) <<given>>
+**** Page 4 (the page you check, d3) <<walk>>
+** Code for pages 5 to 7 (receipt, item 3, grown-ups call it l) <<given>>
+*** Code for pages 5 and 6
+**** Page 5
+**** Page 6
+*** Page 7 (no partner, one level higher)
+legend right
+  yellow = codes the receipt gives you
+  purple = codes you compute yourself
+  white = not needed for this receipt
+endlegend
+@endwbs

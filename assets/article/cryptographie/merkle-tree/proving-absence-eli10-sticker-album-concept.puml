@@ -1,0 +1,27 @@
+@startwbs
+<style>
+wbsDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  .sent {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+  .path {
+    BackgroundColor #FFFFFF
+    LineColor #7A5BB5
+  }
+}
+</style>
+* Seal of the album (root)
+** Left half (on the way to slot 100) <<path>>
+*** Quarter with sticker 3\nSENT <<sent>>
+*** Quarter on the way <<path>>
+**** Eighth with sticker 77\nSENT <<sent>>
+**** Eighth on the way, no sticker <<path>>
+***** 5 more levels: all neighbours empty\nknown fingerprints, NOT sent <<path>>
+****** Slot 100: EMPTY <<path>>
+** Right half with sticker 200\nSENT <<sent>>
+@endwbs

@@ -1,0 +1,45 @@
+tag      commit     date       pragma           fns multi cdata hasher hash                         w64 caution empty pos errors len
+v3.4.2   8e029609   2021-08-26 >=0.6.0 <0.8.0     1 F     F          0 abi.encodePacked             F   F       F     F   -      -
+v4.0.0   a673994d   2021-03-23 ^0.8.0             1 F     F          0 abi.encodePacked             F   F       F     F   -      -
+v4.3.3   8d7a8716   2021-11-11 ^0.8.0             1 F     F          0 abi.encodePacked             F   F       F     F   -      -
+v4.4.0   4961a51c   2021-11-25 ^0.8.0             2 F     F          0 abi.encodePacked             F   F       F     F   -      -
+v4.4.2   b53c4324   2022-01-11 ^0.8.0             2 F     F          0 abi.encodePacked             F   F       F     F   -      -
+v4.5.0   a5445b0a   2022-02-09 ^0.8.0             2 F     F          0 assembly                     F   F       F     F   -      -
+v4.6.0   d4fb3a89   2022-04-26 ^0.8.0             2 F     F          0 assembly                     T   F       F     F   -      -
+v4.7.0   8c49ad74   2022-06-29 ^0.8.0             8 T     T          0 assembly                     T   F       F     F   string -1 form
+v4.7.3   ecd2ca2c   2022-08-10 ^0.8.0             8 T     T          0 assembly                     T   F       F     F   string -1 form
+v4.8.0   49c0e437   2022-11-08 ^0.8.0             8 T     T          0 assembly                     T   T       F     F   string -1 form
+v4.8.3   0a25c194   2023-04-13 ^0.8.0             8 T     T          0 assembly                     T   T       F     F   string -1 form
+v4.9.0   54b3f143   2023-05-23 ^0.8.0             8 T     T          0 assembly                     T   T       F     F   string -1 form
+v4.9.1   281550b7   2023-06-06 ^0.8.0             8 T     T          0 assembly                     T   T       F     F   string -1 form
+v4.9.2   e50c24f5   2023-06-16 ^0.8.0             8 T     T          0 assembly                     T   T       F     T   string -1 form
+v4.9.6   dc44c9f1   2024-02-29 ^0.8.0             8 T     T          0 assembly                     T   T       F     T   string -1 form
+v5.0.0   932fddf6   2023-10-05 ^0.8.20            8 T     T          0 assembly                     T   T       F     T   custom +1 form
+v5.0.2   dbb6104c   2024-02-29 ^0.8.20            8 T     T          0 assembly                     T   T       F     T   custom +1 form
+v5.1.0   69c8def5   2024-10-17 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.2.0   acd4ff74   2025-01-09 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.3.0   e4f70216   2025-04-09 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.4.0   c64a1edb   2025-07-17 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.5.0   fcbae539   2025-10-31 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.6.0   56a3de2c   2026-02-25 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.6.1   5fd1781b   2026-02-27 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+v5.7.0   cab19933   2026-07-29 ^0.8.20           16 T     T          8 Hashes.commutativeKeccak256  T   T       T     T   custom +1 form
+
+PASS 3.4.2: one function, verify, abi.encodePacked, old path
+PASS 4.0.0: moved to utils/cryptography, still only verify
+PASS 4.4.0: processProof added
+PASS 4.5.0: hashing moves to assembly (_efficientHash)
+PASS 4.6.0: 64-byte leaf WARNING appears
+PASS 4.7.0: multiproof and calldata variants, 8 functions
+PASS 4.7.x has no multiproof CAUTION; 4.8.0 adds it
+PASS 4.7.0-4.9.1: no proofPos check (GHSA-wprv-93r4-jj2p range)
+PASS 4.9.2: proofPos check added, revert string
+PASS 5.0.0: custom error, +1 length form, pragma ^0.8.20
+PASS 5.1.0: Hashes.commutativeKeccak256, 8 hasher variants, 16 functions, empty-set NOTE
+PASS 5.2.0-5.5.0: file identical to 5.1.0
+PASS 5.7.0: file identical to 5.6.0
+PASS 5.6.0: hashes array allocated only when proofFlagsLen > 0 (5.5.0 allocates first)
+PASS 5.6.1: file identical to 5.6.0
+PASS names: totalHashes and proofLen up to 5.0.2; 5.1.0 uses proofFlagsLen and proof.length
+PASS header line 2: absent up to 4.3.3, 'v4.4.x' in 4.4, 'last updated' from 4.5.0
+-- 17/17 PASS

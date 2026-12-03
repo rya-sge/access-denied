@@ -1,0 +1,32 @@
+@startuml
+title How a witness decides, and how a checker uses its stamp
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  DiamondBackgroundColor #F3EEFB
+  DiamondBorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+start
+:Keeper brings a new signed top code
+and a growth proof;
+:Witness takes out the top code
+it stamped last time;
+if (Does the growth proof join
+the old top code to the new one?) then (yes)
+  :Witness adds its stamp;<<#F3EEFB>>
+else (no)
+  :Witness refuses to stamp;<<#FDEEEE>>
+endif
+:Checker collects the keeper's stamp
+and the witness stamps;
+if (Enough stamps from
+the right groups?) then (yes)
+  :Checker trusts the top code;<<#F3EEFB>>
+else (no)
+  :Checker rejects the top code;<<#FDEEEE>>
+endif
+stop
+@enduml

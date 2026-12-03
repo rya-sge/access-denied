@@ -1,0 +1,42 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #FDEEEE
+    LineColor #B54A4A
+  }
+  :depth(1) {
+    BackgroundColor #B54A4A
+    FontColor white
+  }
+}
+</style>
+* OpenZeppelin MerkleProof\n3.4 to 5.7
+** API growth
+*** 3.4: verify only
+*** 4.4: processProof
+*** 4.7: calldata\nand multiproofs
+*** 5.1: custom-hasher twins\n(16 functions, view)
+** Multiproof bug
+*** 4.7.0 to 4.9.1\nGHSA-wprv-93r4-jj2p
+*** Zero node under the root
+*** 4.9.2: every proof\nelement must be read
+** Revert data
+*** 4.x: revert string
+*** 4.x empty input:\nPanic(0x11)
+*** 5.0: MerkleProofInvalidMultiproof()
+left side
+** Hashing
+*** Same sorted-pair Keccak\nin every release
+*** 4.5: assembly,\nno memory growth
+*** 5.1: Hashes library
+** Documentation
+*** 4.6: 64-byte leaf warning
+*** 4.8: multiproof caution
+*** 5.1: empty set note\n(valid since 4.7)
+** Finding the version
+*** Submodule commit
+*** Lockfile
+*** Diff a vendored copy
+*** Header comment\ndates the file only
+@endmindmap

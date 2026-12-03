@@ -1,0 +1,16 @@
+@startuml
+skinparam ParticipantBackgroundColor #F3EEFB
+skinparam ParticipantBorderColor #7A5BB5
+skinparam ArrowColor #7A5BB5
+skinparam SequenceLifeLineBorderColor #7A5BB5
+title Who holds what: the stall (prover) and the checker (verifier)
+participant "Stall\n(keeps the whole book)" as K
+participant "Checker\n(keeps only the seal)" as C
+K -> C : one page + the neighbours' fingerprints
+C -> C : rebuild the tower up to the top
+alt the top matches the seal
+  C -> K : accept
+else no match
+  C -> K : refuse
+end
+@enduml

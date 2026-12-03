@@ -2,6 +2,7 @@
 layout: post
 title: "How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses"
 date:   2026-12-02
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: cryptography security
@@ -499,3 +500,5 @@ The sources leave the following points open.
 - [OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding]({{site.url_complet}}/2026/08/27/openssh-certificates-critical-options-krl/)
 - [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/)
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
+- [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)
+- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)

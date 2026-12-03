@@ -1,0 +1,8 @@
+Compiling 1 files with Solc 0.8.28
+Solc 0.8.28 finished in 86.87ms
+Error: Compiler run failed:
+Error (2527): Function declared as pure, but this expression (potentially) reads from the environment or state and thus requires "view".
+  --> negative/PureCaller.sol:12:16:
+   |
+12 |         return MerkleProof.verify(proof, root, leaf, Hashes.commutativeKeccak256);
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

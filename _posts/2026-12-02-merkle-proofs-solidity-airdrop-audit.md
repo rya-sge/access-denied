@@ -2,6 +2,7 @@
 layout: post
 title: "Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims"
 date:   2026-12-02
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: blockchain solidity security
@@ -185,6 +186,8 @@ Version 4.9.2 adds `require(proofPos == proofLen)` after the loop. The second pr
 Single-leaf `verify` is not affected, and the advisory notes that trees built with `@openzeppelin/merkle-tree` are safe, because their leaves are hashed. An audit of a contract that pins an older OpenZeppelin should still read the version from the lockfile or the submodule commit: an import path such as `@openzeppelin/contracts/...` names no version, and a vendored folder or a remapping can name one version while holding another.
 
 *Implementation:* vendored `MerkleProof.sol` from v4.8.3, v4.9.6 and v5.7.0; `test_7_*`.
+
+A forged multiproof worked step by step, and every other change to the library from 3.4 to 5.7, are in [OpenZeppelin MerkleProof from 3.4 to 5.7]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/).
 
 ### A related case outside Solidity: a proof field that never enters the hash
 
@@ -452,3 +455,5 @@ The sources leave the following points open.
 - [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
 - [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)
+- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
+- [OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/)

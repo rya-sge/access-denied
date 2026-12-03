@@ -2,6 +2,7 @@
 layout: post
 title: "Proving That Something Is Not There - Sparse vs Indexed Merkle Trees"
 date:   2026-12-03
+last_modified_at: 2026-12-03
 lang: en
 locale: en-GB
 categories: cryptography ZKP aztec
@@ -302,7 +303,7 @@ The range check alone proves nothing. A verifier that only compares numbers acce
 
 ### The meaning of "infinity"
 
-The largest leaf must be recognised in exactly one way, and the way must match how the tree was built. Aztec's code requires both `next_nullifier == 0` and `next_index == 0`. The documentation is looser:
+The largest leaf must be recognised in exactly one way, and the way must match how the tree was built. Aztec's Noir protocol circuits require both `next_nullifier == 0` and `next_index == 0`. The public-execution simulator is looser: its `validate_low_leaf` in `barretenberg/cpp/src/barretenberg/vm2/simulation/gadgets/indexed_tree_check.cpp` tests `next_value != 0` alone before comparing with the next value. The documentation is looser too:
 
 - the insertion steps test `next_value == 0`;
 - the non-membership example tests `next_index == 0`.
@@ -337,7 +338,7 @@ Proving that a key is not in a set needs a tree whose shape tells the verifier w
 - **Sparse Merkle trees** place each key at its own leaf. Absence is an empty leaf, the root does not depend on the order of insertions, and proofs compress well. The path is as long as the key: 254 hashes for a BN254 field element.
 - **Indexed Merkle trees** place leaves independently of their key (Aztec appends them in order) and link them by value. Absence is one stored leaf whose value and successor bracket the key. The path is as short as the tree's height (42 in Aztec's code), and batches insert as one subtree. The cost is a search for the low leaf, two leaves to update per insertion, and a root that depends on the order of insertions.
 - **The verifier is where the bugs are.** A non-strict comparison, an empty low leaf that hashes to the empty slot, a range check without a membership proof, or an inconsistent definition of the last leaf each turns a present key into an absent one. For a nullifier that means a double spend.
-- **Aztec's code shows the checks in practice.** It rejects empty low leaves at insertion, relies on a non-zero empty hash in the public data tree, and tests that a leaf equal to the key is not a valid low leaf.
+- **Aztec's code shows the checks in practice.** Its Noir protocol circuits reject empty low leaves at batch insertion, relies on a non-zero empty hash in the public data tree, and tests that a leaf equal to the key is not a valid low leaf.
 
 ![Mindmap of proofs of absence with sparse and indexed Merkle trees: definitions, circuit cost, verifier checks and uses]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-03-non-membership-proofs-sparse-vs-indexed-merkle-trees-mindmap.png)
 
@@ -435,7 +436,7 @@ The sources leave these points open:
 | Only reads of the public data tree (`public_data_storage_read`) and nullifier insertion were read. | Writes to the public data tree and other absence checks may use other code paths. | The rollup's public data update code and nullifier read requests. |
 | Whether Aztec accepts nullifier absence proofs against past roots was not checked. | "One root at a time" describes the insertion path only. | The kernel circuits' nullifier non-existence checks. |
 | The script uses SHA-256 and small integers; Aztec uses Poseidon2 over BN254 with domain separators for inner nodes. | The digests differ; the logic of the checks is the same. | `nullifier_merkle_hash` and `NullifierLeafPreimage::hash` in the protocol circuits. |
-| Only the Noir protocol circuits and barretenberg's tree initialisation were read; the AVM's own checks (`indexed_tree_check.cpp`) were not reviewed. | Public execution may check low leaves through another path. | `barretenberg/cpp/src/barretenberg/vm2/simulation/gadgets/indexed_tree_check.cpp` and its constraints. |
+| Only the Noir protocol circuits and barretenberg's tree initialisation were read in full; of the AVM, only the simulator's `validate_low_leaf` was read, not its PIL constraints. | Public execution checks low leaves through another path, with a different end-of-list test. | `barretenberg/cpp/src/barretenberg/vm2/simulation/gadgets/indexed_tree_check.cpp` and its constraints. |
 | The Aztec documentation page was read in a copy dated 2 September 2026. | A later version may change the numbers or the pseudocode. | The live page linked in References. |
 | Verdict's capacity doubling is summarised from section III, and Phalanx from the abstract and the start of section IV. | Their costs in a full system are not covered. | Sections IV and VI (experimental evaluation) of the Verdict paper. |
 
@@ -463,3 +464,5 @@ The sources leave these points open:
 - [Poseidon Hash Function - Overview]({{site.url_complet}}/2025/05/27/poseidon-hash-function-overview/)
 - [Zero-Knowledge Proof Vulnerabilities — A Technical Classification]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
 - [Merkle Patricia Forestry on Cardano]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
+- [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
+- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)

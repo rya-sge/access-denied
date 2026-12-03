@@ -1,0 +1,20 @@
+forge Version: 1.5.0-v1.5.0
+Commit SHA: 1c57854462289b2e71ee7654cd6666217ed86ffd
+Build Timestamp: 2025-11-24T06:05:14.965520784Z (1763964314)
+Build Profile: maxperf
+Compiling 7 files with Solc 0.8.28
+Solc 0.8.28 finished in 677.24ms
+Compiler run successful!
+
+Ran 8 tests for test/Versions.t.sol:VersionsTest
+[PASS] test_1_sameRootAcrossVersions() (gas: 10710)
+[PASS] test_2_commutativeKeccakEquivalence() (gas: 892)
+[PASS] test_3_revertStringThenCustomError() (gas: 20458)
+[PASS] test_4_allEmptyPanicThenCustomError() (gas: 19341)
+[PASS] test_5_emptySetVerifiesInBothLines() (gas: 19333)
+[PASS] test_6_customHasher() (gas: 7673)
+[PASS] test_7_validMultiproofSameInBothLines() (gas: 27241)
+[PASS] test_8_forgedMultiproofAcceptedBy483RejectedAfter() (gas: 32682)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 2.03ms (3.75ms CPU time)
+
+Ran 1 test suite in 5.01ms (2.03ms CPU time): 8 tests passed, 0 failed, 0 skipped (8 total tests)

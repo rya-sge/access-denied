@@ -1472,3 +1472,27 @@ _posts/2026-12-03-non-membership-proofs-sparse-vs-indexed-merkle-trees.md
 _posts/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts.md
   assets/article/blockchain/solana/compression/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts-mindmap.puml   (mindmap -> .png, cover image)
   in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-03-transparency-logs-eli10.md
+  assets/article/cryptographie/merkle-tree/2026-12-03-transparency-logs-eli10-mindmap.puml   (mindmap -> .png, cover image)
+  assets/article/cryptographie/merkle-tree/transparency-logs-eli10-tree-concept.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/transparency-logs-eli10-witness-workflow.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/transparency-logs-eli10-split-view.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/transparency-logs-eli10-witness-overlap.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/transparency-logs-eli10-story-flow.puml   (concept, in-section)
+
+_posts/2026-12-03-proving-absence-merkle-trees-eli10.md
+  assets/article/cryptographie/merkle-tree/2026-12-03-proving-absence-merkle-trees-eli10-mindmap.puml   (mindmap -> .png, cover image)
+  assets/article/cryptographie/merkle-tree/proving-absence-eli10-sticker-album-concept.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/proving-absence-eli10-sorted-chain-concept.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/proving-absence-eli10-checker-workflow.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/proving-absence-eli10-fingerprint-tower.puml   (concept, in-section)
+  assets/article/cryptographie/merkle-tree/proving-absence-eli10-keeper-checker.puml   (concept, in-section)
+
+_posts/2026-12-03-bitcoin-cve-2012-2459-merkle-duplicate-leaf.md
+  assets/article/blockchain/bitcoin/merkle/2026-12-03-bitcoin-cve-2012-2459-merkle-duplicate-leaf-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7.md
+  assets/article/blockchain/solidity/merkle-proof/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml

@@ -1,0 +1,43 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Proving a ticket\nis NOT in the book
+** Fingerprint seal
+*** fingerprint = hash
+*** tower of fingerprints = Merkle tree
+*** "it is there": the neighbours on the way up
+** Why "not there" is hard
+*** a number could be on any page
+*** the layout must say where it would be
+** Giant sticker album
+*** one slot for every possible number
+*** empty parts share one known fingerprint
+*** missing = an empty slot
+*** grown-up name: sparse Merkle tree
+** Cards holding hands
+*** each card names the next bigger number
+*** missing = two neighbours with a gap
+*** adding = rewrite one card, add one card
+*** every addition is checked too
+*** grown-up name: indexed Merkle tree
+** Why the chain wins in secret proofs
+*** 254 levels vs 32 or 42
+*** 508 vs 96 or 126 fingerprints per ticket
+*** price: search for the neighbour, order matters
+** Checker rules
+*** strictly smaller, never equal
+*** never trust the blank card
+*** check the seal, not only the numbers
+*** one meaning for "end of the line"
+*** one seal at a time
+@endmindmap

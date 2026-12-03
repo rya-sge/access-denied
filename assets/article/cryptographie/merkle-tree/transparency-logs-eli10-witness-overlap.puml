@@ -1,0 +1,24 @@
+@startuml
+title Why the keeper cannot use other witnesses\n(3 witnesses, the checker wants any 2 stamps)
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam ArrowColor #7A5BB5
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+rectangle "Notebook A\nstamped by W1 and W2" as A
+rectangle "W1" as W1
+rectangle "W2\nalready stamped A" as W2 #FDEEEE;line:B23A3A
+rectangle "W3" as W3
+rectangle "Notebook B\nneeds W2 and W3" as B
+W1 -up-> A : stamp
+W2 -up-> A : stamp
+W2 .down.> B : refuses
+W3 -down-> B : stamp
+note right of B
+  One stamp is not enough.
+  Any 2 witnesses for A and any 2 for B
+  share at least one witness.
+end note
+@enduml

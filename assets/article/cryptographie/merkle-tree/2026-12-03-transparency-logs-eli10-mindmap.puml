@@ -1,0 +1,41 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Transparency logs\nexplained simply
+** The public notebook
+*** lists every ID card (certificate)
+*** or every app signature (Sigstore Rekor)
+*** keeper's word is checked, not taken on trust
+** Tree of fingerprints
+*** fingerprint = hash (SHA-256)
+*** pairs combined up to one top code (root)
+*** page mark and pair mark
+** Receipt (inclusion proof)
+*** 3 codes for 7 pages
+*** about 30 for a billion
+** Growth proof (consistency proof)
+*** old pages unchanged
+*** 4 to 7 pages: one code
+left side
+** Signed top code (checkpoint)
+*** name, page count, top code
+*** never sign two that do not join
+** Two notebooks (split view)
+*** each one passes its own checks
+*** a careful checker locks the keeper in
+** Witnesses
+*** stamp only a top code that grows
+*** any two accepted sets of stamps share an honest witness
+** Monitors
+*** read pages, look for their own name
+@endmindmap

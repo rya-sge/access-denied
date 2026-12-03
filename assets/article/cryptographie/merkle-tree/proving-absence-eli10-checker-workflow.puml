@@ -1,0 +1,26 @@
+@startuml
+skinparam ActivityBackgroundColor #F3EEFB
+skinparam ActivityBorderColor #7A5BB5
+skinparam ArrowColor #7A5BB5
+title The checker's rules for "this ticket is not in the book" (non-membership check)
+start
+:The stall shows one card (the low card)\nand the fingerprints on its way up;
+if (Rule 2: is it the blank card\n"0, next is 0, on page 0"?) then (yes)
+  :Refuse; <<#pink>>
+  stop
+endif
+if (Rule 1: is the card's number\nstrictly smaller than the ticket?) then (no)
+  :Refuse (equal is not enough); <<#pink>>
+  stop
+endif
+if (Rule 4: is the ticket smaller than the card's "next",\nor is this the real end of the line?) then (no)
+  :Refuse; <<#pink>>
+  stop
+endif
+if (Rules 3 and 5: do the fingerprints climb\nto today's seal?) then (no)
+  :Refuse (invented or old card); <<#pink>>
+  stop
+endif
+:Accept: the ticket is not in the book; <<#E6DDF7>>
+stop
+@enduml

@@ -1,0 +1,26 @@
+@startuml
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+title Proving what is on page 3 of a 4-page book (Merkle tree with 4 leaves)
+rectangle "Seal at the top (root)\nthe checker compares it\nwith its own copy" as S
+rectangle "Fingerprint of pair 1+2\nSHOWN by the stall" as P12 #E6DDF7
+rectangle "Fingerprint of pair 3+4\nrebuilt by the checker" as P34
+rectangle "Page 1\nnot shown" as A #FFFFFF
+rectangle "Page 2\nnot shown" as B #FFFFFF
+rectangle "Page 3\nSHOWN by the stall" as C #7A5BB5;text:white
+rectangle "Fingerprint of page 4\nSHOWN (its partner)" as D #E6DDF7
+P12 -up-> S
+P34 -up-> S
+A -up-> P12
+B -up-> P12
+C -up-> P34
+D -up-> P34
+P12 -[hidden]right- P34
+A -[hidden]right- B
+B -[hidden]right- C
+C -[hidden]right- D
+@enduml

@@ -1,0 +1,28 @@
+@startuml
+title The two-notebook trick
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam ArrowColor #7A5BB5
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam actor {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+rectangle "Keeper\n(writes two notebooks)" as K
+rectangle "Notebook A\n(honest)" as A
+rectangle "Notebook B\n(also lists the\nfake bakery card)" as B #FDEEEE;line:B23A3A
+actor "Bakery" as Bak
+actor "Witnesses" as W
+actor "Everybody else" as E
+actor "Victim\n(visitor of the\nfake bakery website)" as V
+K --> A
+K --> B
+A --> Bak : finds nothing wrong
+A --> W
+A --> E
+B --> V : sees the fake card\nand trusts it
+A .. B : no growth proof\njoins A and B
+@enduml
