@@ -1,0 +1,48 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* From post-quantum deadlines\nto a migration roadmap
+** Which deadline applies
+*** Earliest applicable date per system
+*** Data lifetime (HNDL)
+*** Signature lifetime
+*** Upgradeability
+*** Worked case: Swiss bank
+** Inventory
+*** Protocols, PKI, code signing (NSA)
+*** Data, keys, outsourcing, DLT (FINMA)
+*** Devices and data lifetimes (NCSC)
+*** SBOM or CBOM
+** Order of work
+*** Strategy and inventory together
+*** Classify
+*** Key establishment first
+*** Signatures and firmware in parallel
+*** Triage what cannot move
+left side
+** Hybrid or pure
+*** ANSSI: hybrid necessary
+*** NCSC: hybrid and pure
+*** NIST: hybrid as a temporary step
+*** Hybrid TLS 1.3 (RFC 10024) accepted by all
+*** No hybrid signature standard yet
+** Parameter sets
+*** NIST default: ML-KEM-768
+*** CNSA 2.0: ML-KEM-1024, ML-DSA-87
+*** ANSSI: level 5 preferred
+** Suppliers and agility
+*** CNSA 2.0 in acquisitions (NSA)
+*** Agility in outsourcing (FINMA)
+*** Tell suppliers your needs (NCSC)
+*** At least two steps: add PQC, retire classical
+@endmindmap

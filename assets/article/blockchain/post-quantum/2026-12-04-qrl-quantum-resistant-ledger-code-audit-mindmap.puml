@@ -1,0 +1,51 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* QRL signatures in go-qrllib
+** QRL v1 (mainnet since 2018)
+*** XMSS, pre-RFC 8391 variant
+*** 39-byte address
+**** 3-byte descriptor: hash, height/2
+**** SHA-256 of key + 4-byte checksum
+*** 2^h signatures, h = 4 to 30
+*** Index rules
+**** Persist before broadcast
+**** One signer, no rollback
+*** SHAKE_128: legacy only
+** QRL 2.0 "Zond"
+*** ML-DSA-87 (FIPS 204)
+*** 48-byte seed, SHA-256 to ML-DSA seed
+*** 34-word mnemonic, not BIP-39
+*** 64-byte SHAKE-256 address
+**** Q + 128 hex, mixed-case checksum
+*** Context ZOND + 0x01 + descriptor
+*** Hedged signing by default
+*** Weak public keys rejected
+left side
+** Not issued
+*** SPHINCS+: reserved, not valid
+*** Falcon-1024: round 3, unaudited
+*** ML-KEM-1024: primitive, unaudited
+** Trail of Bits review (2026)
+*** Commit 2289c72, 13-22 April
+*** 15 findings, all resolved
+**** 1 High: degenerate XMSS keys
+**** 4 Low, 10 Informational
+*** Descriptor binding (TOB-3)
+*** Hedged signing (TOB-6)
+** Lessons
+*** Validate enums at the boundary
+*** Bind identity in the context
+*** Validate public keys
+*** Treat state as storage
+@endmindmap

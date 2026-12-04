@@ -1,0 +1,10 @@
+H alpha-acyclic: True
+dual hyperedges (stars, hyperedge indices a=0,b=1,c=2): [[0], [0], [0, 1], [1, 2], [2]]
+dual host trees: [[(0, 1), (1, 2)]]
+line graph of H: {0: [1], 1: [0, 2], 2: [1]}
+dual Helly: True L(dual) chordal: True
+C4 Helly: True L(C4) chordal: False L(C4) degrees: [2, 2, 2, 2] host trees: []
+X simple: True alpha-acyclic: True beta-cycles of length 3: [(1, 2, 3)]
+X partial {1,2,4},{2,3,5},{1,3,6} alpha-acyclic: False
+X: every vertex-induced subhypergraph (edges inside V') alpha-acyclic: True
+triangle alpha-acyclic: False Helly: False

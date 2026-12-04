@@ -1,28 +1,56 @@
 @startmindmap
-* Hypergraph & Hypertree
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(0) {
+    BackgroundColor #4B3A7A
+    FontColor white
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Hypergraphs and Hypertrees
 ** Hypergraph H = (V, E)
-*** Hyperedge connects any number of vertices
-*** Hyperedge e is a subset of V
-*** k-uniform: every |e| = k
-*** Ordinary graph = 2-uniform hypergraph
+*** Hyperedge: any subset of V
+*** k-uniform, k-regular, linear
+*** Dual H*: stars become hyperedges
+*** Line graph L(H)
 ** Acyclicity
-*** Graham reduction removes hyperedges
-*** alpha-acyclic: reduces to empty
-*** alpha-cyclic: process gets stuck
-** Hypertree
-*** Tree-like / arboreal hypergraph
-*** Host tree T: each e induces a connected subtree
-*** Helly and line graph is chordal
-*** Satisfies the Helly property
-** Helly Property
-*** Pairwise-intersecting family shares a vertex
-*** Contains a triangle => not Helly
-** Fano Plane (example)
-*** 3-uniform, linear, regular, symmetric
-*** Steiner system S(2,3,7)
-*** Strongly cyclic, NOT a hypertree
-*** Fails Helly, no join-tree
+*** Graham reduction: GR1 and GR2
+*** alpha-acyclic = has a join tree
+*** beta- and gamma-acyclic are stronger
+*** alpha but not beta: 4 hyperedges, 1 beta-cycle
+** Hypertree (hypergraph theory)
+*** Host tree: every hyperedge is a subtree
+*** Helly and chordal line graph
+*** Dual of an alpha-acyclic hypergraph
+*** 4-cycle: Helly, line graph not chordal
+** Fano plane S(2,3,7)
+*** 3-uniform, 3-regular, linear
+*** Triangle: not Helly
+*** Line graph K7 is chordal
+*** Not alpha-, beta- or gamma-acyclic
+left side
+** Hypertree (hash-based signatures)
+*** XMSS: one tree, 2^h WOTS+ keys, stateful
+*** XMSS^MT and SLH-DSA: a tree of XMSS trees
+*** Tree t signed by leaf t mod 2^h' above
+*** Layers: keygen computes the top tree only
+*** SLH-DSA: FORS keys under the bottom layer
+*** Details in the construction article
+** Two meanings of the word
+*** RFC 8391 and FIPS 205: a tree of XMSS trees
+*** Host tree T: Merkle edges + signing edges
+*** One hyperedge per tree: L(H) = tree of trees
+*** One hyperedge per signature: all meet at PK.root
+*** Hypertree only because T is a tree
 ** Use cases
+*** CSPs, database queries, hypertree width
 *** Hypergraph neural networks
-*** CSPs and databases
 @endmindmap

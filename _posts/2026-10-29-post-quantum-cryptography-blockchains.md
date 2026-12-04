@@ -276,3 +276,5 @@ Several statements come from press coverage or from proposals that are still cha
 - [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/)
 - [Winternitz One-Time Signature(OTS)]({{site.url_complet}}/2024/05/30/winternitz-signature-scheme/)
 - [Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/)
+- [How the Quantum Resistant Ledger Signs - Its Wallet Code and Trail of Bits Audit]({{site.url_complet}}/2026/12/04/qrl-quantum-resistant-ledger-code-audit/)
+- [Post-Quantum Migration Deadlines by Country - What Each Issuer Requires and When]({{site.url_complet}}/2026/12/04/post-quantum-migration-deadlines-by-country/)

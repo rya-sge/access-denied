@@ -1,0 +1,60 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Post-quantum migration deadlines\n(documents up to 4 Dec 2026)
+** United States
+*** NIST IR 8547
+**** Deprecated after 2030
+**** Disallowed after 2035
+*** OMB M-26-15 (federal)
+**** HVA, high impact, sensitive: key establishment by 31 Dec 2030
+**** Same systems: signatures by 31 Dec 2031
+**** TLS 1.3 by 2 Jan 2030
+*** CNSA 2.0 (NSS)
+**** ML-KEM-1024, ML-DSA-87
+**** LMS / XMSS for firmware
+*** 2 Dec 2026 statements
+**** Accelerate, no new dates
+**** NSA: six immediate actions
+** United Kingdom (NCSC)
+*** Discovery and plan by 2028
+*** Highest priority by 1 Jan 2031
+*** All systems by 2035
+*** Hybrid and pure PQ TLS
+** Switzerland
+*** FINMA 05/2026
+**** Roadmap by mid-2027
+**** Board strategy, inventory incl. DLT
+**** Crypto-agility in outsourcing
+*** Federal cyber office: medium term, CBOM first
+*** Government PKI recommendation sheet
+**** RSA not to be used from 2030
+**** All systems by 2035
+left side
+** France (ANSSI)
+*** Hybridation necessary
+*** Level 5 preferred
+*** No dated deadline
+** China (ICCS)
+*** NGCC algorithm competition
+*** No migration deadline
+** EU and others
+*** No deadline in sources
+** How binding
+*** Obligation: OMB M-26-15 (federal)
+*** Requirement: CNSA 2.0 (NSS)
+*** Supervisory recommendation: FINMA
+*** Recommendation, addressees unstated: Swiss PKI
+*** Advice: NCSC, ANSSI, Swiss office
+*** Roadmap: see companion article
+@endmindmap

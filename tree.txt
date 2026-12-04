@@ -1496,3 +1496,27 @@ _posts/2026-12-03-bitcoin-cve-2012-2459-merkle-duplicate-leaf.md
 _posts/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7.md
   assets/article/blockchain/solidity/merkle-proof/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7-mindmap.puml   (mindmap -> .png, cover image)
   in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-signal-post-quantum-pqxdh-spqr-triple-ratchet.md
+  assets/article/cryptographie/post-quantum/2026-12-04-signal-post-quantum-pqxdh-spqr-triple-ratchet-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-post-quantum-migration-deadlines-by-country.md
+  assets/article/cryptographie/post-quantum/2026-12-04-post-quantum-migration-deadlines-by-country-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-post-quantum-migration-roadmap-inventory-hybrids-suppliers.md
+  assets/article/cryptographie/post-quantum/2026-12-04-post-quantum-migration-roadmap-inventory-hybrids-suppliers-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-aws-lc-ml-kem-ml-dsa-fips-library.md
+  assets/article/cryptographie/post-quantum/2026-12-04-aws-lc-ml-kem-ml-dsa-fips-library-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-qrl-quantum-resistant-ledger-code-audit.md
+  assets/article/blockchain/post-quantum/2026-12-04-qrl-quantum-resistant-ledger-code-audit-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-04-xmss-hypertree-construction-xmss-mt-slh-dsa.md
+  assets/article/cryptographie/post-quantum/2026-12-04-xmss-hypertree-construction-xmss-mt-slh-dsa-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml

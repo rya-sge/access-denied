@@ -1,0 +1,41 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Signal post-quantum protocol\nlibsignal v0.109.0, spqr v1.7.0
+** PQXDH handshake
+*** 3 or 4 X25519 DH + 1 KEM secret
+*** Kyber-1024 (0x08) by default
+*** Signed KEM prekey, X3DH refused
+*** Outputs root key, chain key, SPQR auth key
+*** Authentication still classical
+** SPQR (ML-KEM-768)
+*** Sparse: 32-byte chunks per message
+*** Reed-Solomon erasure code, GF(2^16)
+*** Braid: header, key vector, ct1, ct2
+*** One epoch at a time, roles alternate
+*** Chained MAC on header and ciphertext
+left side
+** Triple Ratchet
+*** HKDF: DR seed + SPQR key as salt
+*** AES-256-CBC + HMAC-SHA256
+*** MAC covers the pq_ratchet field
+*** State committed after verification
+** Downgrade protection
+*** min_version V1 since v0.92.0
+*** No downgrade after higher version
+** Assurance
+*** hax/F*: panic freedom, GF(2^16)
+*** ProVerif from Rust, 4 epochs
+** Transport
+*** TLS X25519MLKEM768 first
+@endmindmap

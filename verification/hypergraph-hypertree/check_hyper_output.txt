@@ -1,0 +1,28 @@
+Fano: every pair in exactly one line: True
+Fano: degrees: {3} linear: True two lines meet in exactly one point: True
+Fano: Helly (Gilmore): (False, (1, 2, 4))
+Fano: triangle [[1, 2, 3], [1, 4, 5], [2, 4, 6]] common point: set()
+Fano: line graph complete: True chordal: True
+Fano: Graham reduction empties it: False
+Fano: (2,e1,1,e2,4,e3,2) is a beta-cycle: True
+Fano: dual is again 3-uniform, 3-regular, pairs-once: True True
+
+d=2 h'=2: |V|=35 T is a tree: True; every non-bottom leaf signs exactly one root: True
+  A: connected in T: True Helly: True L(H) chordal: True L(H) == tree of trees: True dual alpha-acyclic: True
+  B: connected in T: True all contain PK.root: True L(H) chordal: True dual alpha-acyclic: True
+
+d=3 h'=2: |V|=147 T is a tree: True; every non-bottom leaf signs exactly one root: True
+  A: connected in T: True Helly: skip L(H) chordal: True L(H) == tree of trees: True dual alpha-acyclic: True
+  B: connected in T: True all contain PK.root: True L(H) chordal: True dual alpha-acyclic: True
+
+d=2 h'=3: |V|=135 T is a tree: True; every non-bottom leaf signs exactly one root: True
+  A: connected in T: True Helly: skip L(H) chordal: True L(H) == tree of trees: True dual alpha-acyclic: True
+  B: connected in T: True all contain PK.root: True L(H) chordal: True dual alpha-acyclic: True
+
+d=4 h'=1: |V|=45 T is a tree: True; every non-bottom leaf signs exactly one root: True
+  A: connected in T: True Helly: True L(H) chordal: True L(H) == tree of trees: True dual alpha-acyclic: True
+  B: connected in T: True all contain PK.root: True L(H) chordal: True dual alpha-acyclic: True
+
+d=3 h'=1: |V|=21 T is a tree: True; every non-bottom leaf signs exactly one root: True
+  A: connected in T: True Helly: True L(H) chordal: True L(H) == tree of trees: True dual alpha-acyclic: True
+  B: connected in T: True all contain PK.root: True L(H) chordal: True dual alpha-acyclic: True

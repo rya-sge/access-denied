@@ -1,0 +1,49 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(0) {
+    BackgroundColor #4B3A7A
+    FontColor white
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* How XMSS builds a hypertree
+** XMSS (RFC 8391 §4.1)
+*** One tree of height h, 2^h WOTS+ leaves
+*** L-tree compresses each WOTS+ public key
+*** Signature: index, r, WOTS+ sig, h auth nodes
+*** Keygen computes all 2^h leaves
+** XMSS^MT (RFC 8391 §4.2)
+*** d layers of trees of height h' = h/d
+*** Index split: tree = high bits, leaf = low h' bits
+*** Each layer signs the root of the tree below
+*** d reduced XMSS signatures, top root checked
+*** Keygen: top-tree public keys (Alg. 15)
+*** Table 5 keygen: one tree per layer (our reading)
+** Parameter trade-off
+*** Budget 2^h whatever d
+*** Size + one WOTS+ signature per layer
+*** Keygen falls exponentially with d
+*** Signing cost set by h' in the RFC tables
+*** Default 60/3: 2^60 signatures, 8,392 bytes
+left side
+** SLH-DSA hypertree (FIPS 205 §7)
+*** d = 7 to 22, h = 63 to 68
+*** FORS key under each bottom leaf
+*** ADRS: layer, tree, type, key pair
+*** Tree and leaf index cut from the digest
+*** Every WOTS+ key signs a fixed value (derived)
+*** Stateless; sets designed for 2^64 signatures
+** Statefulness
+*** Update the index before output
+*** MUST: each index signs one message
+*** QRL v1: one XMSS tree per address
+@endmindmap
