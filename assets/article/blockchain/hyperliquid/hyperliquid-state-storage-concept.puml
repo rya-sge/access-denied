@@ -1,0 +1,49 @@
+@startuml
+title Hyperliquid — where HyperCore and HyperEVM state live
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam PackageBackgroundColor #F7FAFF
+skinparam PackageBorderColor #4A78B5
+skinparam ComponentBackgroundColor #EEF5FF
+skinparam ComponentBorderColor #4A78B5
+skinparam ComponentFontColor #1F3A5F
+skinparam DatabaseBackgroundColor #FFF8E8
+skinparam DatabaseBorderColor #B5874A
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+
+package "Node (validating or non-validating)\nexecutes every committed block" {
+  package "HyperCore state\n(native, not EVM storage)" {
+    [Clearinghouses, order books,\noracle, staking, HIP tokens] as CORE
+  }
+  package "HyperEVM state" {
+    [EVM accounts, contract code,\nstorage slots] as EVM
+  }
+  [L1Read precompiles\n0x...0800+] as PRE
+  [CoreWriter\n0x3333...3333] as CW
+}
+
+package "<U+007E>/hl/data on the node's disk" {
+  database "replica_cmds/\nL1 transaction blocks" as RC
+  database "periodic_abci_states/\nsnapshot every 10,000 blocks (.rmp)" as SNAP
+  database "node_trades/, fills\noptional outputs" as TR
+  database "evm_block_and_receipts/\nHyperEVM blocks" as EB
+}
+
+package "Public S3 buckets (requester pays)" {
+  database "hl-mainnet-node-data\nreplica_cmds, explorer_blocks, fills" as S3N
+  database "hl-mainnet-evm-blocks\nMessagePack + LZ4" as S3E
+}
+
+EVM ..> PRE : call
+PRE ..> CORE : read state as of\nthe EVM block's construction
+EVM ..> CW : call
+CW ..> CORE : log processed\nas an action
+CORE --> RC
+CORE --> SNAP
+CORE --> TR
+EVM --> EB
+RC ..> S3N : same data published\nby Hyperliquid
+EB ..> S3E : same data published\nby Hyperliquid
+@enduml

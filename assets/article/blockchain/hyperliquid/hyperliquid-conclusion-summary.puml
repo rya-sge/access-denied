@@ -1,0 +1,32 @@
+@startuml
+title Hyperliquid — design choices, what they give, what they cost
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam RectangleBorderColor #4A78B5
+skinparam RectangleFontColor #1F3A5F
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+left to right direction
+
+rectangle "Order book inside consensus\n(HyperCore)" as C1 #EEF5FF
+rectangle "General-purpose EVM in the\nsame execution (HyperEVM)" as C2 #EEF5FF
+rectangle "Portfolio margin and HIP-4" as C3 #EEF5FF
+rectangle "Validator votes as the\nenforcement layer" as C4 #EEF5FF
+
+rectangle "Cancels and post-only orders\nahead of aggressive orders\n----\nResting side re-margined at match time\n----\nSolvency ladder ending in ADL,\nenforced by execution" as G1 #E8F6EC
+rectangle "No bridge between contracts\nand order book liquidity\n----\nPrecompiles read Core state;\nCoreWriter writes actions" as G2 #E8F6EC
+rectangle "Spot, borrowing and perps\nin one margin computation\n----\nSettled, fully collateralised\noutcome markets, no liquidation" as G3 #E8F6EC
+rectangle "Quote assets, HIP-3 markets and\naligned-stablecoin revenue\nchecked by stake-weighted vote" as G4 #E8F6EC
+
+rectangle "CoreWriter orders delayed\nby a few seconds\n----\nToken-linking caveats checked\nby the integrator" as K2 #FDEDEC
+rectangle "Non-deterministic liquidation\nordering under portfolio margin" as K3 #FDEDEC
+rectangle "Conditions partly observed off-chain\n----\nSlashed stake burned,\nnot paid to affected users" as K4 #FDEDEC
+
+C1 --> G1 : gives
+C2 --> G2 : gives
+C3 --> G3 : gives
+C4 --> G4 : gives
+G2 --> K2 : costs
+G3 --> K3 : costs
+G4 --> K4 : costs
+@enduml

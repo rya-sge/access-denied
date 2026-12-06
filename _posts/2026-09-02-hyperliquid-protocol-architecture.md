@@ -2,7 +2,7 @@
 layout: post
 title: "The Hyperliquid Protocol - HyperCore, HyperEVM and Onchain Perpetual Mechanics"
 date:   2026-09-02
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-06
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -34,6 +34,21 @@ Execution is split in two. HyperCore holds the margin and matching-engine state:
 The performance target is end-to-end latency, measured from sending a request to receiving a committed response rather than from block to block. For a geographically co-located client that figure has a median of 0.2 seconds and a 99th percentile of 0.9 seconds. Mainnet handles roughly 200k orders per second, and the documentation is explicit that execution, not consensus or networking, is the current bottleneck.
 
 Users do not talk to validators directly. API servers follow a node, keep a local copy of the state, serve it over REST and WebSocket, and forward signed actions to the node they are attached to. The API server holds the request open until the action lands in a committed block, then answers with the L1 execution response, which is why a client sees a fill confirmation rather than a transaction hash to poll.
+
+### Where the state is stored
+
+HyperCore is not part of the HyperEVM. It is not a contract, and its balances, positions and order books are not kept in EVM storage slots. Each node, validating or not, keeps its own copy of both states by executing the committed blocks. A HyperEVM contract sees HyperCore only through the read precompiles and CoreWriter described in [HyperEVM](#hyperevm).
+
+On disk, a node writes to `~/hl/data`, according to the [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas) page:
+
+- the L1 transactions of each block go to `replica_cmds/{start_time}/{date}/{height}`;
+- a snapshot of the HyperCore state is saved every 10,000 blocks to `periodic_abci_states/{date}/{height}.rmp`;
+- optional flags add trades and fills, for instance `node_trades/hourly/{date}/{hour}`;
+- HyperEVM blocks and receipts go to a separate folder, `evm_block_and_receipts`.
+
+With default settings these files grow by about 100 GB a day. Hyperliquid also publishes the data in requester-pays S3 buckets: `hl-mainnet-node-data` holds L1 transactions, explorer blocks and fills, and `hl-mainnet-evm-blocks` holds HyperEVM blocks, stored as MessagePack compressed with LZ4. The documentation does not describe a Merkle commitment to the HyperCore state comparable to Ethereum's state root, so it gives no proof format for a HyperCore balance that a light client could check.
+
+![A node holds the HyperCore state and the HyperEVM state side by side, the EVM reaching Core only through the read precompiles and CoreWriter, and writes L1 transactions, HyperCore snapshots every 10,000 blocks and HyperEVM blocks to ~/hl/data, mirrored in public S3 buckets]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-state-storage-concept.png)
 
 ## HyperCore: the order book as protocol state
 
@@ -365,6 +380,10 @@ On Hyperliquid the exchange is the state machine rather than an application runn
 
 Portfolio margin folds spot balances, borrowing and perp positions into one margin computation, which widens the range over which a carry trade stays hedged while introducing a non-deterministic liquidation ordering. HIP-4 adds a settled, fully collateralised primitive with no liquidation at all. And the trust surface has consolidated onto validator votes: quote-asset quality, HIP-3 market operation and aligned-stablecoin revenue are all enforced by stake-weighted vote against conditions that are partly observed off-chain, with slashed stake burned rather than paid to affected users.
 
+The diagram summarises the four design choices, what each one gives and what it costs:
+
+![Four Hyperliquid design choices, the order book inside consensus, the EVM in the same execution, portfolio margin with HIP-4, and validator votes as enforcement, each linked to what it gives and, for the last three, to what it costs]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-conclusion-summary.png)
+
 ![Mindmap of Hyperliquid covering HyperBFT consensus, HyperCore, the risk engine, account abstraction modes, the HyperEVM, the four HIP standards and the fee economics]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-protocol.png)
 
 ## Annex
@@ -497,6 +516,7 @@ The cost is borne by traders holding profitable, levered positions in the same a
 - [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) — precompiles, CoreWriter encoding, action table
 - [HyperCore and HyperEVM transfers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) — system addresses, linking flow, caveats
 - [Interaction timings](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interaction-timings) — ordering inside a block that produces an EVM block
+- [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas), [Raw HyperEVM block data](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/raw-hyperevm-block-data) and [Historical data](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data) — what a node writes to `~/hl/data` and the public S3 buckets
 - [Nonces and API wallets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets) — the 100-nonce set and agent wallet pruning
 - [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — perp, spot, HIP-3 and outcome encodings
 

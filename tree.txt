@@ -673,6 +673,8 @@ _posts/2026-09-02-hyperliquid-protocol-architecture.md
   assets/article/blockchain/hyperliquid/hyperliquid-execution-architecture-concept.puml  (concept, in-section)
   assets/article/blockchain/hyperliquid/hyperliquid-order-block-sequence.puml            (sequence, in-section)
   assets/article/blockchain/hyperliquid/hyperliquid-liquidation-workflow.puml            (activity, in-section)
+  assets/article/blockchain/hyperliquid/hyperliquid-state-storage-concept.puml           (concept, in-section)
+  assets/article/blockchain/hyperliquid/hyperliquid-conclusion-summary.puml              (concept, conclusion)
   assets/article/blockchain/hyperliquid/hyperliquid-corewriter-block-workflow.puml       (workflow, asset only)
   assets/article/blockchain/hyperliquid/hyperliquid-hip-stack-concept.puml               (concept, asset only)
 
