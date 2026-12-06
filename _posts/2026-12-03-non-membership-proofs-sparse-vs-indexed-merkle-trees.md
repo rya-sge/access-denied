@@ -2,7 +2,7 @@
 layout: post
 title: "Proving That Something Is Not There - Sparse vs Indexed Merkle Trees"
 date:   2026-12-03
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-06
 lang: en
 locale: en-GB
 categories: cryptography ZKP aztec
@@ -222,6 +222,23 @@ A circuit pays for every hash on a path. For a sparse tree keyed by a BN254 fiel
 
 Because keys land at random positions, sparse insertions "must be sequential": scattered keys do not form one subtree, so each insertion needs its own full path, computed from the root left by the previous one. The hash count therefore grows by about 508 per nullifier. An indexed tree appends new leaves side by side, so a batch forms one subtree and the upper levels of its path are hashed once for the whole batch.
 
+The diagram puts the hash paths of one insertion side by side. Each box is one trip from leaf to root:
+
+```mermaid
+flowchart TB
+    subgraph SP["Sparse tree, BN254 keys: every path has 254 levels"]
+        direction TB
+        S1["1. prove that leaf k is empty<br/>254 hashes"] --> S2["2. write k at leaf k<br/>254 hashes"]
+        S2 --> S3["508 hashes per key<br/>the next key starts from the new root"]
+    end
+    subgraph IX["Indexed tree of height h: every path has h levels"]
+        direction TB
+        I1["1. prove that the low leaf is in the tree<br/>h hashes"] --> I2["2. point the low leaf to the new leaf<br/>h hashes"]
+        I2 --> I3["3. append the new leaf at the next free slot<br/>h hashes"]
+        I3 --> I4["3h hashes per key, 126 for h = 42<br/>new leaves of a batch form one subtree"]
+    end
+```
+
 An indexed tree's depth only has to cover the number of values ever inserted. The documentation uses 32 levels and estimates the gain at "approximately 8x (256 / 32)", rounding the 254 levels to 256. It lists the constraints of one insertion as follows. The `3h` hashes match the three paths of the insertion steps: the membership of the low leaf, its update, and the append of the new leaf.
 
 - `3h` hashes of two field elements, for a tree of height `h`;
@@ -338,7 +355,26 @@ Proving that a key is not in a set needs a tree whose shape tells the verifier w
 - **Sparse Merkle trees** place each key at its own leaf. Absence is an empty leaf, the root does not depend on the order of insertions, and proofs compress well. The path is as long as the key: 254 hashes for a BN254 field element.
 - **Indexed Merkle trees** place leaves independently of their key (Aztec appends them in order) and link them by value. Absence is one stored leaf whose value and successor bracket the key. The path is as short as the tree's height (42 in Aztec's code), and batches insert as one subtree. The cost is a search for the low leaf, two leaves to update per insertion, and a root that depends on the order of insertions.
 - **The verifier is where the bugs are.** A non-strict comparison, an empty low leaf that hashes to the empty slot, a range check without a membership proof, or an inconsistent definition of the last leaf each turns a present key into an absent one. For a nullifier that means a double spend.
-- **Aztec's code shows the checks in practice.** Its Noir protocol circuits reject empty low leaves at batch insertion, relies on a non-zero empty hash in the public data tree, and tests that a leaf equal to the key is not a valid low leaf.
+- **Aztec's code shows the checks in practice.** Its Noir protocol circuits reject empty low leaves at batch insertion, rely on a non-zero empty hash in the public data tree, and test that a leaf equal to the key is not a valid low leaf.
+
+The diagram summarises the two designs and the checks that a verifier of either one must run:
+
+```mermaid
+flowchart TD
+    Q["Claim: key k is absent from the committed set"] --> S["Sparse Merkle tree<br/>the key fixes the leaf index"]
+    Q --> I["Indexed Merkle tree<br/>sorted linked list in the leaves"]
+    S --> SE["Evidence: the leaf at index k is empty"]
+    I --> IE["Evidence: one stored low leaf<br/>with value below k and next value above k"]
+    SE --> SC["Path of 254 hashes for a BN254 key<br/>same root whatever the insertion order"]
+    IE --> IC["Path of h hashes, h = 42 in Aztec<br/>batch insert as one subtree<br/>search for the low leaf, 2 leaves changed<br/>root depends on the insertion order"]
+    SC --> V{"Verifier checks"}
+    IC --> V
+    V --> V1["strict lower bound: low value below k, never equal"]
+    V --> V2["the low leaf is not the empty leaf"]
+    V --> V3["a membership proof of the low leaf, not only the range check"]
+    V --> V4["one definition of the last leaf, infinity"]
+    V1 & V2 & V3 & V4 --> R["A missing check lets a present key pass as absent:<br/>for a nullifier, a double spend"]
+```
 
 ![Mindmap of proofs of absence with sparse and indexed Merkle trees: definitions, circuit cost, verifier checks and uses]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-03-non-membership-proofs-sparse-vs-indexed-merkle-trees-mindmap.png)
 
