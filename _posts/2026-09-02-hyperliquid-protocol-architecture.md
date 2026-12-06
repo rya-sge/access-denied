@@ -86,6 +86,8 @@ Two consequences matter for anyone deploying this. Converting an account to mult
 
 Three distinct prices do three distinct jobs, and conflating them is the source of most confusion about why a position was liquidated.
 
+![Spot mids from eight venues feed each validator's weighted median, the stake-weighted median of those gives the oracle price, which feeds both the funding premium and the first of three inputs whose median is the mark price used for margining and liquidations]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-prices-concept.png)
+
 **Oracle price** feeds funding. Every validator publishes a spot oracle price for each perp asset roughly every three seconds, computed as the weighted median of Binance, OKX, Bybit, Kraken, KuCoin, Gate.io, MEXC and Hyperliquid spot mid prices with weights 3, 2, 2, 1, 1, 1, 1 and 1. The clearinghouse then takes the stake-weighted median of the validators' submissions. Assets whose primary spot liquidity is on Hyperliquid, such as HYPE, exclude external sources until liquidity justifies them; assets whose liquidity is elsewhere, such as BTC, exclude Hyperliquid spot.
 
 **Mark price** feeds margining, liquidations, TP/SL triggers and unrealised PnL. It is the median of three inputs: the oracle price plus a 150-second exponential moving average of the gap between Hyperliquid's mid and the oracle; the median of Hyperliquid's best bid, best ask and last trade; and the weighted median of Binance, OKX, Bybit, Gate.io and MEXC *perp* mids with weights 3, 2, 2, 1, 1. When only two of the three exist, a 30-second EMA of the second input is added as a fourth candidate. The EMA is maintained as a ratio updated with elapsed time $$t$$ and sample $$x$$:
@@ -215,6 +217,8 @@ Targeting big blocks is a HyperCore user-level flag, set with `{"type": "evmUser
 
 Read precompiles start at `0x0000000000000000000000000000000000000800` and expose perp positions, spot balances, vault equity, staking delegations, oracle prices and the L1 block number. Their values are guaranteed to match HyperCore state at the time the EVM block was constructed. Gas is `2000 + 65 * (input_len + output_len)`, and an invalid input, such as an unknown asset or vault address, returns an error after consuming all gas passed into the precompile frame, so a contract that calls one speculatively has to bound the gas it forwards.
 
+![A HyperEVM contract calls an L1Read precompile, which returns HyperCore state as of the construction of the EVM block for a valid input, and consumes all forwarded gas for an invalid asset or vault]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-read-hypercore-sequence.png)
+
 Returned prices are integers. Dividing by $$10^{6 - \text{szDecimals}}$$ gives a perp price and $$10^{8 - \text{szDecimals}}$$ a spot price, where `szDecimals` belongs to the base asset.
 
 ### Writing to HyperCore
@@ -230,6 +234,8 @@ The action set is broad enough to build a real application:
 - The newer `Borrow lend operation` and `Outcome operation` reach portfolio-margin supply/withdraw and HIP-4 split, merge and negate respectively.
 
 One constraint shapes every design that uses it: order actions and vault transfers sent through CoreWriter are delayed onchain by a few seconds, so the HyperEVM cannot be used to bypass the L1 mempool for a latency advantage. Such actions appear twice in the L1 explorer, once when enqueued and once when executed. Since a user already waits for a small-block confirmation, the delay is invisible in practice but fatal to a strategy that assumed otherwise.
+
+![A contract calls CoreWriter with a versioned action, CoreWriter burns gas and emits a log, and after the EVM block the L1 rejects the action if the sender has no HyperCore account, delays orders and vault transfers by a few seconds, and executes other actions directly]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-write-hypercore-sequence.png)
 
 ### Moving assets between the two states
 

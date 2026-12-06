@@ -1,0 +1,39 @@
+@startuml
+title Writing to HyperCore from the HyperEVM
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam SequenceParticipantBackgroundColor #EEF5FF
+skinparam SequenceParticipantBorderColor #4A78B5
+skinparam SequenceLifeLineBorderColor #4A78B5
+skinparam ArrowColor #4A78B5
+skinparam NoteBackgroundColor #F7FAFF
+skinparam NoteBorderColor #4A78B5
+
+participant "HyperEVM contract" as C
+participant "CoreWriter\n0x3333...3333" as W
+participant "L1 execution" as L
+participant "HyperCore state" as H
+
+C -> W : call with the encoded action
+note right of C
+  byte 1: encoding version (1)
+  bytes 2-4: action ID, big-endian
+  rest: ABI encoding of the action's types
+end note
+W -> W : burn about 25 000 gas\n(about 47 000 for the whole call)
+W -> L : emit a log
+note over L
+  L1 block built, then EVM block,
+  then EVM-to-Core transfers,
+  then CoreWriter actions
+end note
+alt sender does not exist on HyperCore before the EVM block
+  L -> L : action rejected\n(a same-block EVM-to-Core transfer does not help;\nthe EVM transaction itself stays included)
+else order or vault transfer
+  L -> L : enqueue (first explorer entry)
+  ... a few seconds later ...
+  L -> H : execute (second explorer entry)
+else any other action
+  L -> H : execute after the EVM block
+end
+@enduml

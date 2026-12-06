@@ -1,0 +1,37 @@
+@startuml
+title Hyperliquid — oracle price, mark price and funding
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam RectangleBorderColor #4A78B5
+skinparam RectangleFontColor #1F3A5F
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+left to right direction
+
+rectangle "Spot mids\nBinance 3, OKX 2, Bybit 2,\nKraken, KuCoin, Gate.io,\nMEXC, Hyperliquid 1 each" as SPOT #FFF8E8
+rectangle "Each validator\nweighted median\nabout every 3 s" as VAL #EEF5FF
+rectangle "Stake-weighted median\nof the validators' prices" as SWM #EEF5FF
+rectangle "**Oracle price**" as ORA #EEF5FF
+
+rectangle "Input 1: oracle price +\n150 s EMA of (Hyperliquid mid - oracle)" as M1 #F7FAFF
+rectangle "Input 2: median of Hyperliquid\nbest bid, best ask, last trade" as M2 #F7FAFF
+rectangle "Input 3: weighted median of CEX perp mids\nBinance 3, OKX 2, Bybit 2, Gate.io 1, MEXC 1" as M3 #F7FAFF
+rectangle "**Mark price**\nmedian of the three inputs" as MARK #EEF5FF
+rectangle "Margining, liquidations,\nTP/SL triggers, unrealised PnL" as USEM #E8F6EC
+
+rectangle "Premium P, sampled every 5 s\nfrom impact prices b, a\n(20 000 USDC BTC/ETH, 6 000 others)" as PREM #F7FAFF
+rectangle "**Funding**\nF = P + clamp(I - P, -0.05%, 0.05%)\npaid hourly at F / 8, cap 4% per hour" as FUND #EEF5FF
+rectangle "Payment = size x oracle price x rate\n(not the mark price)" as PAY #E8F6EC
+
+SPOT --> VAL
+VAL --> SWM
+SWM --> ORA
+ORA --> M1
+M1 --> MARK
+M2 --> MARK
+M3 --> MARK
+MARK --> USEM
+ORA --> PREM : o in the premium
+PREM --> FUND
+FUND --> PAY
+@enduml

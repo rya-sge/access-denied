@@ -1,0 +1,35 @@
+@startuml
+title Reading HyperCore from the HyperEVM
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam SequenceParticipantBackgroundColor #EEF5FF
+skinparam SequenceParticipantBorderColor #4A78B5
+skinparam SequenceLifeLineBorderColor #4A78B5
+skinparam ArrowColor #4A78B5
+skinparam NoteBackgroundColor #F7FAFF
+skinparam NoteBorderColor #4A78B5
+
+participant "HyperEVM contract" as C
+participant "L1Read precompile\n0x...0800 and up" as P
+participant "HyperCore state" as H
+
+== EVM block construction ==
+H -> P : state fixed as of the moment\nthe EVM block is constructed
+== Contract call inside that block ==
+C -> P : staticcall(input)\nwith a bounded gas stipend
+alt valid input (known asset, vault, user)
+  P -> H : read position, spot balance, vault equity,\ndelegation, oracle price or L1 block number
+  P --> C : value (integer prices)
+  note right of C
+    gas = 2000 + 65 x (input_len + output_len)
+    perp price = value / 10^(6 - szDecimals)
+    spot price = value / 10^(8 - szDecimals)
+  end note
+else invalid input (unknown asset or vault)
+  P --> C : error
+  note right of C #FDEEEE
+    all gas passed into the
+    precompile frame is consumed
+  end note
+end
+@enduml
