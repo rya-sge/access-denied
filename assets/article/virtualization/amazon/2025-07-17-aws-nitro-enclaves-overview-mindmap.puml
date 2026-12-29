@@ -1,0 +1,47 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #FDEEEE
+    LineColor #B54A4A
+  }
+  :depth(1) {
+    BackgroundColor #B54A4A
+    FontColor white
+  }
+}
+</style>
+* AWS Nitro Enclaves
+** Purpose
+*** Protect data in use
+*** Isolated VM carved from an EC2 instance
+** Architecture
+*** Parent instance allocates vCPUs and memory
+*** Enclave started from an image file (.eif)
+*** vsock: the only channel to the parent
+*** Nitro Hypervisor isolation
+*** Nitro CLI and Nitro Enclaves SDK
+** Security features
+*** Attestation document with PCRs
+*** PCR0: hash of the enclave image file
+*** KMS releases keys to a matching enclave
+*** KMS proxy on the parent instance
+left side
+** Properties
+*** No persistent storage
+*** No external network
+*** No SSH or interactive access
+*** Up to four enclaves per instance
+*** Terminates with the parent
+*** Linux-only enclaves
+** Instance requirements
+*** Intel and AMD: 4 vCPUs or more
+*** Graviton: 2 vCPUs or more
+*** Not on Outposts, Local Zones, Wavelength
+** Amazon EKS
+*** Enclave-enabled launch template
+*** Kubernetes device plugin
+*** All pods on the node reach the enclave
+** Pricing
+*** No extra cost beyond EC2 and other services
+@endmindmap

@@ -2,15 +2,16 @@
 layout: post
 title: "Cyfrin First Fight 42 - Snowman Merkle Airdrop"
 date: 2025-07-11
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain
 tags: ctf cyfrin first-fight
 series: cyfrin-first-fight
-description: First Fight 42 - Snowman Merkle Airdrop.
+description: "Findings from Cyfrin First Fight 42, Snowman Merkle Airdrop: an open NFT mint, an EIP-712 type hash typo, a live-balance Merkle leaf and a replayable claim."
 image: /assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-42-snowman-merkle-aidrop-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 The protocol integrates three smart contracts—**Snow.sol**, **Snowman.sol**, and **SnowmanAirdrop.sol**—to bridge ERC20 and ERC721 assets. 
@@ -30,7 +31,7 @@ The code is available on [GitHub](https://github.com/CodeHawks-Contests/2025-06-
 The findings below rely on a few Solidity mechanisms and vulnerability classes that the article uses without developing them:
 
 - **Access control and modifiers.** A function marked `external` can be called by any address unless a check restricts the caller, usually a modifier that compares `msg.sender` with an authorized address and reverts otherwise. The first finding is a mint function with no such check; [Solidity Modifier Patterns]({{site.url_complet}}/2026/02/18/solidity-modifier-patterns-gas-bytecode-security/) covers how modifiers are written.
-- **EIP-712 typed signatures.** EIP-712 defines how to hash structured data before signing it: a type hash, the `keccak256` of a type string such as `SnowmanClaim(address receiver,uint256 amount)`, is combined with the struct's values and a domain separator into the digest that the user signs. Any change to the type string or to a signed value produces a different digest, which is why the typo finding and the live-balance finding break signature verification.
+- **EIP-712 typed signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how to hash structured data before signing it: a type hash, the `keccak256` of a type string such as `SnowmanClaim(address receiver,uint256 amount)`, is combined with the struct's values and a domain separator into the digest that the user signs. Any change to the type string or to a signed value produces a different digest, which is why the typo finding and the live-balance finding break signature verification.
 - **ECDSA signatures and delegated calls.** An Ethereum signature is the triple `v`, `r`, `s`, from which the contract recovers the signer's address and compares it with the expected one. This lets a third party submit a claim on behalf of the receiver, as `satoshi` does in the tests.
 - **Merkle proofs for airdrops.** The project commits to the list of eligible `(address, amount)` pairs with a single Merkle root stored in the contract, and each claimant supplies the sibling hashes (the proof) that link their leaf to that root. The leaf must be rebuilt on-chain from exactly the values used when the tree was built, otherwise the proof fails.
 - **ERC-20 allowances and `safeTransferFrom`.** A contract can move a user's tokens only up to the allowance the user granted with `approve`, and OpenZeppelin's `SafeERC20` wrappers revert when the transfer fails. The `buySnow` WETH fallback and the claim's token transfer both rely on a prior approval.
@@ -44,7 +45,7 @@ The findings below rely on a few Solidity mechanisms and vulnerability classes t
 
   The `Snow` token is staked in the `SnowmanAirdrop` contract, and the staker receives `Snowman` NFTs in the value of how many `Snow` tokens they own.
 
-  The `Snow` token can either be earned for free onece a week, or bought at anytime, up until during the `::FARMING_DURATION` is over.
+  The `Snow` token can either be earned for free once a week, or bought at anytime, up until during the `::FARMING_DURATION` is over.
 
   The `Snow` token can be bought with either `WETH` or native `ETH`.
 
@@ -166,9 +167,9 @@ This ensures that only the intended contract (here the airdrop distributor) can 
 
 
 
-### L-02.E IP-712 Typehash has a typo error (Hight)
+### L-02. EIP-712 Typehash has a typo error (High)
 
-Note: severity was considered hight by the judges
+Note: severity was considered high by the judges
 
 Other name: Inconsistent MESSAGE_TYPEHASH with standard EIP-712 declaration
 
@@ -229,7 +230,7 @@ Other name: Invalid merkle-proof as a result of snow balance change before claim
 
 - The airdrop contract allows eligible users to claim Snowman NFTs by proving their entitlement via an EIP-712 signature and a Merkle proof based on their `Snow` token balance.
 
-- However, the Merkle leaf is constructed dynamically using the user's **current** `Snow` token balance (via `balanceOf`) instead of a fixed amount determined at the time of snapshot, as welle as the signature through `getMessageHash` .
+- However, the Merkle leaf is constructed dynamically using the user's **current** `Snow` token balance (via `balanceOf`) instead of a fixed amount determined at the time of snapshot, as well as the signature through `getMessageHash` .
 
   
   If the balance of the user changes, This results in invalid signature and **proof mismatches** and failed claims.
@@ -485,7 +486,7 @@ While, this feature can certainly be desired by the project author, at the end o
 
 #### Proof of Concept
 
-Here Alice claims again after receing tokens from another token holder, Bob
+Here Alice claims again after receiving tokens from another token holder, Bob
 
 ```solidity
   function testClaimSnowmanTwice() public {
@@ -721,7 +722,7 @@ Ensures clear and intentional user behavior, removes ambiguity, and prevents uni
 
 ### L-02. Global Timer Reset in Snow::buySnow Denies Free Claims for All Users
 
-Only one low has bee missed: L-02. Global Timer Reset in Snow::buySnow Denies Free Claims for All Users
+Only one low has been missed: L-02. Global Timer Reset in Snow::buySnow Denies Free Claims for All Users
 Reason: I see the vulnerability but have forgotten to submit it
 
 The `Snow::buySnow` function contains a critical flaw where it resets a global timer `(s_earnTimer)` to the current block timestamp on every invocation. This timer controls eligibility for free token claims via `Snow::earnSnow()`, which requires 1 week to pass since the last timer reset. As a result:
@@ -839,9 +840,46 @@ constructor(...) {
 }
 ```
 
+## Conclusion
+
+The Snowman Merkle Airdrop pairs an ERC-20 token, `Snow`, with an ERC-721 collection, `Snowman`, and hands out the NFTs through a Merkle-proof and EIP-712 claim. My submissions produced four valid findings, one rejected finding and one missed issue:
+
+- **Unrestricted mint (H1).** `Snowman::mintSnowman` is `external` with no access control, so any address can mint an unlimited number of NFTs; an `onlyAirdrop` modifier restricts it to the airdrop contract.
+- **Type hash typo (judged High).** `MESSAGE_TYPEHASH` hashes `SnowmanClaim(addres receiver, uint256 amount)`, with a misspelt type and a space after the comma, so a signature built from the struct definition by a wallet does not verify.
+- **Live balance in the claim (judged Medium).** `claimSnowman` and `getMessageHash` rebuild the Merkle leaf and the signed digest from the receiver's current `balanceOf`. A transfer of one `Snow` token to the receiver between signing and claiming makes the claim revert with `SA__InvalidSignature`; the fix passes the amount as a parameter and lets the Merkle proof verify it.
+- **Claim flag never read (judged Low).** `s_hasClaimedSnowman` is set at the end of `claimSnowman` but never checked, so a receiver who gets new `Snow` tokens can claim again; in the proof of concept the old proof and signature still pass because the new balance equals the amount in the tree.
+- **Rejected: `buySnow` payment fallback.** A `msg.value` that does not match the fee falls back to a WETH transfer, and the contract keeps both the WETH and the ETH sent; the judges did not accept the severity.
+- **Missed: global timer.** `buySnow` resets the global `s_earnTimer`, so one purchase every six days keeps `earnSnow` blocked for every user; a per-user timestamp removes the denial of service.
+
+Three of the four valid findings sit in the claim path of `SnowmanAirdrop`, where the contract checks values read at call time rather than the values fixed in the Merkle tree and in the signed message.
+
+The diagram summarises the checks on the claim path and the free-claim path, and the failure each missing check causes, with the judges' severity.
+
+```mermaid
+flowchart TD
+    R["Receiver signs the digest from getMessageHash"] --> C["SnowmanAirdrop.claimSnowman"]
+    C --> T{"Type hash matches the struct?"}
+    T -- "no, typo addres" --> F1["Wallet signature never verifies (High)"]
+    T -- "yes" --> A{"Amount fixed in the tree and in the signature?"}
+    A -- "no, live balanceOf" --> F2["One-token transfer breaks the claim (Medium)"]
+    A -- "yes" --> H{"s_hasClaimedSnowman checked?"}
+    H -- "no" --> F3["Second claim after new tokens (Low)"]
+    H -- "yes" --> M["Snowman.mintSnowman"]
+    M --> AC{"Caller restricted to the airdrop?"}
+    AC -- "no" --> F4["Anyone mints unlimited NFTs (H1)"]
+    B["Snow.buySnow"] --> G{"Per-user earn timer?"}
+    G -- "no, global s_earnTimer" --> F5["earnSnow blocked for all users (missed)"]
+```
+
+The mindmap below lists the project, the findings by outcome and the themes they share.
+
+![Mindmap of First Fight 42 Snowman Merkle Airdrop covering the project, the four valid findings, the rejected buySnow finding, the missed global timer reset and the shared themes]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-42-snowman-merkle-aidrop-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the findings rely on, from the token standards to the signature and Merkle-proof vocabulary.
 
 | Term | Definition |
 |------|------------|
@@ -861,15 +899,69 @@ constructor(...) {
 | **Live balance** | The value read from `balanceOf` at call time, which an attacker can change by sending tokens to the receiver before the claim. |
 | **Denial of service** | A flaw that blocks a feature for legitimate users, such as the global `s_earnTimer` reset that stops free `earnSnow` claims for everyone. |
 
-## Mindmap
+## Frequently Asked Questions
 
-The mindmap below summarizes the article.
+**Q: Why can any address mint Snowman NFTs?**
 
-![First Fight 42 Snowman Merkle Airdrop mindmap]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-42-snowman-merkle-aidrop-mindmap.png)
+`mintSnowman` is marked `external` and carries no modifier or `msg.sender` check, so the call succeeds whoever sends it. The proof of concept mints a token to Alice from Alice's own address. The proposed fix stores the airdrop contract's address and adds an `onlyAirdrop` modifier that reverts with `Unauthorized()` for any other caller.
 
-## Related articles
+**Q: How can a single missing letter in a type string stop a claim?**
+
+The type hash is the first input of the EIP-712 digest. A wallet that builds the hash from the struct `SnowmanClaim(address receiver,uint256 amount)` gets a different value from the contract's `keccak256("SnowmanClaim(addres receiver, uint256 amount)")`, so the digest it signs differs from the one the contract rebuilds, and `_isValidSignature` fails.
+
+The space after the comma is a second difference, because EIP-712 `encodeType` joins the members with a bare comma. A receiver who signs the digest returned by `getMessageHash` is not affected, since that function uses the same constant; this is why the finding rated the likelihood as weak, while the judges rated the issue High.
+
+**Q: How does sending tokens to a receiver block their claim?**
+
+`getMessageHash` and `claimSnowman` both read the amount from `i_snow.balanceOf(receiver)` at call time. A receiver signs a digest that contains their balance at signing time; if someone transfers them one `Snow` token before the claim, the contract rebuilds the digest and the Merkle leaf with the new balance. The signature then fails first (`SA__InvalidSignature` in the proof of concept), and the leaf would not match the tree either. Sending tokens costs the attacker little, and the receiver cannot refuse them.
+
+**Q: In the proof of concept for M01, why does the second claim pass the signature and Merkle checks, when H03 says a balance change breaks them?**
+
+Both checks look only at the current balance. Alice's first claim mints one NFT, so the amount in her leaf and in her signed digest is 1, and the claim moves her whole balance to the contract. Bob then sends her one token, which brings her balance back to 1: the rebuilt digest and leaf are the same as before, so the old signature and `AL_PROOF` still verify. Since `s_hasClaimedSnowman` is never read, a second NFT is minted.
+
+H03 is the case where the new balance differs from the amount in the tree; M01 is the case where it is equal again.
+
+**Q: What happens when a user sends the wrong ETH amount to `buySnow`?**
+
+The function takes the ETH path only when `msg.value` equals `s_buyFee * amount`. Any other value, one wei too much or too little, falls through to `i_weth.safeTransferFrom`.
+
+If the user has approved WETH earlier, the contract collects the full fee in WETH and also keeps the ETH that was sent; if not, the call reverts. The proposed fix splits the function into `buySnowWithETH` and `buySnowWithWETH`. The judges did not accept the finding at the submitted severity.
+
+**Q: How can one buyer stop every user from earning free `Snow` tokens?**
+
+`earnSnow` requires a week to pass since `s_earnTimer`, and `s_earnTimer` is a single global value that `buySnow` resets on every purchase. A purchase of one token every six days therefore keeps the free claim closed for everyone. The fix removes the reset from `buySnow` and tracks the last claim per address in a mapping.
+
+## Gaps
+
+The points below are open in the article or in what it cites, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The judges' reasons for each severity (High for the type hash typo, Medium for the live balance, Low for the claim flag, rejection of the `buySnow` finding) are not given. | The article reports the outcomes without the arguments, so a reader cannot tell which factor moved each rating. | The results on the [First Fight 42 contest page](https://codehawks.cyfrin.io/c/2025-06-snowman-merkle-airdrop). |
+| The missed finding quotes the protocol documentation as promising "free weekly claims per user", without a source. | The denial-of-service impact depends on that promise being in the specification. | The README of the [contest repository](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop). |
+| The H03 mitigation builds the leaf as `keccak256(abi.encodePacked(receiver, amount))`, while the contract hashes `abi.encode(receiver, amount)` twice. | A leaf encoded differently from the one used to build the tree makes every proof fail. | The Merkle tree generation script and `SnowmanAirdrop.sol` in the [contest repository](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop). |
+| The H1 fix stores the airdrop address as an immutable in `Snowman`, but the article does not show how `Snowman` learns that address when `SnowmanAirdrop` itself holds the Snowman contract as `i_snowman`. | If each contract needs the other's address at construction, the fix needs a setter or a precomputed address. | The deployment script in the [contest repository](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop). |
+| Step 3 of the missed finding's mitigation sets `s_lastClaimTime[address(0)]` in the constructor, which no real user's check reads. | The comment says it prevents immediate claims, which the code shown does not do. | The original finding text on the [contest page](https://codehawks.cyfrin.io/c/2025-06-snowman-merkle-airdrop). |
+| The proposed mitigations use `require(condition, CustomError())`. The Solidity changelog adds this overload in 0.8.26 for the via-IR pipeline only, and in 0.8.27 for the legacy pipeline. The contest contracts declare `pragma solidity ^0.8.24` and `foundry.toml` sets `via-ir = true` (unchanged since the initial commit `7c6c358` of 2025-06-02), so the mitigation compiles with 0.8.26 or later but not with 0.8.24 or 0.8.25, which the pragma still allows. | A build that resolves the pragma to 0.8.24 or 0.8.25 rejects the mitigation. | The [Solidity changelog](https://github.com/argotorg/solidity/blob/develop/Changelog.md), entries 0.8.26 and 0.8.27; `foundry.toml` and the `pragma` lines in the [contest repository](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop). |
+| The test setup (balances, keys and the `AL_PROOF` value) is not shown, and the Description section ends on an unfinished sentence ("Recipients stake"). | The proofs of concept depend on that setup, and the staking flow is only partly described. | The test files `TestSnowmanAirdrop` and `TestSnow` in the [contest repository](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop). |
+| The prerequisites recall EIP-712, ECDSA recovery, ERC-20 allowances and Foundry cheatcodes from general knowledge rather than from a cited source. | Background stated without a source should be checked once. | [EIP-712](https://eips.ethereum.org/EIPS/eip-712) and the Foundry cheatcode reference. |
+
+## References
+
+### Contest and code
+
+- [Cyfrin CodeHawks, First Fight 42 Snowman Merkle Airdrop contest page](https://codehawks.cyfrin.io/c/2025-06-snowman-merkle-airdrop)
+- [CodeHawks-Contests/2025-06-snowman-merkle-airdrop](https://github.com/CodeHawks-Contests/2025-06-snowman-merkle-airdrop) on GitHub, undated repository, initial commit `7c6c358` of 2025-06-02, accessed 2026-12-29
+
+### Standards
+
+- [EIP-712: Typed structured data hashing and signing](https://eips.ethereum.org/EIPS/eip-712)
+- Solidity, [Changelog](https://github.com/argotorg/solidity/blob/develop/Changelog.md), entries 0.8.26 (2024-05-21) and 0.8.27 (2024-09-04), accessed 2026-12-29
+
+### Related articles
 
 - [Bio Protocol Overview - DeSci Launchpad, BIO Token Economy and Open-Source DAO Contracts]({{site.url_complet}}/2026/09/18/bio-protocol-overview/)
 - [Three Launchpad Bugs from the Bio Protocol EVM Audits - Units, Donations and Partial Claims]({{site.url_complet}}/2026/09/22/bio-launchpad-evm-audit-findings/)
 - [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
 - [OpenZeppelin v5 Data - Overview]({{site.url_complet}}/2025/07/29/openzeppelin-data-structure/)
+- [Solidity ABI Encoding – Overview]({{site.url_complet}}/2025/07/29/solidity-abi-encoding-overview/)

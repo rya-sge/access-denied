@@ -2,7 +2,7 @@
 layout: post
 title: "Aztec: A Privacy-First Layer 2 for Ethereum"
 date:   2025-10-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -75,7 +75,7 @@ Private execution **always precedes** public execution. This directional constra
 
 Aztec maintains **two complementary state spaces**: Private and Public states
 
-![aztec-private-public-state]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-private-public-state.png)
+![Public state as a public data tree where a leaf is updated in place, beside private state as a UTXO tree where a spent note is replaced by a new note and a nullifier is published]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-private-public-state.png)
 
 ### Private State
 - Represented by **UTXOs** called _notes_.
@@ -178,7 +178,7 @@ Aztec wallets extend beyond simple key managers—they function as **proof gener
 
 ### Transaction Lifecycle
 
-![aztec-transaction-lifecycle]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-transaction-lifecycle.png)
+![Transaction lifecycle in four lanes: the user and the PXE act client-side, the PXE proves the private transfer, the sequencer validates it and runs public functions, and L1 validates the rollup proof]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-transaction-lifecycle.png)
 
 1. The dapp calls a contract function via the wallet.
 2. The wallet executes private logic in PXE.
@@ -209,6 +209,8 @@ Wallets also manage:
 
 ### Comparison with Other Privacy Systems
 
+The table compares Aztec with four other privacy systems on architecture, privacy scope, composability, account model, proving system and Ethereum integration.
+
 | Feature                  | **Aztec**                             | **Monero**         | **Zcash**           | **Tornado Cash**               | **Railgun**                 |
 | ------------------------ | ------------------------------------- | ------------------ | ------------------- | ------------------------------ | --------------------------- |
 | **Architecture**         | zk-Rollup (L2)                        | L1 blockchain      | L1 blockchain       | Smart contract mixer           | Smart contract + zk circuit |
@@ -227,6 +229,8 @@ Wallets also manage:
 
 ### Summary Table
 
+The table condenses the article into one line per aspect of the design.
+
 | Category                   | Description                                           |
 | -------------------------- | ----------------------------------------------------- |
 | **Objective**              | Programmable privacy on Ethereum                      |
@@ -242,13 +246,28 @@ Wallets also manage:
 
 ---
 
-### Mindmap
+## Conclusion
+
+Aztec adds private execution and private state to a zk-rollup on Ethereum, and each part of the design above serves that goal.
+
+- **Two execution environments.** Private functions run client-side in the PXE, which proves their correct execution with a zero-knowledge proof; public functions run network-side in the AVM. Private execution always precedes public execution: a private function can enqueue a public call, never the reverse.
+- **Two state spaces.** Private state is a set of encrypted notes, UTXOs whose hashes sit in an append-only note hash tree and which are spent by publishing a nullifier. Public state sits in a public Merkle tree that the AVM updates in the open.
+- **Circuits instead of replay.** The kernel circuit validates each transaction and the rollup circuits aggregate the transaction proofs, so validators check succinct proofs and never see the private inputs. The body adds a squisher circuit with Fflonk verification on Ethereum; in Aztec's current design, the L1 rollup contract verifies the final epoch proof of the rollup circuits directly with an UltraHonk verifier (see Gaps).
+- **Accounts as contracts.** Every account is a smart contract, which makes authentication, fees and nonces programmable. Of the protocol key pairs, the nullifier key and the incoming viewing key are in active use, and the signing key is defined by the account contract, which can rotate it.
+- **Wallets that prove.** An Aztec wallet generates proofs, tracks notes against on-chain commitments, delegates permissions with authwits and handles fees, including paymaster sponsorship.
+- **Position among privacy systems.** In the comparison with Monero, Zcash, Tornado Cash and Railgun, what sets Aztec apart is composability between private and public smart contracts, with native account abstraction; the price on the developer's side is that proof generation is compute-heavy.
+
+The diagram summarises the five design choices, what each one gives, and what it requires in return.
+
+![Five Aztec design choices in rows: client-side PXE execution, private-before-public ordering, notes in a note hash tree, kernel and rollup circuits, and accounts as contracts, each with what it gives and what it requires]({{site.url_complet}}/assets/article/blockchain/aztec/2025-10-29-aztec-architecture-overview-conclusion.png)
 
 ![Mindmap of the Aztec privacy-first Layer 2 covering its architecture, execution model, state model, core components, accounts and keys, wallet architecture, privacy enforcement and developer considerations]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the general ones (Layer 2, zero-knowledge proof) to Aztec's own components.
 
 | Term | Definition |
 |------|------------|
@@ -270,6 +289,52 @@ Wallets also manage:
 | **Authwit (authorization witness)** | A permission an account grants so that another contract can act on its behalf. |
 | **Paymaster** | A contract that sponsors or abstracts a transaction's fees for the user. |
 
+## Frequently Asked Questions
+
+**Q: What runs in the PXE, and what runs in the AVM?**
+
+The PXE is the user's local runtime: it executes private contract functions, generates the zero-knowledge proofs of their correct execution, and manages the account's keys and notes. The AVM runs on the network side and executes public contract functions, whose state updates are visible to everyone. The two are logically disconnected, and data passes from one to the other only through proofs.
+
+**Q: Why does private execution always come before public execution?**
+
+A private function can enqueue a call to a public function, but a public function cannot call a private one. The article gives two reasons for this direction: it keeps execution deterministic, and it prevents privacy leaks, since public results computed on the network would otherwise flow back into private logic run on the user's device.
+
+**Q: How does a nullifier stop a note from being spent twice without revealing which note was spent?**
+
+Notes are UTXOs whose hashes are appended to the note hash tree, and a note is never deleted from it.
+
+To spend one, the owner proves inside a circuit that the note exists in the tree, without saying which leaf it is, and publishes the note's nullifier, derived with the account's nullifier key. A second spend of the same note would produce the same nullifier, which the circuits reject, while the nullifier itself does not point back to the note hash.
+
+**Q: What do the protocol circuits do?**
+
+- **Kernel circuit**: validates an individual transaction and its private function calls, on the user's device.
+- **Rollup circuits**: aggregate the transaction proofs into one proof that the L1 rollup contract verifies. Aztec's current documentation describes four levels in a binary tree: transaction, block, checkpoint and epoch.
+- **Squisher circuit**: the article describes it as compressing rollup proofs into Fflonk proofs for Ethereum. Aztec's current code has no such circuit: the final epoch proof is an UltraHonk proof, checked on L1 by a Solidity verifier (see Gaps).
+
+**Q: Which account keys are in active use, and which key authorises a transaction?**
+
+Each account holds several protocol key pairs, of which two are in active use: the nullifier key, which generates nullifiers for spent notes, and the incoming viewing key, which decrypts received notes. The outgoing viewing, tagging, message-signing and fallback key pairs exist but are reserved. Transactions are authorised by a separate signing key that the account contract defines and can rotate, with any verification scheme the contract implements, such as Schnorr, BLS or a multisig.
+
+**Q: How can a private lending protocol use a public liquidity pool in a single transaction?**
+
+The lending logic runs as private functions in the user's PXE, which keeps the user's notes and positions hidden and produces a proof.
+
+From there it enqueues calls to the pool's public functions, which the AVM executes against public state after the private part. Because private execution always precedes public execution, the transaction can carry private logic into a public contract in one pipeline, which is the composability the comparison table credits to Aztec and not to the mixers or Layer 1 privacy chains.
+
+## Gaps
+
+The points below are left open by the article and its sources.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The body's three-circuit model (kernel, rollup, squisher) with Fflonk verification on L1 describes an older, planned design. | In Aztec's current design there is no squisher circuit and no Fflonk proof. The private kernel circuits (init, inner, reset, tail, tail-to-public) run on the user's device. The rollup circuits aggregate kernel and AVM proofs in a binary tree with four levels: transaction (TX base private or public, TX merge), block (block root, block merge), checkpoint (checkpoint root, checkpoint merge) and epoch (root rollup). The L1 rollup contract verifies the root rollup's epoch proof with a Solidity UltraHonk verifier, using a Keccak transcript, generated from that circuit's verification key. The circuits overview page of the docs still says that extra circuits would be needed to "squish" a Honk proof into a Standard Plonk or Fflonk proof, which is the likely origin of the body's table. | Aztec Developer Docs, [Rollup Circuits](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/rollup_circuits) and [Private Kernel Circuit](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/private_kernel) (undated, accessed 2026-12-29); aztec-packages at commit `e999dfc` (2026-12-15): the circuit crates in [noir-protocol-circuits](https://github.com/AztecProtocol/aztec-packages/tree/e999dfc7ded7591a8778c03c6b2dd10a165d28b9/noir-projects/fnd/noir-protocol-circuits/crates), the verifier generation in [bootstrap.sh](https://github.com/AztecProtocol/aztec-packages/blob/e999dfc7ded7591a8778c03c6b2dd10a165d28b9/noir-projects/fnd/noir-protocol-circuits/bootstrap.sh) and the deployment of `HonkVerifier` in [DeployRollupLib.sol](https://github.com/AztecProtocol/aztec-packages/blob/e999dfc7ded7591a8778c03c6b2dd10a165d28b9/l1-contracts/script/deploy/DeployRollupLib.sol) (accessed 2026-12-29); and the rollup section of the site's [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/). |
+| The comparison table's ratings for Monero, Zcash, Tornado Cash and Railgun (composability, account abstraction, programmability) are not sourced. | Ratings such as "Partial" account abstraction for Railgun or "Limited" composability for Zcash are judgements a reader cannot check. | Each project's own documentation, and [RAILGUN: Privacy Infrastructure for DeFi]({{site.url_complet}}/2025/10/28/railgun-overview/) for Railgun. |
+| The AVM's design claims ("mirrors the EVM", custom instruction sets, proof-friendly opcode semantics) have no cited page. | The relation between the AVM and the EVM shapes what a Solidity developer can expect. | The AVM pages of the [Aztec Developer Docs](https://docs.aztec.network/). |
+| The statement that Noir circuits can be verified on other zk-rollups or standalone applications is not sourced. | It is a portability claim about a language and its proving backends. | The [Noir Language Docs](https://noir-lang.org/). |
+| The two in-section figures (state model, transaction lifecycle) carry no source or credit. | If they come from Aztec's documentation, the article should name the origin and check the licence. | The figures' origin, compared with the [Aztec Developer Docs](https://docs.aztec.network/). |
+| The references are not pinned to a documentation version, and Aztec's docs change between releases. | The key list (two keys in active use, four reserved) may change in a later release. | The version selector of [Aztec Docs - Keys](https://docs.aztec.network/developers/docs/foundational-topics/accounts/keys). |
+| The prerequisites (zk-rollup, zk-SNARK, UTXO model, Merkle tree, commitment, account abstraction) are recalled from general knowledge. | They frame the body and should match the linked articles and the Aztec documentation. | The articles linked from "What you need to know first". |
+
 ## References
 
 - [Aztec Developer Docs](https://docs.aztec.network/)
@@ -277,6 +342,9 @@ Wallets also manage:
 - [Noir Language Docs](https://noir-lang.org/)
 - [Aztec Protocol GitHub](https://github.com/AztecProtocol)
 - [Aztec.js SDK Reference](https://docs.aztec.network/developers/docs/aztec-js)
+- Aztec Developer Docs, [Rollup Circuits](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/rollup_circuits), undated, accessed 2026-12-29
+- Aztec Developer Docs, [Private Kernel Circuit](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/private_kernel), undated, accessed 2026-12-29
+- AztecProtocol, [aztec-packages at commit `e999dfc`](https://github.com/AztecProtocol/aztec-packages/tree/e999dfc7ded7591a8778c03c6b2dd10a165d28b9), 2026-12-15, accessed 2026-12-29
 
 ### Related articles
 

@@ -2,19 +2,20 @@
 layout: post
 title: Rust for Solana - Basic knowledge
 date: 2025-02-10
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solana
 tags: solana rust code code4Arena
-description: This article explains the basic knowledge of Rust to understand and write Solana Programs
-image: /assets/article/blockchain/solana/rust-solana.png
+description: "The Rust needed to read Solana programs: ownership and references, Option and Result, the ? operator, impl and traits, and Anchor's ctx, with Pump Science code."
+image: /assets/article/blockchain/solana/2025-02-10-rust-solana-programming-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
-If you want to understandard Solana programs, it will be easier if you already know basic concept related to Rust programming.
+If you want to understand Solana programs, it will be easier if you already know the basic concepts of Rust programming.
 
-During a code4Arena context ([Pump Science](https://github.com/code-423n4/2025-01-pump-science)), I have regrouped the main Rust point that I found relevant to understand the codebase. I used ChatGPT and the [rust documentation](https://doc.rust-lang.org/stable/book/title-page.html) to get a definition for each of them.
+During a code4Arena contest ([Pump Science](https://github.com/code-423n4/2025-01-pump-science)), I have gathered the main Rust points that I found relevant to understand the codebase. I used ChatGPT and the [rust documentation](https://doc.rust-lang.org/stable/book/title-page.html) to get a definition for each of them.
 
 This article explores the following points, grouped into topics for clarity: `as_ref()`, `Some()` and `is_some()`, `self` and `&self`, `unwrap`, `Ok(())`, `&mut` and `&`, and the `ctx` parameter.
 
@@ -65,11 +66,11 @@ If you try to modify an immutable reference in your function, you will receive t
 
 Error example:
 
-If you have more that one mutable reference to a value, you will have the following error:
+If you have more than one mutable reference to a value, you will have the following error:
 
 > cannot borrow `variable_name` as mutable more than once at a time
 
-See also [doc.rust-lang.org _ references and borrowingl](https://doc.rust-lang.org/stable/book/ch04-02-references-and-borrowing.html)
+See also [doc.rust-lang.org - References and Borrowing](https://doc.rust-lang.org/stable/book/ch04-02-references-and-borrowing.html)
 
 ### `as_ref()`
 
@@ -142,10 +143,10 @@ enum Result<T, E> {
 }
 ```
 
-The `T` and `E` are generic type parameter
+The `T` and `E` are generic type parameters:
 
 - `T` represents the type of the value that will be returned in a success case within the `Ok` variant
-- E` represents the type of the error that will be returned in a failure case within the `Err` variant. 
+- `E` represents the type of the error that will be returned in a failure case within the `Err` variant. 
 
 #### `Ok(())`
 
@@ -339,9 +340,43 @@ pub struct Context<'a, 'b, 'c, 'info, T: Bumps> {
 
 
 
+## Conclusion
+
+Reading a Solana program written with Anchor takes a small set of Rust constructs, and the Pump Science code combines most of them in a few lines.
+
+- **Ownership and references.** A method taking `self` consumes the instance, one taking `&self` borrows it. Several `&` references to a value can coexist, but only one `&mut` at a time, and the compiler rejects code that breaks either rule.
+- **`as_ref()`** turns an `Option` or another wrapper into a reference to its value, so the value can be read without being consumed.
+- **`Option`** holds a value or nothing: `Some(value)` marks a present value and `is_some()` tests for one.
+- **`Result<T, E>`** carries a success value or an error, and `Ok(())` reports success with no data. On either type, `unwrap()` extracts the value and panics when there is none or when there is an error.
+- **The `?` operator** unwraps a successful value and otherwise returns early with the error; Pump Science chains `revoke_mint_authority()?` and `lock_ata()?` so that the first failure ends the instruction.
+- **`impl`** defines methods, trait implementations and associated functions such as `new`; Pump Science implements the trait `IntoBondingCurveLockerCtx` for `CreateBondingCurve` to build a locker context from the instruction's accounts.
+- **Anchor's `ctx`** is a `Context<T>` that gives the handler `accounts`, `program_id`, `remaining_accounts` and the PDA `bumps` found during constraint validation.
+
+The diagram summarises how these constructs combine in the Pump Science example: the accounts and the bump come from `ctx`, a trait method borrows the accounts to build the locker, and each `?` either continues or returns the error.
+
+```mermaid
+flowchart TD
+    C["ctx: Anchor Context"] -->|"ctx.accounts"| A["Accounts struct CreateBondingCurve"]
+    C -->|"ctx.bumps.bonding_curve"| B["PDA bump"]
+    A -->|"trait method, borrows self"| L["into_bonding_curve_locker_ctx"]
+    B --> L
+    L -->|"result borrowed mutably"| K["locker: BondingCurveLockerCtx"]
+    K --> R1["revoke_mint_authority()?"]
+    R1 -->|"Ok"| R2["lock_ata()?"]
+    R1 -->|"Err"| E["Return the error early"]
+    R2 -->|"Err"| E
+    R2 -->|"Ok"| N["Continue the instruction"]
+```
+
+The mindmap groups the constructs by topic:
+
+![Mindmap of Rust for Solana covering ownership and references, Option, Result and the ? operator, methods and traits with impl, and the fields of Anchor's Context]({{site.url_complet}}/assets/article/blockchain/solana/2025-02-10-rust-solana-programming-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the Rust and Anchor terms used in the article, from ownership rules to the fields of the Anchor context.
 
 | Term | Definition |
 |------|------------|
@@ -359,14 +394,89 @@ pub struct Context<'a, 'b, 'c, 'info, T: Bumps> {
 | **Anchor `Context`** | The struct passed to an Anchor instruction as `ctx`, holding the program ID, the validated accounts, the remaining accounts and the PDA bumps. |
 | **PDA** | A Program Derived Address, an account address derived from seeds and a program ID; its bump seeds are exposed in `ctx.bumps`. |
 
-## PlantUML Mindmap
+## Frequently Asked Questions
 
-Below is the PlantUML representation summarizing these points.
+**Q: What is the difference between a method that takes `self` and one that takes `&self`?**
 
-![rust-solana-mindmap]({{site.url_complet}}/assets/article/blockchain/solana/rust-solana.png)
+A method taking `self` consumes the instance: the caller gives up ownership and cannot use the value afterwards. A method taking `&self` borrows the instance through a reference and leaves it usable, which is the usual form for read-only access.
 
-This breakdown should help you grasp these essential concepts and their use cases. The PlantUML diagram offers a structured way to visualize these topics.
+**Q: Why does the compiler reject a second `&mut` reference to the same value?**
 
-## Related articles
+Rust allows several immutable `&` references to coexist, but only one mutable `&mut` reference at a time. A second one triggers the error "cannot borrow `variable_name` as mutable more than once at a time"; trying to modify a value through a `&` reference is also rejected.
+
+**Q: What does `as_ref()` return when called on an `Option<String>`?**
+
+An `Option<&String>`: a reference to the contained value if there is one. The original `Option<String>` is not consumed, so it can still be used afterwards.
+
+**Q: What does `Ok(())` mean in a function that returns `Result<(), String>`?**
+
+It is the success variant of `Result` carrying the unit value `()`, which means the function succeeded and has no data to return. A failure would return `Err` with a `String` describing the error.
+
+**Q: When is `unwrap()` acceptable, and what does the `?` operator do instead?**
+
+The two handle a failure differently:
+
+- **`unwrap()`** extracts the value of an `Option` or `Result` and panics on `None` or `Err`, so it fits situations where failure is not possible.
+- **`?`** extracts the value on success and otherwise returns early from the function with the error, leaving the caller to handle it.
+
+In a Solana instruction, `?` turns a failed call into an error returned by the instruction rather than a panic.
+
+**Q: In the Pump Science example, what happens if `revoke_mint_authority()` fails?**
+
+The `?` after the call returns the error immediately, so `lock_ata()` is never called and the instruction ends with that error. Only if `revoke_mint_authority()` succeeds does execution reach `lock_ata()?`, which applies the same rule.
+
+**Q: What does Anchor's `ctx` contain, and where do the values in `ctx.bumps` come from?**
+
+`ctx` is a `Context<T>` with four fields:
+
+- **`program_id`**: the address of the executing program.
+- **`accounts`**: the deserialized and validated accounts of the `Accounts` struct.
+- **`remaining_accounts`**: extra accounts that are neither deserialized nor validated.
+- **`bumps`**: the bump seeds of the PDA accounts.
+
+The bumps are found during constraint validation, and their type is the bumps struct generated by `#[derive(Accounts)]`.
+
+**Q: What is the difference between a method and an associated function in an `impl` block?**
+
+A method takes `self` or `&self` and is called on an instance (`rect.area()`). An associated function takes no `self` and is called on the type (`Rectangle::new(10, 5)`), which is the usual form of a constructor.
+
+## Gaps
+
+The article is a set of notes taken during a code review, so several points rest on unpinned code or on definitions that were not checked against a primary reference.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The definitions were drafted with ChatGPT and the Rust book, as the introduction says, and not each checked against the language reference. | A definition written by a model can be imprecise in ways the examples do not show. | [The Rust Programming Language](https://doc.rust-lang.org/stable/book/title-page.html), the chapters linked in each section. |
+| The Pump Science links point to the `main` branch with line numbers (`#L86`, `#L173`), not to a pinned commit. | If the repository changes, the links can show different code than the article quotes. | The [Pump Science contest repository](https://github.com/code-423n4/2025-01-pump-science), pinned to the commit of the contest. |
+| The Anchor `Context` struct is quoted from the v0.30.1 tag, and the Anchor version used by Pump Science is not stated. | The struct's fields or comments may differ in the version the program compiles against. | Anchor [context.rs at v0.30.1](https://github.com/coral-xyz/anchor/blob/v0.30.1/lang/src/context.rs#L24) and the Anchor version in the Pump Science manifest. |
+| The two compiler error messages are quoted without the code that triggers them or the compiler version. | Reproduced with rustc 1.95.0 on 2026-12-29: the second message matches the quote (error E0499), while the first starts in lower case, "cannot borrow `*variable_name` as mutable, as it is behind a `&` reference" (error E0596), not "Cannot". | The [rustc error index](https://doc.rust-lang.org/error_codes/error-index.html) entries E0596 and E0499 (undated, accessed 2026-12-29). |
+| The prerequisite bullets (Solana account model, PDA and bump, mint authority and token accounts, lifetimes, generics) come from general knowledge, not from a cited source. | They frame how the reader reads the Solana examples. | The site's articles linked in that section and the Rust book chapters on lifetimes and generics. |
+| The `?` section says the operator works on `Result` and `Option` without stating that the enclosing function must return a compatible type. | The Rust book states the rule: `?` can only be used in a function whose return type is compatible with the value it is applied to, so `?` on a `Result` needs a function returning `Result` and `?` on an `Option` one returning `Option`; the operator does not convert one into the other. rustc 1.95.0 rejects the mix with error E0277. | The section "Where to Use the `?` Operator" of [Recoverable Errors with `Result`](https://doc.rust-lang.org/stable/book/ch09-02-recoverable-errors-with-result.html#where-to-use-the--operator) in the Rust book (undated, accessed 2026-12-29). |
+
+## References
+
+### Analyzed source
+
+- [code-423n4/2025-01-pump-science](https://github.com/code-423n4/2025-01-pump-science), branch `main`, revision not pinned: [create_bonding_curve.rs#L86](https://github.com/code-423n4/2025-01-pump-science/blob/main/programs/pump-science/src/instructions/curve/create_bonding_curve.rs#L86) and [create_bonding_curve.rs#L173](https://github.com/code-423n4/2025-01-pump-science/blob/main/programs/pump-science/src/instructions/curve/create_bonding_curve.rs#L173)
+
+### Rust documentation
+
+- [The Rust Programming Language](https://doc.rust-lang.org/stable/book/title-page.html)
+- [Method Syntax](https://doc.rust-lang.org/stable/book/ch05-03-method-syntax.html?highlight=self#wheres-the---operator)
+- [References and Borrowing](https://doc.rust-lang.org/stable/book/ch04-02-references-and-borrowing.html)
+- [Implementing an Object-Oriented Design Pattern (ch17-03)](https://doc.rust-lang.org/stable/book/ch17-03-oo-design-patterns.html?highlight=as_ref#adding-approve-to-change-the-behavior-of-content)
+- [Recoverable Errors with `Result`](https://doc.rust-lang.org/stable/book/ch09-02-recoverable-errors-with-result.html?highlight=option#recoverable-errors-with-result)
+
+### Anchor
+
+- [Anchor framework](https://www.anchor-lang.com/)
+- [Anchor - Instruction Context](https://www.anchor-lang.com/docs/basics/program-structure#instruction-context)
+- [coral-xyz/anchor, `lang/src/context.rs` at tag v0.30.1](https://github.com/coral-xyz/anchor/blob/v0.30.1/lang/src/context.rs#L24)
+
+### Related articles
 
 - [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)
+- [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/)
+- [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)
+- [Introduction to Solana and the spl-token command line]({{site.url_complet}}/2022/08/06/solana-spl-token/)
+- [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)

@@ -2,7 +2,7 @@
 layout: post
 title: K-Nearest Neighbor (KNN) Algorithm  - Overview
 date: 2025-02-10
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ai
@@ -10,6 +10,7 @@ tags: K-Nearest-Neighbor KNN machine-learning dimensionality instance-based clas
 description: K-Nearest Neighbor (KNN) is a simple, non-parametric algorithm used for classification and regression, predicting from the similarity between data points.
 image: /assets/article/mlg/knn-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 **K-Nearest Neighbor (KNN)** is a simple and widely used machine learning algorithm. It is used mainly for classification and regression, predicting from the similarity between data points. Its simplicity does not prevent it from performing well on the problems that suit it.
@@ -163,9 +164,44 @@ See also my article [Convolutional Neural Networks (CNNs) - Overview](https://ry
 
 See also my article: [Transformers - Attention is All You Need](https://rya-sge.github.io/access-denied/2025/01/13/transformers/)
 
+## Conclusion
+
+KNN predicts from the $$K$$ stored training points closest to a new point, so its behaviour is set by two choices, $$K$$ and the distance metric, rather than by a training phase.
+
+- **Lazy and non-parametric.** KNN builds no model during training and assumes no form for the data distribution; all the work happens at prediction time.
+- **Distance metric.** Euclidean, Manhattan and Minkowski distances define which points are neighbors; Minkowski generalizes the other two through its parameter $$p \geq 1$$, which can be chosen by cross-validation.
+- **Prediction.** Classification takes the majority class among the $$K$$ neighbors, with weighted voting as one tie-break; regression takes the average or weighted average of their values.
+- **Choice of $$K$$.** A small $$K$$ follows fine patterns but overfits and is sensitive to noise, and $$K = 1$$ memorizes the training data. A large $$K$$ smooths the decision boundaries and can lose local detail, and $$K = N$$ predicts the most common class everywhere. Cross-validation picks $$K$$ for a given dataset.
+- **Costs.** Prediction costs $$O(N \cdot d)$$ time and storing the training set $$O(N)$$ memory, features must be scaled so that one does not dominate the distance, and distances lose contrast as the number of features grows (the curse of dimensionality).
+- **Compared with other models.** The Perceptron, CNNs and Transformers learn parameters during training, a linear boundary for the first and layered features or attention for the others, whereas KNN keeps the examples and compares against them.
+
+The diagram summarises how the two choices, $$K$$ and the distance metric, lead to a prediction, and what the method costs.
+
+```mermaid
+flowchart LR
+    D["Stored labeled training set, no model built"] --> N["Find the K nearest points"]
+    M["Distance metric: Euclidean, Manhattan or Minkowski with p chosen by cross-validation"] --> N
+    K["K chosen by cross-validation"] --> N
+    N --> C["Classification: majority vote, weighted voting breaks ties"]
+    N --> R["Regression: average or weighted average"]
+    K --> KS["Small K: fine patterns, overfitting, noise"]
+    K --> KL["Large K: smooth boundaries, lost local detail"]
+    N --> X1["Cost: O(N d) time per prediction, O(N) memory"]
+    M --> X2["Cost: features must be scaled"]
+    M --> X3["Cost: curse of dimensionality"]
+    classDef costs fill:#FDF0E6,stroke:#D55E00,stroke-width:2px,stroke-dasharray:5 3
+    class X1,X2,X3 costs
+```
+
+The boxes with a dashed orange border, each labelled "Cost", are the method's limits. The mindmap below covers the basics, the requirements, the complexity, the choice of $$K$$, tie-breaks and class imbalance, the variants and the curse of dimensionality. It was made with ChatGPT with the following input: "Create a mindmap with plantuml (mindmap) to summarize all these points and KNN" and rendered with [PlantUML](https://www.plantuml.com/plantuml/).
+
+![Mindmap of KNN covering its basics, requirements, computational complexity, the choice of K, tie-break and imbalance handling, its variants and use cases, and the curse of dimensionality]({{site.url_complet}}/assets/article/mlg/knn-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of the article, from the distance metrics to the choice of $$K$$ and the limits of distance-based methods.
 
 | Term | Definition |
 |------|------------|
@@ -186,95 +222,152 @@ See also my article: [Transformers - Attention is All You Need](https://rya-sge.
 | **Feature scaling** | Normalizing or standardizing features so that one with a large range does not dominate the distance. |
 | **Curse of dimensionality** | The loss of contrast between near and far points as the number of features grows, which makes distance-based methods such as KNN less reliable. |
 
-## FAQ
+## Frequently Asked Questions
 
 The answers come mainly from ChatGPT with some modifications on my part
 
 ### Introduction to K-NN
 
-- **What is K-NN?**
-  K-Nearest Neighbors (K-NN) is a simple, non-parametric, instance-based machine learning algorithm used for classification and regression by comparing data points based on distance metrics.
-- **Is K-NN a non-parametric approach?**
-  Yes, K-NN is non-parametric because it makes no assumptions about the data distribution and relies on the training data itself for predictions.
-- **What does K-NN require?**
-  K-NN requires a labeled dataset, a distance metric (e.g., Euclidean distance), and a value for `K`, the number of nearest neighbors to consider.
+**Q: What is K-NN?**
+
+K-Nearest Neighbors (K-NN) is a simple, non-parametric, instance-based machine learning algorithm used for classification and regression by comparing data points based on distance metrics.
+
+**Q: Is K-NN a non-parametric approach?**
+
+Yes, K-NN is non-parametric because it makes no assumptions about the data distribution and relies on the training data itself for predictions.
+
+**Q: What does K-NN require?**
+
+K-NN requires a labeled dataset, a distance metric (e.g., Euclidean distance), and a value for `K`, the number of nearest neighbors to consider.
 
 ### Handling Ties and Class Imbalance
 
-- **In K-NN, what are some tie-break strategies?**
-  Common strategies include:
-  1. Reducing `K` to an odd number (if using binary classification).
-  2. Using weighted voting (favoring closer neighbors more).
-  3. Selecting the most frequent class in the dataset.
-- **With K-NN, what if we have an unbalanced training set (e.g., 10x more data for class A than class B)?**
-  K-NN may be biased toward the majority class. Solutions include using weighted voting, resampling (oversampling minority class or undersampling majority class), or adjusting decision thresholds.
+**Q: In K-NN, what are some tie-break strategies?**
+
+Common strategies include:
+
+1. Reducing `K` to an odd number (if using binary classification).
+2. Using weighted voting (favoring closer neighbors more).
+3. Selecting the most frequent class in the dataset.
+
+**Q: With K-NN, what if we have an unbalanced training set (e.g., 10x more data for class A than class B)?**
+
+K-NN may be biased toward the majority class. Solutions include using weighted voting, resampling (oversampling minority class or undersampling majority class), or adjusting decision thresholds.
 
 ### Instance-Based vs. Model-Based Learning
 
-- **What is the difference between instance-based learning and model-based learning?**
-  Instance-based learning, such as K-NN, stores all training examples and makes predictions by comparing new instances to stored examples, while model-based learning, such as linear regression or neural networks, builds an explicit model from training data.
-- **Is K-NN an instance-based or model-based learning algorithm?**
-  K-NN is an instance-based learning algorithm because it does not create a generalized model but instead memorizes the training data and makes predictions based on comparisons.
+**Q: What is the difference between instance-based learning and model-based learning?**
+
+Instance-based learning, such as K-NN, stores all training examples and makes predictions by comparing new instances to stored examples, while model-based learning, such as linear regression or neural networks, builds an explicit model from training data.
+
+**Q: Is K-NN an instance-based or model-based learning algorithm?**
+
+K-NN is an instance-based learning algorithm because it does not create a generalized model but instead memorizes the training data and makes predictions based on comparisons.
 
 ### Computational Complexity of K-NN
 
-- Assuming K-NN examples in the training set, what are the temporal (CPU time) and spatial (memory) complexities of K-NN? Are these complexities good or bad?
-  - **Time complexity:** `O(N·d)` per prediction, where `d` is the number of features, which makes it slow on large datasets.
-  - **Space complexity:** `O(N)`, as all training examples must be stored.
-  - These complexities are bad because K-NN becomes inefficient with large datasets.
+**Q: Assuming N examples in the training set, what are the temporal (CPU time) and spatial (memory) complexities of K-NN? Are these complexities good or bad?**
+
+- **Time complexity:** `O(N·d)` per prediction, where `d` is the number of features, which makes it slow on large datasets.
+- **Space complexity:** `O(N)`, as all training examples must be stored.
+
+These complexities are bad because K-NN becomes inefficient with large datasets.
 
 ### Choosing K and Its Impact
 
-- **What are the advantages of a large K?**
-  A larger K smooths decision boundaries, reduces sensitivity to noise, and improves generalization by averaging more neighbors.
-- **Why may too large values of K be detrimental?**
-  If K is too large, the algorithm may overgeneralize, losing fine-grained details and potentially including irrelevant or distant points, leading to poor classification.
-- **What happens if K=1?**
-  The model memorizes the training data and is highly sensitive to noise, leading to overfitting.
-- **What happens if K=N?**
-  The model assigns all test samples to the most common class in the training set, ignoring all local structure.
-- **When are larger K values beneficial?**
-  Larger K values are helpful when the dataset has noise or outliers, as they help smooth out/reduce their influence.
-- **Why are too large K values detrimental?**
-  Excessively large K values can cause loss of important local details, leading to poor decision boundaries.
+**Q: What are the advantages of a large K?**
+
+A larger K smooths decision boundaries, reduces sensitivity to noise, and improves generalization by averaging more neighbors.
+
+**Q: Why may too large values of K be detrimental?**
+
+If K is too large, the algorithm may overgeneralize, losing fine-grained details and potentially including irrelevant or distant points, leading to poor classification.
+
+**Q: What happens if K=1?**
+
+The model memorizes the training data and is highly sensitive to noise, leading to overfitting.
+
+**Q: What happens if K=N?**
+
+The model assigns all test samples to the most common class in the training set, ignoring all local structure.
+
+**Q: When are larger K values beneficial?**
+
+Larger K values are helpful when the dataset has noise or outliers, as they help smooth out/reduce their influence.
+
+**Q: Why are too large K values detrimental?**
+
+Excessively large K values can cause loss of important local details, leading to poor decision boundaries.
 
 ### K-NN Variants and Use Cases
 
-- **What is K-NN Regressor?**
-  K-NN regression predicts a continuous value by averaging (or weighted averaging) the K nearest neighbors' values instead of class labels.
-- **K-NN shows decent performance on the MNIST dataset (digit classification), above 90% accuracy. Why?**
-  1. MNIST has well-separated classes, making distance-based methods effective.
-  2. Digit images have low-dimensional, structured patterns.
-  3. Sufficient training samples allow good nearest-neighbor matches.
-- **Are K-NN algorithms good candidates to build a 1,000-class image classification system? Explain.**
-  No, because K-NN scales poorly with large datasets due to its high time and space complexity. Searching for nearest neighbors among thousands of classes is computationally expensive.
+**Q: What is K-NN Regressor?**
+
+K-NN regression predicts a continuous value by averaging (or weighted averaging) the K nearest neighbors' values instead of class labels.
+
+**Q: K-NN shows decent performance on the MNIST dataset (digit classification), above 90% accuracy. Why?**
+
+1. MNIST has well-separated classes, making distance-based methods effective.
+2. Digit images have low-dimensional, structured patterns.
+3. Sufficient training samples allow good nearest-neighbor matches.
+
+**Q: Are K-NN algorithms good candidates to build a 1,000-class image classification system? Explain.**
+
+No, because K-NN scales poorly with large datasets due to its high time and space complexity. Searching for nearest neighbors among thousands of classes is computationally expensive.
 
 ### The Curse of Dimensionality
 
-- **What is the curse of dimensionality?**
-  As the number of features (d) increases, distances between points become less meaningful, making nearest-neighbor methods less effective.
-- **Why does the curse of dimensionality happen?**
-  High-dimensional spaces cause data points to spread out, reducing the contrast between the closest and farthest points, making distance-based methods unreliable.
-- **Is K-NN impacted by the curse of dimensionality? Explain.**
-  Yes, K-NN suffers because distances become less discriminative in high dimensions, leading to poor classification performance. Dimensionality reduction techniques (e.g., PCA) can help mitigate this issue.
+**Q: What is the curse of dimensionality?**
+
+As the number of features (d) increases, distances between points become less meaningful, making nearest-neighbor methods less effective.
+
+**Q: Why does the curse of dimensionality happen?**
+
+High-dimensional spaces cause data points to spread out, reducing the contrast between the closest and farthest points, making distance-based methods unreliable.
+
+**Q: Is K-NN impacted by the curse of dimensionality? Explain.**
+
+Yes, K-NN suffers because distances become less discriminative in high dimensions, leading to poor classification performance. Dimensionality reduction techniques (e.g., PCA) can help mitigate this issue.
 
 ### Classification mode
 
-------
-
-**When used in classification mode, what can we do when the first categories have an equal number of votes with K-NN?**
+**Q: When used in classification mode, what can we do when the first categories have an equal number of votes with K-NN?**
 
 - Use weighted voting (giving more weight to closer points).
 - Reduce K or choose the most frequent class in the dataset as a tie-breaker.
 
-## Mindmap
+## Gaps
 
-![knn-mindmap]({{site.url_complet}}/assets/article/mlg/knn-mindmap.png)
+The article was written mainly from a ChatGPT draft and cites two IBM pages and three DataCamp tutorials, so several of its claims have no source of their own.
 
-Made with ChatGPT with the following input:  "Create a mindmap with plantuml (mindmap) to summarize all these points and KNN" and [PlantUML](https://www.plantuml.com/plantuml/)
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The MNIST answer gives an accuracy above 90% without a source and explains it partly by "low-dimensional" patterns, although an MNIST image has one feature per pixel. | The figure and the explanation are what a reader would quote. | The [MNIST database page](https://web.archive.org/web/20231229081350/http://yann.lecun.com/exdb/mnist/) (archived copy; the original page at yann.lecun.com no longer lists it): each digit is a 28x28 image, so 784 pixel features, and its results table gives a 5.0% test error for K-nearest neighbours with Euclidean distance (LeCun et al., 1998), which supports "above 90%" but not "low-dimensional". |
+| The 1,000-class answer attributes the cost to the number of classes, while the complexity answer gives a cost that grows with the number of training examples $$N$$ and features $$d$$. | The two answers disagree on what drives the cost. | The complexity analysis on the [IBM KNN page](https://www.ibm.com/think/topics/knn). |
+| The complexity answer gives $$O(N \cdot d)$$ per prediction for a brute-force search; index structures such as k-d trees, which change that cost, are not discussed. | A reader may take the brute-force cost as the only option. | The [scikit-learn nearest neighbors guide](https://scikit-learn.org/stable/modules/neighbors.html): brute-force query time grows as $$O[DN]$$, a ball tree query as about $$O[D \log N]$$, and a k-d tree query is close to $$O[D \log N]$$ for fewer than about 20 features but nears $$O[DN]$$ above that. |
+| The tie-break answer suggests "reducing K to an odd number" for binary classification; choosing an odd $$K$$ from the start avoids ties, and an odd $$K$$ does not prevent ties with three or more classes: with $$K = 3$$ and three classes, the three neighbours can each belong to a different class. | The advice is incomplete for multi-class problems. | The tie-breaking discussion on the [IBM KNN page](https://www.ibm.com/think/topics/knn). |
+| The prerequisites on supervised learning, decision boundaries, cross-validation and feature scaling come from general knowledge, not from the cited sources. | They frame how the reader understands the choice of $$K$$ and $$p$$. | The [IBM KNN page](https://www.ibm.com/think/topics/knn) and the [IBM video on KNN](https://www.youtube.com/watch?v=b6uHw7QW_n4). |
+| The comparisons with the Perceptron, CNNs and Transformers rest on the site's own articles and on general knowledge, without an external source. | They are summaries, not sourced statements about those models. | [Perceptron - a simple, binary neural network architecture]({{site.url_complet}}/2024/11/25/perceptron-introduction/), [Convolutional Neural Networks (CNNs) - Overview]({{site.url_complet}}/2024/11/19/convolutional-neural-networks-overview/) and [Transformers - Attention is All You Need]({{site.url_complet}}/2025/01/13/transformers/). |
+| The curse-of-dimensionality answers state the loss of contrast between near and far points without a formal statement or a source. | It is the main argument against KNN on high-dimensional data. | A textbook treatment of distance concentration in high dimensions. |
 
 ## References
 
 - ChatGPT with the input "Write an article about K Nearest Neighbor (KNN)" 
 - [IBM - KNN](https://www.ibm.com/think/topics/knn)
 - [IBM video - What is the K-Nearest Neighbor (KNN) Algorithm?](https://www.youtube.com/watch?v=b6uHw7QW_n4)
+- [Wikipedia - Euclidean_distance](https://en.wikipedia.org/wiki/Euclidean_distance)
+- [datacamp - What is Manhattan Distance?](https://www.datacamp.com/tutorial/manhattan-distance)
+- [datacamp - Minkowski Distance: A Comprehensive Guide](https://www.datacamp.com/tutorial/minkowski-distance)
+- [datacamp - Python absolute value tutorial](https://www.datacamp.com/tutorial/python-absolute-value-a-quick-tutorial)
+
+Cited in the Gaps table:
+
+- Yann LeCun, Corinna Cortes and Chris Burges, [The MNIST database of handwritten digits](https://web.archive.org/web/20231229081350/http://yann.lecun.com/exdb/mnist/), undated page, Internet Archive copy of 2023-12-29, accessed 2026-12-29
+- scikit-learn, [Nearest Neighbors user guide](https://scikit-learn.org/stable/modules/neighbors.html), undated documentation page (stable version), accessed 2026-12-29
+
+### Related articles
+
+- [Machine Learning - Supervised vs. Unsupervised Learning]({{site.url_complet}}/2025/01/22/supervised-unsupervised-learning/)
+- [Perceptron - a simple, binary neural network architecture]({{site.url_complet}}/2024/11/25/perceptron-introduction/)
+- [Convolutional Neural Networks (CNNs) - Overview]({{site.url_complet}}/2024/11/19/convolutional-neural-networks-overview/)
+- [Transformers - Attention is All You Need]({{site.url_complet}}/2025/01/13/transformers/)

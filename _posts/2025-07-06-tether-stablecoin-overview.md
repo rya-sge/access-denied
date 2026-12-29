@@ -2,17 +2,18 @@
 layout: post
 title: "Tether USDT smart contract - Overview"
 date: 2025-07-06
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ethereum defi
 tags: stablecoin USDT
-description: This article analyze the features, architecture, and implications of the Solidity version deployed on Ethereum mainet, especially from a security, centralization, and functional standpoint.
+description: "How Tether's USDT contract on Ethereum works: an ERC-20 token with fees, pause, blacklist, owner-only issuance and an upgrade path, and the trust it requires."
 image: /assets/article/blockchain/ethereum/contract-analyse/tether-mainet.svg
 isMath: true
+isMermaid: true
 ---
 
-Tether's USDT is the largest stablecoin in terms of market cap (July 6, 2025). Its Ethereum version has a marketcap of $64b  according to [defilama](https://defillama.com/stablecoins/ethereum).
+Tether's USDT is the largest stablecoin in terms of market cap (July 6, 2025). Its Ethereum version has a marketcap of $64$b according to [defilama](https://defillama.com/stablecoins/ethereum).
 
 This article explores the features, structure, and behavior of the USDT smart contract on Ethereum, focusing on security, centralization, and functionality.
 
@@ -131,7 +132,7 @@ Here an UML with all the contracts and inheritance.
 
 The base contract, which is the final contract deployed on mainet is `TetherToken`
 
-![tether-mainet]({{site.url_complet}}/assets/article/blockchain/ethereum/contract-analyse/tether-mainet.svg)
+![UML class diagram of the USDT contracts: TetherToken inherits from Pausable, StandardToken and BlackList, which build on Ownable, BasicToken, ERC20 and SafeMath]({{site.url_complet}}/assets/article/blockchain/ethereum/contract-analyse/tether-mainet.svg)
 
 ## List of non-ERC20 functions
 
@@ -587,7 +588,7 @@ contract StandardToken is BasicToken, ERC20 {
 
 ### TetherToken is Pausable, StandardToken, BlackList
 
-- **Purpose**: The actual token implementation — essentially an **upgradeable, pausable, blacklisting, fee-supporting ERC-20 token**.
+- **Purpose**: The actual token implementation, an **upgradeable, pausable, blacklisting, fee-supporting ERC-20 token**.
 - **Inherits**:
   - `StandardToken`
   - `Pausable`
@@ -807,6 +808,8 @@ uint256 c = a.add(b);
 
 ### Summary Table
 
+The table recaps the two protections of the 2017 code and the compiler version that made each one unnecessary.
+
 | Old Practice        | Why It Was Needed                            | Why It’s Now Obsolete                            |
 | ------------------- | -------------------------------------------- | ------------------------------------------------ |
 | `onlyPayloadSize()` | Prevent short address attack in old Solidity | Solidity ≥0.5.0 has built-in input length checks |
@@ -824,7 +827,7 @@ uint256 c = a.add(b);
 - Modular and extensible code
 - Built-in blacklist & security controls for issuer
 
-### Propreties
+### Properties
 
 - **Owner has sweeping power** (mint, freeze, confiscate, halt)
 - **Security mechanisms** (like short address attack prevention) are outdated
@@ -836,18 +839,49 @@ uint256 c = a.add(b);
 
 ------
 
-## Summary
+## Conclusion
 
-This is a **classic example of a custodial/centralized stablecoin** with:
+The USDT contract on Ethereum is a **classic example of a custodial, centralized stablecoin**: an ERC-20 token whose every administrative function sits behind a single `owner` address.
 
-- Centralized control over minting, upgrades, and user balances.
-  - A practical, but trust-heavy implementation.
+- **Issuance**: `issue()` mints to the owner's balance and `redeem()` burns from it, with no restriction other than overflow checks, so the on-chain supply follows decisions taken off-chain.
+- **Control over balances**: `pause()` halts `transfer` and `transferFrom` for every holder, a blacklisted address cannot send tokens, and `destroyBlackFunds()` sets its balance to zero and reduces the total supply.
+- **Fees**: the transfer fee is zero at deployment, can be set by the owner below 20 basis points with a maximum fee below 50 whole tokens, and is paid to the owner rather than burned.
+- **Upgrade**: `deprecate()` forwards the ERC-20 calls to `upgradedAddress` through ordinary external calls, so users cannot opt out and must trust the new implementation.
+- **Code age**: the contract targets Solidity `^0.4.17` and carries two protections, `onlyPayloadSize` and `SafeMath`, that the input-length checks of Solidity 0.5.0 and the overflow checks of 0.8.0 later made unnecessary.
 
-- Solidity code presents a reasonable structure for 2017, but not aligned with modern solidity code
+The implementation is practical but trust-heavy, and its structure is reasonable for 2017 while not aligned with modern Solidity code.
+
+The diagram summarises the owner's powers: each row reads from the owner-only function, to what it gives the issuer, to what it costs a holder.
+
+```mermaid
+flowchart LR
+    O["Owner address (onlyOwner)"]
+    O --> I["issue / redeem"]
+    I --> I2["Supply follows off-chain decisions"]
+    I2 --> I3["No on-chain collateral check"]
+    O --> P["pause / unpause"]
+    P --> P2["Emergency halt"]
+    P2 --> P3["All transfers stopped"]
+    O --> B["addBlackList / destroyBlackFunds"]
+    B --> B2["Freeze and wipe a balance"]
+    B2 --> B3["Censorship and seizure risk"]
+    O --> D["deprecate(upgradedAddress)"]
+    D --> D2["New logic without migration"]
+    D2 --> D3["No opt-out, trust in the new code"]
+    O --> F["setParams"]
+    F --> F2["Optional fee, below 20 bp and 50 tokens"]
+    F2 --> F3["Fee paid to the owner"]
+```
+
+The UML class diagram of the deployed contracts, used as the article's cover image, closes the summary.
+
+![UML class diagram of the USDT contracts: TetherToken inherits from Pausable, StandardToken and BlackList, which build on Ownable, BasicToken, ERC20 and SafeMath]({{site.url_complet}}/assets/article/blockchain/ethereum/contract-analyse/tether-mainet.svg)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the token-standard, Solidity and governance terms used in the code walkthrough.
 
 | Term | Definition |
 |------|------------|
@@ -864,13 +898,76 @@ This is a **classic example of a custodial/centralized stablecoin** with:
 | **Short address attack** | An attack on old Solidity versions where a too-short calldata payload was misread, countered in USDT by the `onlyPayloadSize` modifier. |
 | **Centralization risk** | The dependence of users on the owner, who can mint, pause, blacklist, confiscate and redirect the contract's logic. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: Which actions can the USDT owner take on its own?**
+
+Every administrative function is gated by `onlyOwner`, a single address:
+
+- **Supply**: mint with `issue()` and burn from its own balance with `redeem()`.
+- **Holders**: pause and unpause transfers, add or remove an address from the blacklist, and wipe a blacklisted balance with `destroyBlackFunds()`.
+- **Logic**: redirect the ERC-20 calls to a new contract with `deprecate()`.
+- **Fees**: set the transfer fee with `setParams()`, within the hardcoded limits.
+- **Ownership**: hand the role to another address with `transferOwnership()`.
+
+**Q: How is the transfer fee computed and bounded?**
+
+The fee is a share of the amount, expressed in basis points and capped by an absolute maximum. The recipient receives the amount minus the fee, and the fee is credited to the owner. The owner can raise the rate only below 20 basis points (0.2%) and the cap only below 50 whole tokens, limits hardcoded in `setParams()`.
+
+```solidity
+uint fee = (_value.mul(basisPointsRate)).div(10000);
+if (fee > maximumFee) { fee = maximumFee; }
+// setParams: require(newBasisPoints < 20); require(newMaxFee < 50);
+// maximumFee = newMaxFee.mul(10**decimals);
+```
+
+Both values are zero at deployment.
+
+**Q: What happens to the total supply when the owner destroys a blacklisted user's funds?**
+
+`destroyBlackFunds()` first requires the address to be blacklisted, then reads its balance, sets it to zero, subtracts the same amount from `_totalSupply` and emits `DestroyedBlackFunds`. The tokens are removed from circulation rather than moved to the owner.
+
+**Q: How does the `deprecate()` upgrade path differ from a proxy contract?**
+
+A proxy keeps the user-facing address and runs the new logic with `delegatecall` on the proxy's own storage. USDT keeps its own contract live instead: once it is deprecated, it forwards the six ERC-20 functions to the upgraded contract with ordinary external calls.
+
+Two consequences follow. The new contract keeps its own storage and receives the original sender as an argument of the `...ByLegacy` functions. Holders cannot refuse the switch, and the pause and blacklist checks of the legacy `transfer` still run before the call is forwarded.
+
+**Q: Why does `approve()` revert when changing a non-zero allowance to another non-zero value?**
+
+The code requires the current allowance to be zero before a new non-zero value is set, to mitigate the race condition described in the ERC-20 discussion: a spender who sees the change pending could spend the old allowance and then the new one. A holder therefore calls `approve(spender, 0)` before setting the new amount.
+
+**Q: Would `onlyPayloadSize` and `SafeMath` still be needed if the contract were written today?**
+
+No. `onlyPayloadSize` checked that calldata held enough bytes to counter the short address attack, which Solidity 0.5.0 and later handle with ABI decoding that reverts on a wrong input length. `SafeMath` prevented overflow and underflow, which Solidity 0.8.0 and later check natively. Both remain in USDT because the contract targets Solidity `^0.4.17` and cannot be redeployed at the same address.
+
+## Gaps
+
+The points below are left open by the article and its sources and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The references list "ChatGPT for the analyse". | A model's output is not a source; the descriptions of each contract should rest on the verified code alone. | Compare each claim with the verified source on [Etherscan](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#code). |
+| The current on-chain state is not given: who the `owner` is (an EOA or a multisig), whether `deprecated` or `paused` is set, and the live `basisPointsRate` and `maximumFee`. | The article says fees are "typically unused" and describes powers whose holder it does not name. | Read `owner()`, `deprecated()`, `paused()`, `basisPointsRate()` and `maximumFee()` on the [USDT contract](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#readContract), and date the reading. |
+| The claim that Solidity 0.5.0 introduced ABI decoding with strict input-length checks is not tied to a changelog entry in the body. | It is the reason given for `onlyPayloadSize` being obsolete. The 0.5.0 changelog confirms it: the code generator reverts at runtime when calldata is too short or points out of bounds, a check done inside the ABI decoder. | The 0.5.0 (2018-11-13) entries of the [Solidity Changelog](https://github.com/ethereum/solidity/blob/develop/Changelog.md) (accessed 2026-12-29). |
+| The `Pausable` summary says that pausing disables "transfers and sensitive functions", while the code applies `whenNotPaused` only to `transfer` and `transferFrom`. | Confirmed in the deployed source: apart from `pause()` itself, `whenNotPaused` guards only `transfer` and `transferFrom`, so `approve`, `issue`, `redeem`, `setParams`, `deprecate` and the blacklist functions keep working while paused. | The verified `TetherToken` source of `0xdAC17F958D2ee523a2206206994597C13D831ec7` (Solidity v0.4.18, deployed November 2017) on [Etherscan](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#code) (accessed 2026-12-29). |
+| The introduction says that `deprecate()` lets the contract "forward all logic to a newer version". | Only the six ERC-20 functions (`transfer`, `transferFrom`, `balanceOf`, `approve`, `allowance`, `totalSupply`) have a `deprecated` branch. `issue`, `redeem`, the blacklist functions, `setParams` and `pause` still act on the legacy contract's own state after deprecation. | The same verified source on [Etherscan](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#code) (accessed 2026-12-29). |
+| The point "No use of events in critical areas like `transfer` in upgraded contract" does not say which upgraded contract was read. | The upgraded implementation is not analysed in the article, so the claim cannot be checked. | The contract at `upgradedAddress`, if `deprecate()` has ever been called. |
+| The $64$b market cap of the Ethereum version is a DefiLlama reading of July 6, 2025. | The figure changes daily and is now dated. | [DefiLlama stablecoins on Ethereum](https://defillama.com/stablecoins/ethereum). |
+| The off-chain reserves behind issuance and the deployments on Tron, Solana and other chains are mentioned without a source. | The article reads only the Ethereum contract, and fiat backing is outside what the code can show. | Tether's reserve reports and the contract of each other deployment. |
+| The prerequisites (ERC-20 allowances, modifiers, ABI layout, pre-0.8 overflow, upgradeability, fiat-backed issuance) come from general knowledge. | Background added without a source should be checked once. | The site articles they link and the [Solidity Changelog](https://github.com/ethereum/solidity/blob/develop/Changelog.md). |
+
+## References
 
 - [Solidity Changelog](https://github.com/ethereum/solidity/blob/develop/Changelog.md)
 - USDT mainet contract address: [0xdac17f958d2ee523a2206206994597c13d831ec7](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7)
+- [DefiLlama - Stablecoins on Ethereum](https://defillama.com/stablecoins/ethereum) — undated data page, accessed 2025-07-06
 - ChatGPT for the analyse
 
 ### Related articles
 
+- [USD₮0 - Omnichain Fungible Token]({{site.url_complet}}/2025/11/07/usdt0-Omnichain-fungible-token/)
+- [ERC-20 Implementation Comparison — OpenZeppelin, Solady, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc20-library-comparison-openzeppelin-solady-solarity/)
+- [Programming proxy contracts with OpenZeppelin | Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
 - [Stablecoins Under MiCA — Asset-Referenced Tokens and E-Money Tokens (Titles III and IV)]({{site.url_complet}}/2026/09/17/mica-stablecoins-asset-referenced-tokens-e-money-tokens/)
 - [How DefiLlama Works - Data Model, Free and Pro API, and Adapters]({{site.url_complet}}/2026/10/22/defillama-architecture-api-adapters/)

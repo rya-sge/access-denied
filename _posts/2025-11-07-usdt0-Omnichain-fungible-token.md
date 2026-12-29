@@ -2,14 +2,15 @@
 layout: post
 title: "USD₮0 - Omnichain Fungible Token"
 date:   2025-11-07
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum 
 tags: defi stablecoin
 description: "USD₮0, an Omnichain Fungible Token (OFT) built on LayerZero for cross-chain USDT transfers: its architecture and the Legacy Mesh linking USDT networks."
-image: /assets/article/blockchain/defi/ustd0/usdt0-diagram.png
+image: /assets/article/blockchain/defi/ustd0/2025-11-07-usdt0-Omnichain-fungible-token-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 USD₮0 is an **Omnichain Fungible Token (OFT)** designed to operate seamlessly across multiple blockchains. 
@@ -17,6 +18,8 @@ USD₮0 is an **Omnichain Fungible Token (OFT)** designed to operate seamlessly 
 Built on the OFT standard from LayerZero, USD₮0 enables cross-chain transfers while maintaining **full backing with USD₮**. 
 
 Its architecture separates token functionality from messaging, allowing consistent behavior across all supported chains and enabling independent upgrades of its components.
+
+[TOC]
 
 ## What you need to know first
 
@@ -46,7 +49,7 @@ USD₮0 operates using a **lock-and-mint mechanism** supported by the OFT standa
 
 From the [documentation](https://docs.usdt0.to/technical-documentation/developer): 
 
-![usdt0-diagram]({{site.url_complet}}/assets/article/blockchain/defi/ustd0/usdt0-diagram.png)
+![USD₮0 architecture from its documentation: the adapter on Ethereum locks and unlocks USDT, and the OFT contract on chains A and B mints and burns USDT0, with numbered transfers from Ethereum to B, B to A and A to Ethereum]({{site.url_complet}}/assets/article/blockchain/defi/ustd0/usdt0-diagram.png)
 
 ------
 
@@ -151,11 +154,41 @@ See [docs.usdt0.to - usdt0-deployments](https://docs.usdt0.to/technical-document
 
 ------
 
+## Conclusion
+
+USD₮0 moves USD₮ between chains as a LayerZero OFT, with all the backing locked on Ethereum and a separate liquidity network for the chains where USD₮ already exists natively:
+
+- **Backing.** USD₮ is locked in `OAdapterUpgradeable` on Ethereum, and the same amount of USD₮0 is minted on the destination chain; redemption burns USD₮0 and unlocks the USD₮.
+- **Transfers between other chains.** `OUpgradeable` burns USD₮0 on the source chain and mints it on the destination through `TetherTokenOFTExtension`, so the locked amount on Ethereum does not change.
+- **Architecture.** Token logic and cross-chain messaging are separate, upgradeable components, so each can be upgraded without the other.
+- **Legacy Mesh.** Chains with native USD₮ (Ethereum, Tron, TON, Solana, CELO) connect through liquidity pools in a hub-and-spoke network around Arbitrum, converting USD₮ to USD₮0 and back without minting.
+- **Verification.** A message executes only after both the LayerZero DVN and the USDT0 DVN have verified its payload hash, which is the minimum of two DVNs that LayerZero recommends, below the three to five it calls better.
+- **Concentration of risk.** The Ethereum adapter holds the backing for every chain, so a forged message that passes verification can unlock from that one contract; the Kelp DAO incident shows what a 1-of-1 DVN configuration allowed. The configuration deployed on each USD₮0 pathway was not read on chain for this article.
+
 USD₮0 combines **cross-chain interoperability, consistent asset backing, and security** to provide a unified framework for moving USD₮ across multiple blockchains, while maintaining a connection to legacy USDT liquidity through the Legacy Mesh.
+
+The diagram summarises the two transfer paths and the check that stands between a message and the release of funds.
+
+```mermaid
+flowchart TD
+    L["USD₮ locked in OAdapterUpgradeable on Ethereum"] --> MSG["LayerZero message with its payload hash"]
+    B["USD₮0 burned on a chain by OUpgradeable"] --> MSG
+    MSG --> V{"LayerZero DVN and USDT0 DVN both verify?"}
+    V -- "no" --> X["Message not executed"]
+    V -- "yes" --> OUT["USD₮0 minted 1:1 on the destination, or USD₮ unlocked on Ethereum"]
+    ONE["A single verifier, as in the Kelp DAO 1-of-1 case"] -. "a forged message passes" .-> OUT
+    N["Native USD₮ on Tron, TON, Solana, CELO and Ethereum"] -- "Legacy Mesh pools" --> H["Arbitrum hub of USD₮0"]
+```
+
+The mindmap below lists how USD₮0 works, its contracts, the Legacy Mesh, its security set-up and its deployments.
+
+![Mindmap of USD₮0 covering the lock-and-mint flow, the three contracts, the Legacy Mesh around Arbitrum, the dual-DVN security and the Kelp DAO lesson, and the deployments]({{site.url_complet}}/assets/article/blockchain/defi/ustd0/2025-11-07-usdt0-Omnichain-fungible-token-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the token, contract, bridging and LayerZero security terms the article uses.
 
 | Term | Definition |
 |------|------------|
@@ -175,10 +208,63 @@ USD₮0 combines **cross-chain interoperability, consistent asset backing, and s
 | **Default configuration** | The values set by the endpoint owner, LayerZero Labs, that an application inherits for any field it leaves unset. |
 | **1-of-1 DVN configuration** | A setup with a single verifier, as on the Kelp DAO rsETH pathway, where one compromised DVN is enough to forge a message. |
 
-## Related articles
+## Frequently Asked Questions
+
+**Q: What backs USD₮0, and where is the backing held?**
+
+Every USD₮0 is backed one to one by USD₮ locked in `OAdapterUpgradeable`, the USD₮0 contract on Ethereum. Redeeming USD₮0 burns it and unlocks the corresponding USD₮ from that contract.
+
+**Q: What happens to the total supply when USD₮0 moves from chain B to chain A?**
+
+`OUpgradeable` burns the USD₮0 on chain B, and a LayerZero message has the same amount minted on chain A. Nothing moves on Ethereum: the locked USD₮ still equals the USD₮0 in circulation, which is how the flow keeps a consistent supply across chains.
+
+**Q: Why does USD₮0 need the Legacy Mesh in addition to OFT transfers?**
+
+On Ethereum, Tron, TON, Solana and CELO, USD₮ already exists natively, and the OFT contracts cannot mint it. The Legacy Mesh connects those deployments through liquidity pools in a hub-and-spoke network around Arbitrum, the USD₮0 hub, and pays the user out of a pool rather than minting. OFT transfers burn and mint USD₮0; the Legacy Mesh swaps USD₮ for USD₮0 and back.
+
+**Q: What does a configuration field left unset mean for a LayerZero application such as USD₮0?**
+
+The field inherits the default that LayerZero Labs, the endpoint owner, sets for that pathway. LayerZero's May 2026 update states that an application on defaults is fully reliant on the LayerZero Labs multisig, and recommends pinning every field, setting reorg-safe block confirmations and using at least two DVNs.
+
+**Q: Why is the Ethereum adapter the contract an attacker would aim at, and what does the dual-DVN set-up change?**
+
+The adapter locks the USD₮ for every other chain, so one inbound message that passes verification can release backing from a single contract. In the Kelp DAO incident, the rsETH pathway relied on one DVN; attackers poisoned the RPC nodes it read, it attested to a burn that never happened, and the Ethereum adapter released 116,500 rsETH.
+
+With two required DVNs, an attacker has to make both the LayerZero DVN and the USDT0 DVN attest to the same false payload hash. That is the minimum LayerZero recommends, and whether each USD₮0 pathway is configured that way was not checked on chain for this article.
+
+## Gaps
+
+The points below are open in the article or its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The DVN configuration, the confirmation count and the libraries set on each USD₮0 pathway were not read on chain. | The dual-DVN claim describes the stated design; a pathway left on defaults or with one DVN would not match it. | The endpoint configuration of the [Ethereum `OAdapterUpgradeable`](https://etherscan.io/address/0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee) and the [LayerZero DVN documentation](https://docs.layerzero.network/v2/home/modular-security/security-stack-dvns). |
+| The article does not say who can upgrade `OAdapterUpgradeable`, `OUpgradeable` and `TetherTokenOFTExtension`, or whether a timelock applies. | Whoever controls the upgrades can change the code that holds and mints the backing. | The proxy admin of the [Ethereum adapter](https://etherscan.io/address/0x6C96dE32CEa08842dcc4058c14d3aaAD7Fa41dee) and the [USD₮0 developer documentation](https://docs.usdt0.to/technical-documentation/developer). |
+| The Legacy Mesh section has no cited source, and it does not describe who supplies the pools, the fees or how the pools are rebalanced. | A liquidity network can run dry or price a conversion away from 1:1, which the lock-and-mint path does not. | The [USD₮0 developer documentation](https://docs.usdt0.to/technical-documentation/developer). |
+| The "Role of the OFT Model" list says transactions are verified "through decentralized oracles and relayers", the terms of LayerZero V1, while the Security section describes V2 DVNs. | The two sections describe two verification models for the same token. | The [LayerZero DVN documentation](https://docs.layerzero.network/v2/home/modular-security/security-stack-dvns). |
+| The article does not say who operates the USDT0 DVN, or how independent it is of the USD₮0 issuer. | Two DVNs give independent verification only if their operators and their RPC sources are independent. | The [USD₮0 developer documentation](https://docs.usdt0.to/technical-documentation/developer). |
+| The deployment list is undated, and the Arbitrum row of the table reads "OUpgradeable /", with its second component missing. | Deployments change, and a reader cannot tell when the list was true or which contract the Arbitrum address is. | The [USD₮0 deployments page](https://docs.usdt0.to/technical-documentation/developer/usdt0-deployments). |
+| The statement that the LayerZero Labs DVN no longer serves 1/1 configurations is given without its own source. | It changes the risk for any application still on a single verifier. | The [LayerZero Labs KelpDAO Incident Report](https://layerzero.network/blog/layerzero-labs-kelpdao-incident-report). |
+| The prerequisites recall lock-and-mint, liquidity-based bridging, block reorganisations and RPC nodes from general knowledge rather than from a cited source. | Background stated without a source should be checked once. | The two LayerZero sources above and [How LayerZero V2 Works]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/). |
+
+## References
+
+### USD₮0 documentation
+
+- [USD₮0 technical documentation, Developer](https://docs.usdt0.to/technical-documentation/developer)
+- [USD₮0 technical documentation, USD₮0 deployments](https://docs.usdt0.to/technical-documentation/developer/usdt0-deployments)
+
+### LayerZero
+
+- [LayerZero documentation, Security Stack (DVNs)](https://docs.layerzero.network/v2/home/modular-security/security-stack-dvns)
+- [LayerZero, "An overdue apology"](https://layerzero.network/blog/an-overdue-apology) — LayerZero blog, May 2026
+- [LayerZero Labs KelpDAO Incident Report](https://layerzero.network/blog/layerzero-labs-kelpdao-incident-report)
+
+### Related articles
 
 - [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)
 - [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
 - [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)
 - [Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
 - [Stablecoins Under MiCA — Asset-Referenced Tokens and E-Money Tokens (Titles III and IV)]({{site.url_complet}}/2026/09/17/mica-stablecoins-asset-referenced-tokens-e-money-tokens/)
+- [Tether USDT smart contract - Overview]({{site.url_complet}}/2025/07/06/tether-stablecoin-overview/)

@@ -1,0 +1,38 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* USD₮0\nOmnichain Fungible Token
+** How it works
+*** USD₮ locked on Ethereum
+*** USD₮0 minted 1:1 elsewhere
+*** Burn and mint between chains
+*** Redemption unlocks USD₮
+** Architecture
+*** OAdapterUpgradeable (Ethereum)
+*** OUpgradeable (other chains)
+*** TetherTokenOFTExtension
+*** Token logic separate\nfrom messaging
+left side
+** Legacy Mesh
+*** Hub and spoke around Arbitrum
+*** Liquidity pools USD₮ / USD₮0
+*** Native USD₮: Ethereum, Tron,\nTON, Solana, CELO
+** Security
+*** Dual DVN: LayerZero + USDT0
+*** Defaults belong to LayerZero Labs
+*** Adapter holds all the backing
+*** Kelp DAO: 1-of-1 DVN lesson
+** Deployments
+*** Ethereum, Arbitrum, Polygon,\nOptimism, Berachain
+*** Ink, Unichain, Sei, Plasma, ...
+@endmindmap

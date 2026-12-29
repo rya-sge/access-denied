@@ -2,14 +2,15 @@
 layout: post
 title: Automated Market Makers (AMMs) - Overview
 date: 2025-07-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: defi blockchain ethereum
 tags: automated-market-maker amm defi
 description: "Automated Market Makers (AMMs) in DeFi: their history, the constant product and constant sum formulas, Bancor smart tokens, and their benefits and limits."
-image: /assets/article/blockchain/defi/curve/curve-formula.png
+image: /assets/article/blockchain/defi/amm/2025-07-29-automated-market-makers-amm-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 Automated Market Makers (AMMs) are a core component of decentralized finance (DeFi): they let users swap crypto assets without intermediaries. 
@@ -40,9 +41,9 @@ The original AMMs based on `constant product market makers` were envisioned in O
 
 The spreads were high because market making is very expensive, as creating an order and removing an order both take gas fees, even if the orders are never "finalized". 
 
-State channel-based solutions could theoretically resolve this, but were far from being implemented in 2016. Vitalik proposed to use instead a style of "on-chain automated market maker" 
+State channel-based solutions could theoretically resolve this, but were far from being implemented in 2016. Vitalik proposed to use instead a style of "on-chain automated market maker".
 
-Its proposition was based  on concepts already used in prediction markets and also a first proposable by [Nick Johnson's proposal here](https://www.reddit.com/r/ethereum/comments/54l32y/euler_the_simplest_exchange_and_currency/)
+His proposal built on concepts already used in prediction markets and on an earlier [proposal by Nick Johnson](https://www.reddit.com/r/ethereum/comments/54l32y/euler_the_simplest_exchange_and_currency/).
 
 After that, the first [**xy=k liquidity pool**](https://blog.bancor.network/gnosis-bancor-partner-on-the-first-ever-token-changer-gnobnt-63fb14b65653) was deployed by Bancor in 2017 with **BNT and GNO**. See also this [video](https://www.youtube.com/watch?v=ySeir-M2nj0) by Bancor dated from March 2017.
 
@@ -87,13 +88,13 @@ P_y = x/y
 \end{aligned}
 $$
 
-Where `Px` and  `Px`are prices of tokens in terms of the other token
+Where `Px` and `Py` are the prices of tokens in terms of the other token
 
 #### Graph
 
 The result is a **hyperbola** where liquidity is always available but at increasingly higher prices, which approach infinity at both ends.
 
-![uniswap-amm]({{site.url_complet}}/assets/article/blockchain/defi/uniswap/uniswap-amm.png)
+![Constant product curve: the quantity of asset B falls along a hyperbola as the quantity of asset A grows, approaching both axes without touching them]({{site.url_complet}}/assets/article/blockchain/defi/uniswap/uniswap-amm.png)
 
 Reference image: [Dmitriy Berenzon - DeFi’s “Zero to One” Innovation](https://medium.com/bollinger-investment-group/constant-function-market-makers-defis-zero-to-one-innovation-968f77022159)
 
@@ -134,7 +135,7 @@ There are four variables inside the `require` statement:
 
 
 
-The simplify version gives the following formula:
+The simplified version gives the following formula:
 $$
 balance0Adjusted * balance1Adjusted >= \_reserve0 * \_reserve1
 $$
@@ -182,26 +183,26 @@ See also [Uniswap V2 in Depth](https://medium.com/better-programming/uniswap-v2-
 
 ### Bancor - Smart token
 
-Smart tokens are standard ERC20 tokens which implements the Bancor Protocol.
+Smart tokens are standard ERC20 tokens that implement the Bancor Protocol.
 
-A smart token holds a balance of least one other reserve token, which can be a different smart token, any ERC20 standard token or Ether.
+A smart token holds a balance of at least one other reserve token, which can be a different smart token, any ERC20 standard token or Ether.
 
-Smart tokens are issued when purchased and destroyed when liquidiation
+Smart tokens are issued when purchased and destroyed when liquidated.
 
-Bancor uses the term of CRR to design K: `Constant Reserve Ratio`.
+Bancor uses the term CRR to designate K: `Constant Reserve Ratio`.
 
-This constant was set by the smart token creator, for each reserve token and uses in price calcalation.
+This constant was set by the smart token creator, for each reserve token and used in the price calculation.
 $$
 Price = \frac{Balance}{Supply \times CRR}
 $$
 
-- When smarts token are purchased, the payment is added to the reserve balance.
+- When smart tokens are purchased, the payment is added to the reserve balance.
 
-Based on the calculation price, new smart tokens are issued to the buyed.
+Based on the calculation price, new smart tokens are issued to the buyer.
 
-- When smart token are liquidates, they are removed from the supply (destroed).
+- When smart tokens are liquidated, they are removed from the supply (destroyed).
 
-Based on the current price, reserve tokens are transfereed to the liquidator.
+Based on the current price, reserve tokens are transferred to the liquidator.
 
 See [Bancor whitepaper](https://www.securities.io/bancor-whitepaper/)
 
@@ -219,7 +220,7 @@ This model is less common but ensures no slippage for trades until the pool is d
 
 #### Graph
 
-The result graph is a function affine, which means that this model does not provide infinite liquidity.
+The graph is an affine function (a straight line), which means that this model does not provide infinite liquidity.
 
 #### How It Works:
 
@@ -235,7 +236,7 @@ The result graph is a function affine, which means that this model does not prov
 - **Vulnerability to Arbitrage**: Can be drained easily if asset prices deviate significantly.
 - **Limited Use Cases**: Not suitable for volatile or uncorrelated assets.
 
-See also:[Wikipedia - Constant function market maker](https://en.wikipedia.org/wiki/Constant_function_market_maker)
+See also: [Wikipedia - Constant function market maker](https://en.wikipedia.org/wiki/Constant_function_market_maker)
 
 ------
 
@@ -285,7 +286,7 @@ See also [Chainlink - What Are Automated Market Makers (AMMs)?](https://chain.li
 
 Curve Finance introduced the **StableSwap** formula, optimized for assets with similar prices, such as stablecoins or wrapped tokens. Its formula combines constant sum and constant product mechanisms, ensuring minimal slippage.
 
-[Curve](http://curve.fi/) AMMs combine both a CPMM and CSMM to offers  offers low-price-impact swaps between tokens that have a relatively stable 1:1 exchange rate
+[Curve](http://curve.fi/) AMMs combine both a CPMM and CSMM to offer low-price-impact swaps between tokens that have a relatively stable 1:1 exchange rate.
 
 #### How It Works
 
@@ -308,9 +309,9 @@ Curve Finance introduced the **StableSwap** formula, optimized for assets with s
 
  The **constant D** represents the total amount of coins in the pool when their prices are equal. To minimize price slippage, an "amplified" invariant should have low curvature, leading to smaller price changes. A "zero slippage" invariant corresponds to infinite leverage, but it’s essentially a constant-price or constant-sum invariant. On the other hand, a constant-product invariant corresponds to zero leverage.
 
-To find a balance between these two extremes, the proposed solution introduces a dimensionless **leverage parameter (χ)**. By adjusting χ, the invariant can smoothly transition between a constant-product invariant, when χ = 0, and a constant-sum invariant, when χ = ∞. To ensure consistency, the constant-sum invariant is multiplied by χDn−1, where D represents the total value of coins in the pool and n is the number of coins. This results in an invariant that incorporates both characteristics and allows for flexible adjustment of leverage.
+To find a balance between these two extremes, the proposed solution introduces a dimensionless **leverage parameter (χ)**. By adjusting χ, the invariant can smoothly transition between a constant-product invariant, when χ = 0, and a constant-sum invariant, when χ = ∞. To ensure consistency, the constant-sum invariant is multiplied by $$\chi D^{n-1}$$, where D represents the total value of coins in the pool and n is the number of coins. This results in an invariant that incorporates both characteristics and allows for flexible adjustment of leverage.
 
-![curve-formula]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-formula.png)
+![StableSwap invariant from the whitepaper: chi times D to the power n minus 1 times the sum of the balances, plus their product, equals chi times D to the n plus (D over n) to the n]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-formula.png)
 
 #### Graph
 
@@ -318,13 +319,13 @@ Graphs are from the StableSwap whitepaper
 
  Comparison of StableSwap invariant with Uniswap (constant-product) and constant price invariants. The portfolio consists of coins X and Y which have the “ideal” price of 1.0. There are x = 5 and y = 5 coins loaded up initially. As x decreases, y increases, and the price is the derivative dy/dx.
 
-![curve-graph]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-graph.png)
+![Invariant curves for x = y = 5: the StableSwap curve follows the constant-price line near the balanced point and bends towards the Uniswap hyperbola further away]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-graph.png)
 
 The price slippage (Fig. 2) is much smaller, if compared to constant-product invariant. The StableSwap invariant has an “amplification coefficient” parameter: the lower it is, the closer the invariant is to the constant product. When calculating slippage, we use a practical value of A = 100. This is somewhat comparable to using Uniswap with 100x leverage.
 
 Price slippage: Uniswap invariant as a dashed line, Stableswap as a solid line
 
-![curve-price-slippage]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-price-slippage.png)
+![Price against trade size dx: the StableSwap price stays near 1.0 until dx reaches about 5 dollars, while the Uniswap price falls from the first trade]({{site.url_complet}}/assets/article/blockchain/defi/curve/curve-price-slippage.png)
 
 ------
 
@@ -351,28 +352,58 @@ Several AMMs, like **Bancor** and **Kyber Network**, use hybrid formulas that co
 
 
 
-## Summary tab
+## Summary table
 
-Here is a summary of the different formula
+Here is a summary of the different formulas:
 
 | **Formula Type**            | Apps            | **Formula**                             | Graph           | **Best Use Case**                       | **Advantages**                                | **Limitations**                                         |
 | --------------------------- | --------------- | --------------------------------------- | --------------- | --------------------------------------- | --------------------------------------------- | ------------------------------------------------------- |
-| **Constant Product (CPMM)** | Uniswap, bancor | x⋅y=k                                   | Hyperbole       | General-purpose, token swaps            | Simple, continuous liquidity, price discovery | High slippage for large trades, impermanent loss        |
-| **Constant Sum**            |                 | x+y=k                                   | Function affine | Stablecoin or tightly correlated assets | No slippage within the pool                   | Vulnerable to arbitrage, unsuitable for volatile assets |
-| **Constant Mean **          | Balancer        | See article                             |                 | Multi-token pools                       | Diversified liquidity, custom weighting       | Complex, higher gas fees                                |
+| **Constant Product (CPMM)** | Uniswap, Bancor | x⋅y=k                                   | Hyperbola       | General-purpose, token swaps            | Simple, continuous liquidity, price discovery | High slippage for large trades, impermanent loss        |
+| **Constant Sum**            |                 | x+y=k                                   | Affine function | Stablecoin or tightly correlated assets | No slippage within the pool                   | Vulnerable to arbitrage, unsuitable for volatile assets |
+| **Constant Mean**           | Balancer        | See article                             |                 | Multi-token pools                       | Diversified liquidity, custom weighting       | Complex, higher gas fees                                |
 | **StableSwap**              |                 | Combination of constant sum and product | hyperbola       | Stablecoins, low-volatility pairs       | Low slippage, efficient liquidity             | Limited to specific asset types (e.g stablecoin)        |
 
 ------
 
-### Conclusion
+## Conclusion
 
 The choice of formula for an AMM depends on the use case and on the characteristics of the assets. The constant product formula remains the default, while StableSwap and custom weightings target narrower cases, and further hybridization of these models can be expected.
 
+- **Constant product ($$x \cdot y = k$$).** The price of each token is the ratio of the reserves, and the hyperbola always offers liquidity, at increasingly higher prices. Large trades pay for it in slippage, and liquidity providers bear impermanent loss. Uniswap V2 enforces the invariant in `swap` with a `require` on balances adjusted for the 0.3% fee.
+- **Bancor smart tokens** are priced from their reserve balance, their supply and the Constant Reserve Ratio set by their creator; they are issued on purchase and destroyed on liquidation.
+- **Constant sum ($$x + y = k$$).** Trades see no slippage until the pool is depleted, but the price does not follow the market, so arbitrageurs can drain the pool when market prices deviate. It suits only tightly correlated assets.
+- **Constant mean (Balancer).** The weighted product $$\prod_i r_i^{w_i} = k$$ extends the pool to more than two assets with custom weights, at the cost of more computation and higher gas.
+- **StableSwap (Curve).** The invariant behaves like a constant sum near the 1:1 price and like a constant product further away. Its amplification coefficient `A` sets the balance between the two, and at A = 100 the whitepaper's slippage curve is much flatter than Uniswap's.
+- **Hybrid models** add dynamic fees or concentrated liquidity (Uniswap v3), which brings flexibility together with more complexity and more room for bugs.
+
 Knowing which formula a pool uses tells you where its slippage and its arbitrage exposure come from.
+
+The diagram summarises, for each of the four main formulas, what it gives the pool and what it costs.
+
+```mermaid
+flowchart TD
+    Q["Which invariant prices the pool?"]
+    Q --> CP["Constant product: x·y = k"]
+    Q --> CS["Constant sum: x + y = k"]
+    Q --> CM["Constant mean: weighted product (Balancer)"]
+    Q --> SS["StableSwap (Curve)"]
+    CP --> CPg["Gives: liquidity at every price, price = reserve ratio"]
+    CP --> CPc["Costs: slippage on large trades, impermanent loss"]
+    CS --> CSg["Gives: no slippage until the pool is depleted"]
+    CS --> CSc["Costs: drained by arbitrage when prices deviate"]
+    CM --> CMg["Gives: more than two assets, custom weights"]
+    CM --> CMc["Costs: more computation, higher gas"]
+    SS --> SSg["Gives: sum-like and low slippage near 1:1"]
+    SS --> SSc["Costs: product-like far from 1:1, calibration of A"]
+```
+
+![Mindmap of automated market makers covering their history, the constant product, Bancor smart tokens, constant sum, constant mean, StableSwap and hybrid models]({{site.url_complet}}/assets/article/blockchain/defi/amm/2025-07-29-automated-market-makers-amm-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for pools, formulas and their trade-offs.
 
 | Term | Definition |
 |------|------------|
@@ -395,6 +426,57 @@ Knowing which formula a pool uses tells you where its slippage and its arbitrage
 | **Constant Reserve Ratio (CRR)** | The ratio set by a Bancor smart token's creator for each reserve token and used in its price calculation. |
 | **Concentrated liquidity** | A hybrid mechanism, used by Uniswap v3, that lets liquidity providers place their funds within a chosen price range. |
 
+## Frequently Asked Questions
+
+**Q: Why did Vitalik Buterin propose on-chain automated market makers in 2016?**
+
+The trading platforms available at the time, such as the MKR market and EtherDelta, had spreads often of 10% or higher. Market making was expensive on-chain because creating an order and removing it both cost gas, even when the order was never filled. State channels could in theory solve this but were far from implemented in 2016, so he proposed a pool that quotes its price from a formula.
+
+**Q: How is the price of a token set in a constant product pool?**
+
+It is the ratio of the reserves: $$P_x = y/x$$ and $$P_y = x/y$$. In an ETH/USDC pool where 1 ETH costs 1000 USDC, 1 USDC costs 0.001 ETH. A trade changes the reserves, so each trade moves the price along the hyperbola, and a larger trade moves it further.
+
+**Q: What does the `require` in Uniswap V2's `swap` function check?**
+
+It checks that the product of the two balances after the swap is at least the product of the reserves before it. In the article's notation this is $$x' \cdot y' \geq x \cdot y$$.
+
+The balance of the token sent in is reduced by 0.3% of the amount sent before the product is taken. The reserve product is multiplied by $$1000^2$$ because the adjusted balances are computed in thousandths, which lets the contract apply the 0.3% fee with integer arithmetic.
+
+**Q: Why can a constant sum pool be drained, and when is it still used?**
+
+Its curve is a straight line, so the exchange rate stays the same whatever the reserves. When the market price of one asset moves away from that rate, arbitrageurs buy the underpriced asset from the pool until its reserve is empty, which is why the model does not provide infinite liquidity. It fits only stablecoins or assets whose values are tightly correlated, where such deviations stay small.
+
+**Q: How does StableSwap combine the constant sum and the constant product?**
+
+It adds the constant-sum invariant, multiplied by $$\chi D^{n-1}$$, to the constant-product invariant, where $$D$$ is the total value of the coins when their prices are equal and $$n$$ the number of coins. With $$\chi = 0$$ the invariant is a constant product, and as $$\chi$$ grows towards infinity it becomes a constant sum. The whitepaper uses an amplification coefficient $$A = 100$$ for its slippage figure, which it compares to Uniswap with 100x leverage.
+
+**Q: What do the weights of a Balancer pool change?**
+
+Each reserve is raised to the power of its weight before the product is taken, so the pool can hold more than two assets and give each a different share. With three assets of equal weight, the invariant is $$(x \cdot y \cdot z)^{1/3} = k$$. The price of this flexibility is more computation per swap and higher gas costs.
+
+**Q: A team wants one pool for two stablecoins and another for ETH against a volatile token. Which formula fits each, and what cost does each pool accept?**
+
+The two pools face different risks:
+
+- **Stablecoin pair: StableSwap.** It keeps slippage low near the 1:1 rate. The cost is calibrating `A`, and the pool behaves like a constant product once the rate moves far from 1:1. A pure constant sum would also give no slippage, but arbitrageurs could empty it if one stablecoin lost its peg.
+- **ETH against a volatile token: constant product.** It quotes a price at any reserve ratio. The cost is slippage on large trades and impermanent loss for the liquidity providers.
+
+## Gaps
+
+The points below are not settled by the article's sources and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The Bancor section relies on a third-party copy of the whitepaper. | The CRR price formula is quoted from that copy, not from a document published by Bancor. | Compare the formula with the [Bancor whitepaper copy on securities.io](https://www.securities.io/bancor-whitepaper/) and with a Bancor-hosted version, whose URL the article does not give. |
+| The 2017 BNT/GNO pool is called the first xy=k pool, while the Bancor section describes CRR-based pricing. | The article does not show how the CRR formula relates to $$x \cdot y = k$$. | Check which formula that pool used in [Bancor's GNO/BNT announcement](https://blog.bancor.network/gnosis-bancor-partner-on-the-first-ever-token-changer-gnobnt-63fb14b65653) and the [historical account by Jennifer Albert](https://www.linkedin.com/pulse/how-bancor-revolutionized-defi-first-constant-product-jennifer-albert-p9d0c/). |
+| The Hybrid Constant Function Market Maker (HCFMM) is named but not defined. | The only source, a KPMG report, gives no further explanation. | Look for a definition beyond the [KPMG report on decentralised exchanges and AMMs](https://assets.kpmg.com/content/dam/kpmg/cn/pdf/en/2021/10/crypto-insights-part-2-decentralised-exchanges-and-automated-market-makers.pdf). |
+| The hybrid formula of Kyber Network is stated without a source. | A reader cannot check what Kyber combines or adds. | Read Kyber Network's documentation; the article cites no URL for it. |
+| The relation between StableSwap's leverage parameter χ and the amplification coefficient `A` is not stated. | The article uses both symbols, and the slippage figure is given for A = 100. | Read the invariant section of the [StableSwap whitepaper](https://docs.curve.fi/assets/pdf/stableswap-paper.pdf). |
+| The higher gas cost of Balancer pools and the "precise calibration" StableSwap needs are qualitative. | No measurement or source supports them. | Compare the gas of a Balancer weighted-pool swap with a Uniswap V2 swap, and read how the [StableSwap whitepaper](https://docs.curve.fi/assets/pdf/stableswap-paper.pdf) chooses `A`. |
+| The Uniswap V2 code links point to the `master` branch with line numbers. | Lines 182 and 28 of the file can move when the branch changes. | Pin the links to a commit: at [commit `6a9e7c9`](https://github.com/Uniswap/v2-core/blob/6a9e7c97860676e0992f22a49665760444c1cdf5/contracts/UniswapV2Pair.sol) (accessed 2026-12-29) line 182 still holds the `require` and line 28 `kLast`. |
+| "The smart contract stores also the `k` value in the public variable KLast" can be read as if `kLast` followed every trade. | `kLast` is the product of the reserves as of the most recent liquidity event: `mint` and `burn` update it only when the protocol fee is on, `swap` never writes it, and it is reset to zero when the fee is switched off. It serves to compute the protocol fee, not to enforce the invariant. | [UniswapV2Pair.sol at commit `6a9e7c9`](https://github.com/Uniswap/v2-core/blob/6a9e7c97860676e0992f22a49665760444c1cdf5/contracts/UniswapV2Pair.sol), lines 28, 88-107, 129 and 154 (accessed 2026-12-29). |
+| The definitions in "What you need to know first" (order book, swap fee, slippage, price impact, arbitrage, impermanent loss) come from general knowledge. | They are not taken from a cited source. | Check them against [Uniswap V2, How Uniswap works](https://docs.uniswap.org/contracts/v2/concepts/protocol-overview/how-uniswap-works). |
+
 ## References
 
 - [Dmitriy Berenzon - DeFi’s “Zero to One” Innovation](https://medium.com/bollinger-investment-group/constant-function-market-makers-defis-zero-to-one-innovation-968f77022159)
@@ -409,3 +491,4 @@ Knowing which formula a pool uses tells you where its slippage and its arbitrage
 - [How Polaris Works - pETH, the Power-Law Bonding Curve, Reserve Loans and pAsset Markets]({{site.url_complet}}/2026/10/21/polaris-peth-bonding-curve-passets/)
 - [Power-Law Curves - Scale Invariance, Log-Log Lines, Bonding Curves and Heavy Tails]({{site.url_complet}}/2026/10/22/power-law-curves/)
 - [The Hyperliquid Improvement Proposals - HIP-1 to HIP-4]({{site.url_complet}}/2026/09/02/hyperliquid-improvement-proposals-hip-1-to-hip-4/)
+- [Cyfrin First Fight 41 - SSSwap]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-41-ssswap/)

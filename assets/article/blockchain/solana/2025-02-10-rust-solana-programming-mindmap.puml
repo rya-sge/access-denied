@@ -1,0 +1,49 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(0) {
+    BackgroundColor #2F5A8F
+    FontColor white
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* Rust for Solana
+** Ownership and References
+*** self and &self
+**** self: consumes the instance
+**** &self: borrowed access
+*** & and &mut
+**** &: immutable reference, several can coexist
+**** &mut: mutable reference, one at a time
+*** as_ref()
+**** Reference to the wrapped value, without consuming it
+** Option, Result and errors
+*** Some() and is_some()
+**** Some(): a value is present
+**** is_some(): checks for a value
+*** unwrap()
+**** Extracts the value; panics on None or Err
+*** Ok(())
+**** Success with no data
+*** ? operator
+**** Unwraps on success
+**** Returns early on Err or None
+** Methods and Traits with impl
+*** impl: methods for structs and enums
+*** Traits: shared behaviour
+*** Associated functions: no self, e.g. new()
+** Context in Solana (Anchor)
+*** ctx: Context<T>
+**** accounts
+**** program_id
+**** remaining_accounts
+**** bumps (PDA bump seeds)
+@endmindmap

@@ -30,6 +30,7 @@ mindmapDiagram {
 *** Security assumptions
 *** Threshold of key servers
 ** Use cases
-*** Gated content
-*** Private onchain data
+*** Time-lock encryption\nfor MEV-resistant trading
+*** Secure voting
+*** Subscription or role-based access
 @endmindmap

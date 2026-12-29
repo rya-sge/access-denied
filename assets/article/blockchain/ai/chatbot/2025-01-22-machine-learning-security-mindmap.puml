@@ -1,0 +1,37 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #FDEEEE
+    LineColor #B54A4A
+  }
+  :depth(1) {
+    BackgroundColor #B54A4A
+    FontColor white
+  }
+}
+</style>
+* AI security and threats
+** Corpus poisoning
+*** Malicious content in the training corpus
+*** Toxic advice: ammonia and bleach
+*** Vulnerable or malicious code snippets
+*** Defence: trust but verify, citations
+** Shadow AI
+*** Unsanctioned AI tools in an organisation
+*** Risks: data leaks, vulnerabilities
+*** Step 1: discovery of models, data, apps
+*** Step 2: access control, least privilege
+*** Sanctioned alternatives, posture management
+left side
+** Prompt injection
+*** Instructions placed in the input
+*** Car dealership chatbot: SUV for $1
+*** Jailbreaking
+*** Defences: training data, input validation, human in the loop
+** Deepfakes
+*** Synthetic voice, video or images
+*** Fraud, disinformation, extortion, courts
+*** Detection tools: about coin-toss accuracy
+*** Defences: education, out-of-band checks, code words
+@endmindmap

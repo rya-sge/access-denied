@@ -1,0 +1,41 @@
+@startuml
+title Transformer: what self-attention replaces, what it gives and what it costs
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+  FontColor #222222
+}
+skinparam ArrowColor #2E8B67
+left to right direction
+
+rectangle "Earlier architectures" as OLD {
+  rectangle "Perceptron\nstatic, linear classification" as P
+  rectangle "RNN\nsequential hidden state,\nvanishing / exploding gradients" as R
+  rectangle "CNN\nfixed local windows" as C
+}
+
+rectangle "Transformer (Vaswani et al., 2017)\nencoder-decoder based entirely on attention" as T {
+  rectangle "embeddings + positional encodings" as E
+  rectangle "multi-head scaled dot-product attention\nsoftmax(QK^T / sqrt(d_k)) V" as A
+  rectangle "position-wise feed-forward network\n(two linear layers, ReLU)" as F
+  rectangle "decoder: masked self-attention\n+ cross-attention to the encoder" as D
+}
+
+rectangle "Gives\nall positions processed in parallel\nlong-range dependencies\nglobal context" as G
+rectangle "Costs\nmemory and compute for long sequences\nlarge training data" as K
+rectangle "Encoder only: BERT\nDecoder only: GPT" as V
+
+P -[hidden]left- R
+R -[hidden]left- C
+OLD --> T : "recurrent layers replaced\nby self-attention"
+E -left-> A
+A -left-> F
+F -left-> D
+G -[hidden]right- K
+K -[hidden]right- V
+T --> G
+T --> K
+T --> V
+@enduml

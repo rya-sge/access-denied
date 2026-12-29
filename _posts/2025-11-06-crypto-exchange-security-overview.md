@@ -2,7 +2,7 @@
 layout: post
 title: "Security of Cryptocurrency Exchanges - Overview"
 date:   2025-11-06
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum security
@@ -10,9 +10,12 @@ tags: wallet hack FTX Mt.Gox QuadrigaCX
 description: Exchanges let users on-ramp, trade, store and convert cryptocurrencies, which makes them frequent targets of cyberattacks and financial fraud.
 image: /assets/article/blockchain/2025-11-06-crypto-exchange-security-overview-mindmap.png
 isMath: 
+isMermaid: true
 ---
 
 Cryptocurrency exchanges are the platforms where users on-ramp, trade, store and convert cryptocurrencies. As central nodes in a highly valuable and rapidly evolving industry, these exchanges are frequent targets for cyberattacks and financial fraud. 
+
+[TOC]
 
 ## What you need to know first
 
@@ -70,7 +73,7 @@ Furthermore, decentralized exchanges (DEXs), which operate without central custo
 
 ## Notable Cryptocurrency Exchange Hacks and Failures
 
-The following cases illustrate various causes of exchange failures, ranging from technical vulnerabilities and poor security hygiene to fraud and mismanagement
+The following cases illustrate various causes of exchange failures, ranging from technical vulnerabilities and poor security hygiene to fraud and mismanagement.
 
 Several high-profile breaches have shaped the industry’s security awareness.
 
@@ -153,15 +156,42 @@ Exchanges face multiple types of threats, including external attacks, insider mi
 - **Internal threats** stem from mismanagement or insider abuse of administrative privileges.
 - **Operational risks** often relate to inadequate key management, insecure APIs, or poorly designed smart contracts.
 
-## Mindmap
+The incidents from 2014 to 2025 show where these threats turned into losses:
+
+- **Hot wallets** were the entry point of most thefts in the table (Mt. Gox, Coincheck, KuCoin, BitMart, CoinEx, Huobi, Lykke), often with a large share of funds online and no multi-signature control.
+- **Credentials** were the entry point of the 2019 Binance breach, where phishing and stolen API keys let the attackers bypass two-factor authentication.
+- **Governance failures** caused losses without any hack, and the largest one in the table: QuadrigaCX's founder had sole control of the wallets and ran the platform as a Ponzi scheme, and FTX left a shortfall of about $8B through misuse of customer funds.
+- **The usual responses** are cold storage for most assets, multi-signature approval, bug bounties, KYC/AML compliance, insurance and third-party penetration tests, while regulators in the United States, the European Union, Singapore and Japan set security and transparency requirements.
+- **Decentralized exchanges** remove custodial theft because users keep their keys, and replace it with smart contract risk.
+
+The diagram summarises these claims: who holds the keys, the three classes of threat with the incidents that illustrate them, and the responses the industry adopted.
+
+```mermaid
+flowchart TD
+    K["Custodial exchange holds users' private keys"]
+    K --> E["External attacks"]
+    K --> I["Internal threats"]
+    K --> O["Operational failures"]
+    E --> E1["Hot wallet key theft: Mt. Gox, Coincheck, KuCoin, BitMart"]
+    E --> E2["Phishing, stolen API keys, 2FA bypass: Binance 2019"]
+    I --> I1["Founder or insider misuse: QuadrigaCX, FTX"]
+    O --> O1["Weak key management, insecure APIs, code bugs"]
+    E1 --> R["Responses: cold storage, multi-signature, bug bounties, audits"]
+    E2 --> R
+    O1 --> R
+    I1 --> G["Governance and regulation: KYC/AML, supervision"]
+    K -.-> D["Decentralized exchange: users keep keys, smart contract risk instead"]
+```
 
 The mindmap below summarizes the article.
 
-![Crypto exchange security mindmap]({{site.url_complet}}/assets/article/blockchain/2025-11-06-crypto-exchange-security-overview-mindmap.png)
+![Mindmap of crypto exchange security covering the role of exchanges, the threat landscape, the attack surface, the industry response, regulation and the history of hacks]({{site.url_complet}}/assets/article/blockchain/2025-11-06-crypto-exchange-security-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the custody, attack and compliance terms used in the incident descriptions.
 
 | Term | Definition |
 |------|------------|
@@ -182,7 +212,98 @@ The mindmap below summarizes the article.
 | **Ponzi scheme** | A fraud that pays earlier clients with new deposits; the Ontario Securities Commission found that QuadrigaCX operated this way. |
 | **Wallet encryption (`wallet.dat`)** | Passphrase protection of the Bitcoin client's key file, introduced in version 0.4.0 in August 2011, after the start of the Mt. Gox incident. |
 
-## Related articles
+## Frequently Asked Questions
 
+**Q: What is the difference between a hot, a warm and a cold wallet on an exchange?**
+
+A hot wallet keeps its keys on an internet-connected system so that withdrawals can be processed automatically. A cold wallet keeps them offline, and a warm wallet sits in between. Most thefts in the incident table reached hot wallets, and the 2021 Liquid hack reached warm wallets.
+
+**Q: Why does a multi-signature wallet not always stop a theft?**
+
+A multi-signature wallet only removes the single point of failure if the keys are independent. The 2016 Bitfinex attack exploited a vulnerability in the multi-signature system provided by BitGo, so the protection was bypassed rather than broken key by key.
+
+**Q: Was QuadrigaCX's loss caused by the founder's death and the lost cold storage passwords?**
+
+No. Most news reports said so, but the Ontario Securities Commission found that the inaccessible cold storage did not explain the shortfall. Quadriga had operated as a Ponzi scheme, paying older clients with new deposits, and did not have enough assets to cover client holdings even before Gerald Cotten's death.
+
+**Q: How do insider and governance failures compare with technical hacks in this history?**
+
+The article's incidents show that they can be as damaging. QuadrigaCX owed about CAD 215 million to its clients and FTX left a shortfall of about $8B, both through fraud and mismanagement and without any external attacker. FTX's shortfall is the largest loss in the table.
+
+**Q: Which practices address which threats?**
+
+The article lists them as one set of industry responses:
+
+- **Cold storage** limits what a hot wallet compromise can reach, since most assets (often 90% or more) stay offline.
+- **Multi-signature approval** means that one stolen key is not enough to move funds.
+- **Bug bounties, penetration tests and audits** look for code and platform vulnerabilities before attackers do.
+- **KYC/AML compliance and insurance** reduce fraud, improve traceability and cover part of the losses.
+
+The QuadrigaCX and FTX cases show that these controls do not help when the people running the exchange misuse customer funds, which is why the article treats governance as a failure of its own.
+
+**Q: Why could Mt. Gox not rely on the Bitcoin client to encrypt its wallets?**
+
+Early Bitcoin wallets stored private keys in plaintext in `wallet.dat`, and wallet encryption only arrived with version 0.4.0 in August 2011. The Mt. Gox incident started in June 2011, before that feature existed, so any protection had to be built by the exchange itself.
+
+## Gaps
+
+The points below are open in the article or its sources and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The `wallet.dat` section lists "ChatGPT" among its references. | A model's answer is not a source, so the dates and the plaintext-storage claim rest on the two other links only. | Check version 0.4.0 and its release date against the Bitcoin Core release notes, and confirm the claims with [Bitcoin core - Wallet encryption](https://bitcoincore.academy/wallet-encryption.html). |
+| The article dates the Mt. Gox hack to 2014 in the threat list and the table, while the details section says the incident started in June 2011. | A reader cannot tell whether 2014 is the date of the theft, of its discovery or of the bankruptcy. | The timeline in the [justice.gov press release](https://www.justice.gov/archives/opa/pr/russian-nationals-charged-hacking-one-cryptocurrency-exchange-and-illicitly-operating-another). |
+| The FTX row has no reference, and the SwissBorg row gives no loss amount. | The $8B shortfall and the SwissBorg cause ("Staking") cannot be checked from the article. | The FTX bankruptcy and court filings; [Halborn - EXPLAINED: THE SWISSBORG HACK (SEPTEMBER 2025)](https://www.halborn.com/blog/post/explained-the-swissborg-hack-september-2025) for the amount. |
+| The "often 90%+" share of assets in cold storage has no cited source. | The figure appears in the body and in Key Terms as a typical value. | Exchange proof-of-custody disclosures or a custody industry report. |
+| The regulatory paragraph names the United States, the European Union, Singapore and Japan without citing a framework. | The claim cannot be checked or dated. | MiCA for the EU (see the related MiCA articles below) and each regulator's exchange rules. |
+| The BitMart reference titled "Post-Incident Forensics Bounty Hunt" links to a HackenProof company page, and the Lykke reference is listed twice. | The link may not show the content its title announces. | Open the [HackenProof page](https://hackenproof.com/companies/bitmart-exchange) and replace it with BitMart's own statement if needed. |
+| The prerequisites (custody, hot, warm and cold wallets, multi-signature, API keys and 2FA, DEXs) come from general knowledge rather than from the cited sources. | Background added without a source should be checked once. | [Crypto Wallets Explained - Types, Risks, and How to select it]({{site.url_complet}}/2024/10/08/crypto-wallet-introduction/) and the other site articles they link. |
+| The cover mindmap lists "Proof of reserves", which the body does not discuss. | The cover image announces a topic the reader will not find. | Add a paragraph on proof of reserves with a source, or remove the node from the mindmap. |
+
+## References
+
+### Incident sources: authorities and exchanges
+
+- [justice.gov - Russian Nationals Charged With Hacking One Cryptocurrency Exchange and Illicitly Operating Another](https://www.justice.gov/archives/opa/pr/russian-nationals-charged-hacking-one-cryptocurrency-exchange-and-illicitly-operating-another)
+- [bitfinex - 2016 Security Breach Bitcoin Recovery](https://support.bitfinex.com/hc/en-us/articles/4417401349657-2016-Security-Breach-Bitcoin-Recovery-Frequently-Asked-Questions-FAQ)
+- [ice.gov - Bitfinex Hacker Sentenced in Money Laundering Conspiracy Involving Billions in Stolen Cryptocurrency](https://www.ice.gov/news/releases/bitfinex-hacker-sentenced-money-laundering-conspiracy-involving-billions-stole)
+- [justice.gov - 2016 Bitfinex Hack](https://www.justice.gov/usao-dc/2016-bitfinex-hack)
+- [osc.ca - QuadrigaCX: A Review by Staff of the Ontario Securities Commission](https://www.osc.ca/quadrigacxreport/)
+- [osc.ca - Downfall of Quadriga](https://www.osc.ca/quadrigacxreport/downfall-of-quadriga.html)
+- [Overview Report – Quadriga CX](https://ag-pssg-sharedservices-ex.objectstore.gov.bc.ca/ag-pssg-cc-exh-prod-bkt-ex/246%20-%20Overview%20Report%20-%20Quadriga%20CX%20Final.pdf)
+- [Binance Security Breach Update](https://www.binance.com/en/support/announcement/detail/360028031711)
+- [Kucoin - The Latest Updates About the KuCoin Security Incident (Continually Updated)](https://www.kucoin.com/announcement/en-the-latest-updates-about-the-kucoin-security-incident)
+- [Bitmart - Bitmart Post-Incident Forensics Bounty Hunt](https://hackenproof.com/companies/bitmart-exchange)
+- [Atomic Wallet - June 3rd Event Statement](https://atomicwallet.io/blog/articles/june-3rd-event-statement)
+- [twentyessex.com - Out of Lykke – successful appointment of provisional liquidators and liquidators of UK cryptocurrency exchange](https://www.twentyessex.com/out-of-lykke-successful-appointment-of-provisional-liquidators-and-winding-up-of-a-uk-cryptocurrency-exchange/)
+
+### Analyses and press
+
+- [darknetdiaries - EP 9: The Rise and Fall of Mt. Gox](https://darknetdiaries.com/transcript/9/)
+- [ScienceDirect - How cryptocurrency is laundered: Case study of Coincheck hacking incident](https://www.sciencedirect.com/science/article/pii/S2665910721000724)
+- [Taurus - How (Not) To Store Digital Assets: Lessons From 5 Crypto Custody Disasters](https://www.taurushq.com/blog/how-not-to-store-digital-assets-lessons-from-5-crypto-custody-disasters/)
+- [Chainalysis - The KuCoin Hack: What We Know So Far and How the Hackers are Using DeFi Protocols to Launder Stolen Funds](https://www.chainalysis.com/blog/kucoin-hack-2020-defi-uniswap/)
+- [BBC - The real victims of mass crypto-hacks that keep happening](https://www.bbc.com/news/technology-58331959)
+- [Fireblocks - Revisiting the Liquid exchange hack: Lessons for organizations working with MPC](https://fireblocks.com/blog/revisiting-the-liquid-exchange-hack-3-lessons-for-organizations-working-with-mpc/)
+- [TRM Labs - Liquid Hack: The Second Time Around](https://www.trmlabs.com/resources/blog/liquid-hack-the-second-time-around)
+- [Wired - Security News This Week: Hackers Stole Over $90M From Japan's Liquid Crypto Exchange](https://www.wired.com/story/liquid-crypto-hack-census-breach-apple-leaks-security-news/)
+- [BBC - BitMart: Crypto-exchange loses $150m to hackers](https://www.bbc.com/news/technology-59549606)
+- [CoinGeek - CoinEx 55M attack reveals North Korea Lazarus Group cyber espionage](https://coingeek.com/coinex-55m-attack-reveals-north-korea-lazarus-group-cyber-espionage/)
+- [SlowMist on CoinEx (on X)](https://x.com/SlowMist_Team/status/1701919426009035190)
+- [TRM Labs - Inside North Korea's Crypto Heists: $200M in Crypto Stolen in 2023; Over $2B in the Last Five Years](https://www.trmlabs.com/resources/blog/inside-north-koreas-crypto-heists)
+- [Halborn - Explained: The Huobi Exchange Hack (September 2023)](https://www.halborn.com/blog/post/explained-the-huobi-exchange-hack-september-2023)
+- [Halborn - Explained: The SwissBorg Hack (September 2025)](https://www.halborn.com/blog/post/explained-the-swissborg-hack-september-2025)
+- [Hacken - Lazarus group](https://hacken.io/discover/lazarus-group/)
+
+### Bitcoin wallet encryption
+
+- [Bitcoin core - Wallet encryption](https://bitcoincore.academy/wallet-encryption.html)
+- [Should I be using the "encrypt wallet" feature in Bitcoin Core?](https://bitcoin.stackexchange.com/questions/101417/should-i-be-using-the-encrypt-wallet-feature-in-bitcoin-core)
+
+### Related articles
+
+- [The Bybit Hack of February 2025 - One Blind-Signed delegatecall and the Largest Exchange Thefts Compared]({{site.url_complet}}/2026/10/30/bybit-hack-february-2025/)
+- [Crypto Hacks of 2018 - Coincheck, BitGrail and the Year of Exchange Breaches]({{site.url_complet}}/2026/10/07/crypto-hacks-2018/)
+- [Crypto Hacks of 2019 - Binance, Upbit, CoinBene and the EOS Casino Attacks]({{site.url_complet}}/2026/10/07/crypto-hacks-2019/)
 - [Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)]({{site.url_complet}}/2026/09/17/mica-casp-authorisation-capital-custody/)
 - [Market Abuse and Enforcement Under MiCA — Insider Dealing, Manipulation, Penalties and Supervision (Titles VI and VII)]({{site.url_complet}}/2026/09/17/mica-market-abuse-enforcement-supervision/)

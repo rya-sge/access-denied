@@ -2,7 +2,7 @@
 layout: post
 title: OpenZeppelin v5 Data - Overview
 date: 2025-07-29
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain ethereum
@@ -10,6 +10,7 @@ tags: solidity ethereum openzeppelin data
 description: "Data structures in OpenZeppelin Contracts v5.7: BitMaps, EnumerableMap and Set, DoubleEndedQueue, CircularBuffer, Checkpoints, Heap, MerkleTree, Accumulators."
 image: /assets/article/blockchain/solidity/2025-07-29-openzeppelin-data-structure-mindmap.png
 isMath: 
+isMermaid: true
 ---
 
 OpenZeppelin Contracts v5 is a robust and widely used smart contract library for Solidity developers. Among its many features, it includes a suite of **custom data structures** that simplify common patterns in decentralized applications. This article explores the following data structures:
@@ -259,20 +260,47 @@ The CHANGELOG of v5.7.0 records when each structure and feature arrived:
 
 ## Conclusion
 
-OpenZeppelin’s data structures offer powerful building blocks for secure, efficient, and readable smart contracts. Understanding when and how to use them can greatly improve your smart contract design and reliability.
+OpenZeppelin Contracts v5 provides one library per common data-structure need, and each library comes with usage rules that its documentation states and that a contract has to follow.
 
-OpenZeppelin Contracts v5 provides a data structure for each of these uses:
+- The typical uses are `EnumerableSet` for whitelists, `Checkpoints` for tracking history, `CircularBuffer` and `DoubleEndedQueue` for handling events, and `MerkleTree` for airdrops.
+- `BitMaps` packs 256 booleans with sequential keys into one storage slot, so a zero-to-non-zero write happens only once every 256 indices and neighbouring indices share a warm slot.
+- `EnumerableSet` and `EnumerableMap` add, remove and check entries in constant time and enumerate them in linear time, with no guaranteed order. A set must not be removed with `delete`; since v5.3.0, `clear` empties it instead.
+- `DoubleEndedQueue` inserts and removes at both ends, and `CircularBuffer`, available since v5.1, keeps a fixed number of `bytes32` values and overwrites the oldest one when full.
+- `Checkpoints` records a value's history and looks up past values, which is what governance `Votes` relies on.
+- `Heap`, available since v5.1, keeps the highest-priority value at index 0, with a constant-time peek and logarithmic insert and pop; the default comparator gives a min-heap.
+- `MerkleTree` returns the new root without storing it, recommends hashing leaves against second pre-image attacks, must keep its parameters after the first insertion, and its `update` can be front-run; a non-commutative hash needs its own verifier, since `MerkleProof` verifies commutative ones only.
+- `Accumulators`, added in v5.5.0, concatenates `bytes` buffers in memory with a single allocation in `flatten`.
+- Projects that upgrade to v5.7.0 should replace the deprecated `at` calls with `pos`, which behaves the same.
 
-- `EnumerableSet` for whitelists;
-- `Checkpoints` for tracking history;
-- `CircularBuffer` and `DoubleEndedQueue` for handling events;
-- `MerkleTree` for airdrops.
+The diagram summarises which structure answers which need, with the usage rules that the Conclusion lists.
 
-Projects that upgrade to v5.7.0 should replace the deprecated `at` calls with `pos`.
+```mermaid
+flowchart LR
+    Q["What the contract needs"]
+    Q -->|"many booleans, sequential keys"| BM["BitMaps: 256 flags per slot"]
+    Q -->|"iterable set or map"| EN["EnumerableSet / EnumerableMap: O(1) add, remove, contains"]
+    Q -->|"push and pop at both ends"| DQ["DoubleEndedQueue"]
+    Q -->|"bounded recent history"| CB["CircularBuffer: overwrites the oldest bytes32"]
+    Q -->|"value at a past point"| CP["Checkpoints: used by Votes"]
+    Q -->|"highest-priority value"| HP["Heap: O(1) peek, O(log n) insert and pop"]
+    Q -->|"commit to leaves on-chain"| MT["MerkleTree"]
+    Q -->|"concatenate bytes in memory"| AC["Accumulators: one allocation in flatten"]
+    EN --> R1["No order guarantee; empty with clear, never delete"]
+    MT --> R2["Root not stored; hash leaves; update can be front-run"]
+    EN --> R3["v5.7.0: replace at with pos"]
+    DQ --> R3
+    CP --> R3
+```
+
+The mindmap below summarizes the article.
+
+![Mindmap of the OpenZeppelin v5 data structures, giving the main property of BitMaps, EnumerableSet, EnumerableMap, DoubleEndedQueue, CircularBuffer, Checkpoints, Heap, MerkleTree and Accumulators]({{site.url_complet}}/assets/article/blockchain/solidity/2025-07-29-openzeppelin-data-structure-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the article's terms, from the EVM storage notions to each OpenZeppelin structure and its v5.7.0 changes.
 
 | Term | Definition |
 |------|------------|
@@ -294,6 +322,55 @@ Projects that upgrade to v5.7.0 should replace the deprecated `at` calls with `p
 | **`pos`** | The v5.7.0 replacement for the deprecated `at` accessor of sets, maps, queues and checkpoints. |
 | **Zero value** | The value that represents an empty leaf in a `MerkleTree`, so that regular zero values are kept out of the tree. |
 
+## Frequently Asked Questions
+
+**Q: Why does `BitMaps` cost less gas than a `mapping(uint256 => bool)`?**
+
+A regular `bool` occupies a whole storage slot, while `BitMaps` stores 256 booleans in the bits of one `uint256` slot. With sequential keys, the expensive zero-to-non-zero slot write happens only once every 256 indices, and neighbouring indices read a slot that is already warm in the transaction.
+
+**Q: What do `EnumerableSet` and `EnumerableMap` add to a Solidity `mapping`, and at what cost?**
+
+A `mapping` has no length and no list of keys, so a contract cannot iterate over it. The enumerable libraries keep that list. Adding, removing and checking an entry stay constant-time operations, and enumeration takes linear time. The order of the values is not guaranteed and may change when values are added or removed.
+
+**Q: How should a contract empty an `EnumerableSet`?**
+
+Not with `delete`: the library warns that deleting a set from storage "will likely result in data corruption, rendering the structure unusable". Remove the elements one by one, or call `clear`, available since v5.3.0.
+
+**Q: In a `Heap` built with the default comparator, where is the smallest value and what do the operations cost?**
+
+The default comparator, `Comparators.lt`, makes a min-heap, so the smallest value sits at the root, `heap.tree[0]`, and can be read in O(1). Insert, pop and replace cost O(log n). The node at index `i` has its children at `2*i+1` and `2*i+2`.
+
+**Q: A contract keeps an allowlist in a `MerkleTree` and lets users update their leaf. What must it handle?**
+
+Several rules from the library's documentation apply at once:
+
+- **Roots.** `push` and `update` return the new root without storing it, so the contract keeps the roots it needs, for example in a mapping or in `Checkpoints`.
+- **Leaves.** Leaves should be hashed before insertion, as a protection against second pre-image attacks.
+- **Races.** `update` needs an up-to-date proof, and any `push` or `update` that lands first changes the root and invalidates the proofs of updates still in flight.
+- **Parameters.** Depth, zero value and hash function must not change after the first insertion.
+- **Verification.** With a non-commutative hash function, `MerkleProof` cannot verify the proofs and the contract needs its own verifier.
+
+**Q: Why does the `CircularBuffer` example cast a `uint32` to `bytes32`?**
+
+`CircularBuffer` provides a single type, `Bytes32CircularBuffer`, so any other value type is cast to `bytes32` when pushed and back when read. `last(0)` returns the most recent value.
+
+**Q: What does an upgrade to v5.7.0 change for code that reads elements by index?**
+
+`at` is deprecated in `EnumerableSet`, `EnumerableMap`, `DoubleEndedQueue` and `Checkpoints`, because its name clashes with a keyword scheduled for Solidity. `pos` replaces it with the same behaviour, so the change is a rename of the calls.
+
+## Gaps
+
+The points below are not settled by the article's sources, or come from general knowledge or from ChatGPT, and should be checked before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Part of the text and the code examples came from ChatGPT, as the note under the introduction says, and the examples were not compiled against v5.7.0. | An example that no longer compiles, or calls a function with another meaning, misleads a reader who copies it. | Compile each snippet against the [library sources at the v5.7.0 commit](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/contracts/utils/structs), in particular `CircularBuffer.setup`, `last` and `DoubleEndedQueue.popFront`. |
+| The `Checkpoints` section says past values are looked up "by block number", following the OpenZeppelin documentation's wording. | If the key is any clock value chosen by the caller rather than a block number, the description is too narrow for contracts that checkpoint by timestamp. | Read the key types of `Trace*` in [`Checkpoints.sol` at v5.7.0](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/contracts/utils/structs/Checkpoints.sol) and how [`Votes`](https://docs.openzeppelin.com/contracts/5.x/api/governance#Votes) chooses its clock. |
+| The gas savings of `BitMaps` are described but not measured. | Without a figure, a reader cannot judge whether the packing is worth it for keys that are not sequential. | Measure a `BitMaps.set` against a `mapping(uint256 => bool)` write for sequential and sparse keys in a Foundry gas test. |
+| The linear-versus-quadratic cost of `Accumulators` is the library documentation's claim, not a measurement. | The saving only matters above some number of buffers, which the article does not give. | Check the complexity argument in `Accumulators.sol` at the [v5.7.0 commit](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/contracts/utils/structs) and benchmark `flatten` against repeated `bytes.concat`. |
+| The use cases given for some structures (auctions, job queues, leaderboards for `Heap`; zero-knowledge applications for `MerkleTree`; event logs for `DoubleEndedQueue`) are not backed by a cited project. | They read as established practice although no example contract is named. | Find a deployed contract for each use case, or present them as possible uses. |
+| The prerequisites recall background from general knowledge: storage-slot pricing, warm and cold access under EIP-2929, mapping enumeration and vote snapshots. | These statements were added for the reader and were not checked against a source in this article. | Verify them against [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929) and the Solidity documentation on [mapping types](https://solidity.readthedocs.io/en/latest/types.html#mapping-types). |
+
 ## References
 
 - OpenZeppelin, [Contracts CHANGELOG at v5.7.0](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/cab19933c33c2ad1d4c7a84864a3601dddfd16f3/CHANGELOG.md) (commit `cab19933c33c2ad1d4c7a84864a3601dddfd16f3`), and the library sources in `contracts/utils/structs/` at the same commit.
@@ -309,9 +386,3 @@ Projects that upgrade to v5.7.0 should replace the deprecated `at` calls with `p
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
 - [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)
 - [OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/)
-
-## Mindmap
-
-The mindmap below summarizes the article.
-
-![OpenZeppelin v5 data structures mindmap]({{site.url_complet}}/assets/article/blockchain/solidity/2025-07-29-openzeppelin-data-structure-mindmap.png)

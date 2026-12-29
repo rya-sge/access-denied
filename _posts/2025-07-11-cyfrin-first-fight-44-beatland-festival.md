@@ -2,15 +2,16 @@
 layout: post
 title: "Cyfrin First Fight 44 - Beatland Festival"
 date: 2025-07-11
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain
 tags: ctf cyfrin first-fight
 series: cyfrin-first-fight
-description: Cyfrin First Fight 44 - Beatland Festival.
+description: "Cyfrin First Fight 44, Beatland Festival: pass lending that multiplies BEAT rewards, reentrancy in buyPass past the max supply, and metadata for unminted items."
 image: /assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-44-beatland-festival-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 A festival NFT ecosystem on Ethereum where users purchase tiered passes (ERC1155). They attend performances, virtual or not, to earn BEAT tokens (ERC20), and spend BEAT tokens to redeem unique memorabilia NFTs held in the same ERC1155 contract.
@@ -28,9 +29,9 @@ The findings below rely on a few token standards and Solidity patterns that the 
 - **ERC-1155 multi-token standard**: a single ERC-1155 contract manages many token IDs and keeps a balance per address and per ID, so the same contract can hold fungible and unique tokens. `FestivalPass` uses IDs 1 to 3 for the three pass tiers and encodes a collection ID and an item ID into one token ID for each memorabilia NFT; see [Ethereum NFT Standards]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/).
 - **Receiver hook `onERC1155Received`**: when ERC-1155 tokens are minted or safely transferred to a contract, the token contract calls `onERC1155Received` on the recipient, which must return a magic value for the transfer to succeed. This hook hands control to the buyer's contract in the middle of `buyPass`, which is the entry point of the reentrancy finding.
 - **Reentrancy and Checks-Effects-Interactions**: reentrancy happens when an external call lets the callee call back into the contract before its state is updated. The Checks-Effects-Interactions pattern performs the checks, then the state updates, then the external calls, which is the mitigation proposed for `buyPass`; see [Transient Storage in Practice]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/) for reentrancy locks.
-- **Point-in-time balance checks**: a check such as `balanceOf(user, id) > 0` only says who holds a token at the moment of the call, and ERC-1155 tokens can be transferred freely between calls. H-01 exploits this by passing one pass from user to user so each of them claims the attendance reward.
+- **Point-in-time balance checks**: a check such as `balanceOf(user, id) > 0` only says who holds a token at the moment of the call, and ERC-1155 tokens can be transferred freely between calls. H-01 (pass lending reward multiplication) exploits this by passing one pass from user to user so each of them claims the attendance reward.
 - **ERC-20 minting and decimals**: `BeatToken` is an ERC-20 token that the festival contract mints as rewards, and amounts are written with 18 decimals, so `5e18` means 5 BEAT. Minting more than intended inflates the supply, which is the impact of H-01.
-- **Token metadata URI**: the ERC-1155 `uri(id)` function returns the location of a token's metadata (here an IPFS path), which wallets and marketplaces read to display the token. L-02 is about this function answering for items that were never minted.
+- **Token metadata URI**: the ERC-1155 `uri(id)` function returns the location of a token's metadata (here an IPFS path), which wallets and marketplaces read to display the token. L-02 (URI for non-existent items) is about this function answering for items that were never minted.
 - **`Ownable2Step`**: an OpenZeppelin access-control contract with a single owner, where a transfer of ownership only takes effect once the new owner accepts it. `FestivalPass` inherits it, and the owner role in the actors list comes from it.
 - **Foundry cheatcodes**: the proof-of-concept tests use Foundry's `vm.prank` and `vm.startPrank` to send calls from a chosen address, such as the organizer or a user.
 
@@ -48,7 +49,7 @@ Attendee: Customer that buys a pass and attends performances. They use rewards r
 
 ### All submissions
 
-**Heigh**
+**High**
 
 H-01. Pass Lending Reward Multiplication Enables Unlimited Performance Rewards
 
@@ -133,7 +134,6 @@ The vulnerability comes from combining two checks: per-user attendance tracking 
 - Unlimited reward farming from single pass purchases enables coordinated groups to multiply performance rewards indefinitely (demonstrated: 4x-10x reward multiplication), completely breaking the intended pass-to-reward ratio and causing massive BEAT token inflation.
 - Complete bypass of cooldown mechanisms and attendance restrictions through pass lending, allowing rapid reward extraction and undermining all intended rate-limiting protections designed to prevent reward farming abuse.
 
-### 
 
 #### Recommended Mitigation
 
@@ -201,7 +201,7 @@ Note: ERC-1155 passes of the same tier share one token id (`GENERAL_PASS`, `VIP_
 	}
 ```
 
-## Risk
+#### Risk
 
 **Likelihood**:
 
@@ -267,7 +267,7 @@ function onERC1155Received(
 ```
 
 
-#### Recommanded mitigation
+#### Recommended mitigation
 
 - Refactor the function `FestivalPass:buyPass` to follow the **Checks-Effects-Interactions** principle.
 
@@ -297,13 +297,15 @@ function onERC1155Received(
 
 
 
-L-02. FestivalPass.sol - URI Function Returns Metadata for Non-Existent Items[Selected submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdh9e7ud0005l704nldxie8z) by [0xrektified](https://profiles.cyfrin.io/u/0xrektified)
+### L-02. FestivalPass.sol - URI Function Returns Metadata for Non-Existent Items
 
-### Description
+[Selected submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdh9e7ud0005l704nldxie8z) by [0xrektified](https://profiles.cyfrin.io/u/0xrektified)
+
+#### Description
 
 The `uri` function returns metadata URLs for any token ID that belongs to an existing collection, even if the specific item within that collection was never minted. This creates confusion about which tokens exist and can cause integration issues with external systems that rely on URI responses to determine token validity.
 
-### Root Cause
+#### Root Cause
 
 The URI function only validates that the collection exists but doesn't verify that the specific item was actually minted:
 
@@ -330,13 +332,13 @@ function uri(uint256 tokenId) public view override returns (string memory) {
 
 The function should also verify that `itemId` is within the range of minted items (`itemId > 0 && itemId < collections[collectionId].currentItemId`).
 
-### Risk
+#### Risk
 
 **Likelihood**: Medium - Any external system querying URIs for memorabilia tokens can encounter this issue when checking non-existent item IDs.
 
 **Impact**: Low - No funds are at risk, but metadata integrity is compromised and external integrations may be confused.
 
-### Impact
+#### Impact
 
 - External systems receive metadata URLs for tokens that were never minted
 - NFT marketplaces might display non-existent items as available
@@ -344,7 +346,7 @@ The function should also verify that `itemId` is within the range of minted item
 - Confusion about which items in a collection exist
 - Potential integration failures with systems expecting URI calls to fail for non-existent tokens
 
-### Proof of Concept
+#### Proof of Concept
 
 This test demonstrates how the URI function returns metadata for items that were never minted:
 
@@ -395,7 +397,7 @@ function test_URIReturnsInvalidMetadataForNonExistentItems() public {
 }
 ```
 
-### Recommended Mitigation
+#### Recommended Mitigation
 
 Add validation to ensure the requested item exists within the collection:
 
@@ -423,9 +425,39 @@ Add validation to ensure the requested item exists within the collection:
 
 This ensures that URI calls will fail for non-existent items, providing consistent behavior with the rest of the contract and preventing confusion for external integrators.
 
+## Conclusion
+
+The missed submissions of First Fight 44 come from checks made on state that can change while the contract relies on it: a pass balance read at one moment, and a supply counter updated after an external call.
+
+- **H-01, pass lending (High).** Attendance is tracked per user while pass ownership is checked only at the moment of the call, so one pass transferred from user to user earns the multiplied reward for each of them. The proposed per-pass tracking records an ERC-1155 token id, which is a pass tier; as written it would let only the first holder of each tier attend a performance, so a working fix needs a per-holder condition.
+- **M-02, reentrancy in `buyPass` (Medium).** The pass is minted before `passSupply` is incremented, and the mint calls `onERC1155Received` on a buyer contract, which can call `buyPass` again and push the supply past `passMaxSupply`. The attacker still pays for each pass. Following Checks-Effects-Interactions, incrementing the supply before minting, closes it.
+- **L-02, metadata for unminted items (Low).** `uri()` checks only that the collection exists, so it returns a metadata URL for item ids never minted while `balanceOf()` returns 0. Requiring `itemId` to lie between 1 and `currentItemId - 1` makes the call fail for those ids.
+- **Listed without analysis.** M-01 (resetting the pass supply in `configurePass` bypasses the cap), M-03 (an off-by-one in `redeemMemorabilia`) and L-01 (BEAT locked in inactive collections) are named with their selected submissions only.
+
+The diagram summarises, for each analysed finding, the check that fails, its effect and the proposed fix.
+
+```mermaid
+flowchart LR
+    H["H-01: pass lending"] --> H1["Per-user attendance, ownership checked at call time"]
+    H1 --> H2["One pass earns rewards for many users"]
+    H2 --> H3["Fix: per-holder condition, not per-tier id"]
+    M["M-02: buyPass reentrancy"] --> M1["Mint before supply increment, receiver hook reenters"]
+    M1 --> M2["Supply exceeds passMaxSupply"]
+    M2 --> M3["Fix: Checks-Effects-Interactions"]
+    L["L-02: uri for unminted items"] --> L1["Only the collection is checked"]
+    L1 --> L2["Metadata for items with zero balance"]
+    L2 --> L3["Fix: require itemId in the minted range"]
+```
+
+The mindmap below summarizes the article.
+
+![Mindmap of First Fight 44 Beatland Festival covering the project, its actors, the missed submissions on pass lending, buyPass reentrancy and URI metadata, their analysis, and the themes of reentrancy guards and reward accounting]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-44-beatland-festival-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The terms below cover the token standards, the festival's own objects and the vulnerability classes the findings rely on.
 
 | Term | Definition |
 |------|------------|
@@ -444,8 +476,56 @@ This ensures that URI calls will fail for non-existent items, providing consiste
 | **Cooldown** | The minimum delay between two check-ins by the same user, which pass lending sidesteps by spreading check-ins across users. |
 | **`Ownable2Step`** | OpenZeppelin's single-owner contract in which a new owner must accept the transfer before it takes effect. |
 
-## Mindmap
+## Frequently Asked Questions
 
-The mindmap below summarizes the article.
+**Q: Why can one festival pass earn attendance rewards for several users?**
 
-![First Fight 44 Beatland Festival mindmap]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-44-beatland-festival-mindmap.png)
+`attendPerformance` records attendance per user in `hasAttended[performanceId][msg.sender]` and checks ownership with `hasPass(msg.sender)`, which reads the current balance only. After one user attends, the pass can be transferred to another user, who has not attended yet and now holds a pass, so the same pass earns the multiplied reward again.
+
+**Q: Why does the mitigation proposed in the H-01 (pass lending) submission not work as written?**
+
+It marks `passUsedForPerformance[performanceId][userPassId]`, where `userPassId` is `GENERAL_PASS`, `VIP_PASS` or `BACKSTAGE_PASS`. In ERC-1155 all passes of one tier share that token id, so the mapping records a pass type rather than an individual pass: the first VIP holder who attends blocks every other VIP holder from the same performance.
+
+**Q: How does an attacker re-enter `buyPass`?**
+
+The attacker buys from a contract. `_mint` of an ERC-1155 token calls `onERC1155Received` on a recipient contract, and this happens before `++passSupply` runs. Inside the hook, the attacker contract calls `buyPass` again; the supply check still sees the old value, so each nested call passes it.
+
+**Q: Why does moving the supply increment before the mint fix the reentrancy finding?**
+
+With Checks-Effects-Interactions, the state update happens before the external call. A nested call made from `onERC1155Received` then sees the incremented `passSupply`, and the check `passSupply[collectionId] < passMaxSupply[collectionId]` stops it once the cap is reached.
+
+**Q: L-02 (URI for unminted items) puts no funds at risk. What does it break?**
+
+The consistency between two views of the same token. `balanceOf()` returns 0 for an item that was never minted, while `uri()` returns a metadata URL for it, so a marketplace or another integration that reads the URI can display an item that does not exist.
+
+**Q: What do H-01 (pass lending) and M-02 (reentrancy in `buyPass`) have in common?**
+
+Both rely on a check whose input can change before the contract acts on it. In H-01 the pass balance can move to another user between two calls to `attendPerformance`; in M-02 the supply counter is still stale when the receiver hook calls `buyPass` again.
+
+## Gaps
+
+The article reproduces selected submissions; the points below are open and worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The M-02 proof of concept is truncated: the body of `onERC1155Received` is cut to `if (hackMintCount  festivalPass.passMaxSupply(targetPassId));` and the test function is missing. | The code shown does not compile and does not show how the supply cap is passed. | The full PoC in the [M-02 selected submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmd87f5ah0005i9047il0wpig). |
+| M-01, M-03 and L-01 are listed but not analysed, and M-03 has no link to a submission. | Three of the six findings have no root cause, impact or fix in the article. | The [M-01 submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdabdd930009l404s6pburct), the [L-01 submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdd76y040005l404bykg6lbz) and the [contest page](https://codehawks.cyfrin.io/c/2025-07-beatland-festival) for M-03. |
+| The per-holder fix suggested for H-01 (locking transfers of a pass once its holder has attended) is the article's own proposal and is not tested. | A fix that is not tested may block legitimate transfers or leave another path open. | A Foundry test against the [contest repository](https://github.com/CodeHawks-Contests/2025-07-beatland-festival). |
+| M-01's title carries the label "[H-1]" while the finding is listed as Medium. | The label is the submitter's and the grade is the judges'; the article does not say which applies. | The severity on the [M-01 submission](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdabdd930009l404s6pburct). |
+| No commit of the contest code is pinned. | The excerpts cannot be matched to a precise version of `FestivalPass.sol`. | The [contest repository](https://github.com/CodeHawks-Contests/2025-07-beatland-festival) history. |
+| The background points in "What you need to know first" (the ERC-1155 receiver hook, Checks-Effects-Interactions, `Ownable2Step`, Foundry cheatcodes) come from general knowledge, not from the contest sources. | A mistake there would mislead a reader before the findings start. | The ERC-1155 specification and the OpenZeppelin and Foundry documentation (not cited in the article). |
+
+## References
+
+- [CodeHawks First Fight 44, Beatland Festival](https://codehawks.cyfrin.io/c/2025-07-beatland-festival)
+- [Contest code, CodeHawks-Contests/2025-07-beatland-festival](https://github.com/CodeHawks-Contests/2025-07-beatland-festival)
+- [H-01 selected submission, by nomadic_bear](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmd7kbg9g0005l4048f2fmz85)
+- [M-01 selected submission, by demaxl](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdabdd930009l404s6pburct)
+- [M-02 selected submission, by minos](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmd87f5ah0005i9047il0wpig)
+- [L-01 selected submission, by rootkit677](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdd76y040005l404bykg6lbz)
+- [L-02 selected submission, by 0xrektified](https://codehawks.cyfrin.io/c/2025-07-beatland-festival/s/cmdh9e7ud0005l704nldxie8z)
+
+### Related articles
+
+- [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
+- [Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/)

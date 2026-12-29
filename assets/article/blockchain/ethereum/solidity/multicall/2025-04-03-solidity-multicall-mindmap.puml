@@ -1,0 +1,42 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* Multicall in Solidity
+** Base concept
+*** Batch calls in one transaction\nor one read request
+*** call: target's context
+*** staticcall: no state change
+*** delegatecall: caller's context
+*** An EOA cannot delegatecall
+** OpenZeppelin Multicall
+*** Inherited, delegatecall to itself
+*** msg.sender stays the caller
+*** ERC-2771 address spoofing
+*** Context suffix since 5.0.1 / 4.9.4
+** Multicall3
+*** Fork of MakerDAO multicall
+*** Reads in one JSON-RPC request
+*** call to any contract
+*** From an EOA: sender is Multicall3
+*** Contract wallet: delegatecall\nkeeps its address
+left side
+** Uniswap V3 Multicall
+*** delegatecall to itself, payable
+*** Reverts on the first failure
+*** Decodes the revert string
+*** Solidity 0.7.6, no ERC-2771 fix
+** ERC-6357
+*** Standard multicall interface
+*** Optional multicallPayable
+*** msg.value splitting
+@endmindmap

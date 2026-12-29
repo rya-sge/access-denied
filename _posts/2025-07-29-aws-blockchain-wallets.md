@@ -2,7 +2,7 @@
 layout: post
 title: "Blockchain wallets on AWS with Fireblocks and Circle"
 date: 2025-07-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security cryptography wallet
@@ -10,9 +10,10 @@ tags: amazon enclave nitro secure-environement fireblocks circle wallet
 description: Deep dive into blockchain wallets with Circle and Fireblocks and explore how they use AWS services such as AWS Nitro Enclave
 image: /assets/article/virtualization/amazon/circle-amazon.png
 isMath: false
+isMermaid: true
 ---
 
-This article explores how to build wallet solutions using AWS procucts.
+This article explores how to build wallet solutions using AWS products.
 
 AWS Nitro Enclaves enables confidential computing for secure key management in blockchain applications. It covers how **Circle** uses AWS for USDC, Programmable Wallets and its financial services, and how **Fireblocks** uses Nitro Enclaves in its multi-party computation (MPC) wallet infrastructure. 
 
@@ -110,7 +111,7 @@ Circle’s architecture integrates AWS KMS and MPC servers for robust key manage
 
 
 
-![circle-amazon]({{site.url_complet}}/assets/article/virtualization/amazon/circle-amazon.png)
+![Circle on AWS: wallets, developer MPC servers and mobile clients reach the Circle API gateway, which calls the programmable wallet; it relies on a core custody service in KMS, MPC servers and a ledger service in private subnets]({{site.url_complet}}/assets/article/virtualization/amazon/circle-amazon.png)
 
 ## Fireblocks and Nitro Enclaves for Institutional Blockchain Infrastructure
 
@@ -131,7 +132,7 @@ Fireblocks customers can choose to utilize an `AWS Nitro Enclave` for their API 
 
 To enhance security, all operations involving these shards are performed within secure environments, such as AWS Nitro Enclaves, ensuring that sensitive data is never exposed nor manipulated, whether in storage or in use.
 
-![FB-AWS-Nitro]({{site.url_complet}}/assets/article/virtualization/amazon/FB-AWS-Nitro.jpg)
+![Fireblocks API Co-Signer on AWS: the co-signer image is downloaded to a Nitro-capable EC2 instance in the customer's account and runs in a Nitro Enclave that uses IAM, KMS and S3 and talks to the Fireblocks SaaS mobile-api gateway]({{site.url_complet}}/assets/article/virtualization/amazon/FB-AWS-Nitro.jpg)
 
 Reference: [Fireblocks - Support for AWS Nitro Enclaves on Fireblocks](https://www.fireblocks.com/blog/support-for-aws-nitro-enclaves-on-fireblocks/)
 
@@ -158,15 +159,41 @@ The policy engine, serialization and signing all run inside confidential computi
 
 ----
 
-### Conclusion
+## Conclusion
 
-A blockchain wallet holds the keys that move funds, so its implementation is where the security of the whole application concentrates. 
+A blockchain wallet holds the keys that move funds, so its implementation is where the security of the whole application concentrates. The AWS services covered here, Nitro Enclaves in particular, give a framework for building wallets that keep signing keys isolated even from the operator running them. The talk and the vendor material establish the following points:
 
-The AWS services covered here, Nitro Enclaves in particular, give a framework for building wallets that keep signing keys isolated even from the operator running them. 
+- **Hot and cold wallets map to different AWS services.** A hot wallet runs on Lambda behind API Gateway, with KMS providing the signature; a cold wallet keeps its key in CloudHSM inside a private subnet with no route to the internet.
+- **The CloudHSM cold wallet stays reachable inside the VPC.** Clients reach the HSM through an elastic network interface, so the design isolates the key on the network and is not air-gapped.
+- **Nitro Enclaves isolate code from the parent instance and its administrators.** An enclave has no external networking, no administrator access and memory-only storage, and its cryptographic attestation is checked by KMS policies, so only trusted code obtains the keys.
+- **Circle combines KMS with MPC servers.** It offers developer-controlled, MPC and modular (ERC-6900) wallets, and developers can run their own MPC nodes.
+- **Fireblocks splits each key between its co-signers and the customer's.** The API Co-Signer holds the customer's MPC key shares and configuration keys, can run in a Nitro Enclave, and decrypts its S3-stored shards with KMS only after the enclave's attestation is accepted.
+- **Confidential computing covers the whole signing path at Fireblocks.** The policy engine, the serialisation and the signing all run inside confidential computing environments.
+
+The diagram summarises these points: the three AWS places where a signing key can live, what each one protects against and what it leaves open, and how Circle and Fireblocks use them.
+
+```mermaid
+flowchart TD
+    K["Wallet signing key"] --> H["Hot wallet: Lambda, API Gateway, KMS"]
+    K --> C["Cold wallet: CloudHSM in a private subnet"]
+    K --> N["Nitro Enclave: isolated VM in EC2"]
+    H --> H1["Signs automatically, key reachable by an online service"]
+    C --> C1["No route to the internet, but still online inside the VPC"]
+    N --> N1["No networking, no admin access, memory-only storage"]
+    N1 --> A["Attestation checked by KMS policy"]
+    A --> F["Fireblocks API Co-Signer decrypts its S3 key shards"]
+    F --> M["MPC signing with Fireblocks co-signers"]
+    K --> CI["Circle: KMS plus MPC servers"]
+    CI --> CI2["Developers may run their own MPC nodes"]
+```
+
+![Circle on AWS: wallets, developer MPC servers and mobile clients reach the Circle API gateway, which calls the programmable wallet; it relies on a core custody service in KMS, MPC servers and a ledger service in private subnets]({{site.url_complet}}/assets/article/virtualization/amazon/circle-amazon.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the AWS services, wallet types and Fireblocks components the article refers to.
 
 | Term | Definition |
 |------|------------|
@@ -183,11 +210,62 @@ The AWS services covered here, Nitro Enclaves in particular, give a framework fo
 | **Policy engine** | The Fireblocks component that enforces user-defined rules on a transaction before it is serialised and signed. |
 | **ERC-6900 modular account** | A smart contract account standard with pluggable modules, called either from the ERC-4337 `EntryPoint` or directly by EOAs and other contracts. |
 
+## Frequently Asked Questions
+
+**Q: How does the article implement a hot wallet and a cold wallet on AWS?**
+
+A hot wallet uses AWS Lambda and KMS for serverless operation: transactions arrive through API Gateway and KMS provides the signature. A cold wallet uses AWS CloudHSM inside a private subnet that has no route to the internet, and the article presents it as suited to institutional custody.
+
+**Q: Is the CloudHSM cold wallet air-gapped?**
+
+No. The HSM stays online inside the VPC, and clients reach it over the network through an elastic network interface. The design isolates the key on the network rather than keeping it offline, which is a weaker property than an air-gapped device.
+
+**Q: What does attestation do in the Fireblocks co-signer?**
+
+The co-signer's key shards are stored in S3, encrypted with KMS keys. Before the enclave can decrypt that database, it proves its integrity to KMS through attestation, and the KMS policy releases the decryption key only to an enclave running the expected code. The co-signer then fetches transactions, takes part in the MPC exchange and signs.
+
+**Q: Which wallet types does Circle offer, and what does ERC-6900 add?**
+
+Circle offers developer-controlled wallets, MPC wallets and modular wallets. The modular wallets use ERC-6900, which standardises smart contract accounts and the modules that add logic to them. A modular account accepts calls from the ERC-4337 `EntryPoint` or direct calls from EOAs and other contracts.
+
+**Q: Why does MPC remove the single point of failure, and where are the shares kept at Fireblocks?**
+
+MPC lets several parties sign with their shares of a key, so the complete private key never exists in one place and stealing one share is not enough. At Fireblocks, shares are held by Fireblocks' co-signers and by the customer's mobile device or co-signer server, which runs on-premises or in a public cloud.
+
+**Q: Which properties of a Nitro Enclave make it a reasonable place for an MPC key share?**
+
+Four properties described in the article work together:
+
+- **No external networking and no administrator access**, so the operator of the parent instance cannot read the share.
+- **Isolation from the parent instance**, using the same Nitro Hypervisor that separates EC2 instances.
+- **Memory-only storage**, so the decrypted share disappears with the enclave.
+- **Attestation tied to KMS policies**, so the encrypted share is released only to the expected code.
+
+## Gaps
+
+The article summarises a conference talk and vendor pages; the points below are not settled by a written source it cites.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The Circle and Fireblocks sections summarise the talk through an AI note-taking tool, and the Circle architecture (KMS with MPC servers, transaction reconciliation, own MPC nodes) has no written source. | A summary tool can merge or drop statements from the speakers. | Re-watch [AWS re:Invent 2024, "Blockchain wallets on AWS"](https://www.youtube.com/watch?v=hKZtadwZgw8) and compare with Circle's own documentation. |
+| The Circle slide shows a ledger service, a BlockMonitor and a balance cache that the text does not describe. | A reader sees components in the figure with no explanation. | Describe them from the talk, or say that the figure shows more than the text covers. |
+| The names of Fireblocks' institutional clients (BNY Mellon, ANZ) come from the talk only. | Client lists change and are a claim about third parties. | Check them on a dated Fireblocks page or press release. |
+| The hot-wallet design does not say which KMS key type signs blockchain transactions. | A reader cannot tell whether KMS signs natively for the target chain or only wraps another key. | Check the key specs in the [AWS KMS documentation](https://aws.amazon.com/kms/). |
+| The Nitro Enclaves pricing sentence ("no additional charges") is copied from an undated AWS product page. | Pricing can change without notice. | Re-read the [Nitro Enclaves page](https://aws.amazon.com/ec2/nitro/nitro-enclaves/) and add the access date. |
+| The co-signer's deployment process in a Nitro Enclave is mentioned but not described. | It decides who controls the enclave image and its KMS policy. | Read [Fireblocks, "Support for AWS Nitro Enclaves on Fireblocks"](https://www.fireblocks.com/blog/support-for-aws-nitro-enclaves-on-fireblocks/) and the Fireblocks co-signer documentation. |
+| The low-latency building block (cluster placement groups) is named with no use case. | A reader does not know which wallet workload needs it. | Re-watch the corresponding part of the talk. |
+
 ## References
 
+- [AWS re:Invent 2024 - Blockchain wallets on AWS: Secure, smart, and scalable](https://www.youtube.com/watch?v=hKZtadwZgw8), the talk this article summarises
+- [Fireblocks - Support for AWS Nitro Enclaves on Fireblocks](https://www.fireblocks.com/blog/support-for-aws-nitro-enclaves-on-fireblocks/)
 - [AWS CloudHSM cluster architecture](https://docs.aws.amazon.com/cloudhsm/latest/userguide/cluster-architecture.html)
+- AWS product pages: [AWS KMS](https://aws.amazon.com/kms/), [AWS CloudHSM](https://aws.amazon.com/cloudhsm/), [AWS Lambda](https://aws.amazon.com/lambda/), [AWS Nitro Enclaves](https://aws.amazon.com/ec2/nitro/nitro-enclaves/), [Amazon CloudWatch](https://aws.amazon.com/cloudwatch/)
 
-## Related articles
+### Related articles
 
 - [Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)]({{site.url_complet}}/2026/09/17/mica-casp-authorisation-capital-custody/)
 - [How Fireblocks Works - MPC Custody, Enclaves, HSMs and Lessons from Real Hacks]({{site.url_complet}}/2026/10/14/how-fireblocks-works-mpc-custody/)
+- [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
+- [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/)
+- [Crypto Wallets Explained - Types, Risks, and How to select it]({{site.url_complet}}/2024/10/08/crypto-wallet-introduction/)

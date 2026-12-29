@@ -2,13 +2,13 @@
 layout: post
 title: "Multicall in Solidity: CALL vs DELEGATECALL Explained"
 date:   2025-04-03
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity
 tags: blockchain ethereum solidity multicall delegatecall openzeppelin
 description: Discover how Multicall enables batch execution of smart contract calls, when to use CALL vs DELEGATECALL, and how contract interactions differ from EOAs.
-image: /assets/article/blockchain/ethereum/solidity/multicall/multicall-contract-delegatecall.png
+image: /assets/article/blockchain/ethereum/solidity/multicall/2025-04-03-solidity-multicall-mindmap.png
 isMath: false
 ---
 
@@ -77,6 +77,8 @@ It's important to note that you cannot directly delegatecall from an EOA—an EO
 
 #### Summary tab
 
+The table compares the three call opcodes on state changes, execution context, the `msg.sender` the called code sees and Ether transfers.
+
 | Feature               | `call`            | `staticcall`      | `delegatecall`              |
 | --------------------- | ----------------- | ----------------- | --------------------------- |
 | State Change          | ✅ Yes             | ❌ No              | ✅ Yes (in caller’s storage) |
@@ -89,9 +91,11 @@ It's important to note that you cannot directly delegatecall from an EOA—an EO
 There are two main ways to implement and perform a multicall
 
 - The most recent one, by OpenZeppelin, consists to include a function multicall in your contract which allows a sender to perform a multicall on this contract. This present the advantage to keep `msg.sender`as the contract caller
-- The first version of `multicall`allows to perform severall `calls` on different contracts. For a write call, it means that the context will change apart if the contract `multicall`is called through a `delegatecall` which is only possible for a smart contract. EOA can then not performed a write call if the value of `msg.sender`or `msg.value`is important.
+- The first version of `multicall`allows to perform several `calls` on different contracts. For a write call, it means that the context will change apart if the contract `multicall`is called through a `delegatecall` which is only possible for a smart contract. EOA can then not performed a write call if the value of `msg.sender`or `msg.value`is important.
 
 #### Summary
+
+The table compares OpenZeppelin's multicall, which the target contract inherits, with Multicall3, a standalone contract, for reads and writes sent by an EOA or by a contract.
 
 |                            | OpenZeppelin multicall | External contract multicall |
 | -------------------------- | ---------------------- | --------------------------- |
@@ -197,7 +201,7 @@ Any contract implementing both `Multicall` and ERC-2771 is vulnerable to address
 
 Schema from OpenZeppelin post-mortem:
 
-![openzeppelin-multicall-erc2771]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/openzeppelin-multicall-erc2771.png)
+![Sequence diagram of the ERC-2771 spoofing attack: the attacker sends multicall calldata through the trusted forwarder, and the self-delegatecall reads the victim address from the crafted calldata and executes the call as the victim]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/openzeppelin-multicall-erc2771.png)
 
 Reference: [Arbitrary Address Spoofing Attack: ERC2771Context Multicall Public Disclosure](https://blog.openzeppelin.com/arbitrary-address-spoofing-vulnerability-erc2771context-multicall-public-disclosure)
 
@@ -218,7 +222,7 @@ Multicall3 has two main use cases:
 
 ##### Deprecated version
 
-[`multicall`](https://github.com/mds1/multicall3/tree/src/Multicall.sol) is the original contract, and [`Multicall2`](https://github.com/mds1/multicall3/tree/src/Multicall2.sol) added support for handling failed calls in a multicall. [`Multicall3`](https://github.com/mds1/multicall3/tree/src/Multicall3.sol) is recommended over these because it's backwards-compatible with both, cheaper to use, adds new methods, and is deployed on more chains
+[`multicall`](https://github.com/mds1/multicall3/blob/main/src/Multicall.sol) is the original contract, and [`Multicall2`](https://github.com/mds1/multicall3/blob/main/src/Multicall2.sol) added support for handling failed calls in a multicall. [`Multicall3`](https://github.com/mds1/multicall3/blob/main/src/Multicall3.sol) is recommended over these because it's backwards-compatible with both, cheaper to use, adds new methods, and is deployed on more chains
 
 - multicall (original version): this version aggregates results from multiple read-only function calls
 
@@ -228,7 +232,7 @@ Multicall3 has two main use cases:
 
 ##### Call multicall from a smart contract VS EOA
 
-Since an EOA cannot perfor a `delegatecall`, this significantly reduces the benefit of calling Multicall3 from an EOA—any calls the Multicall3 executes will have the MultiCall3 address as the `msg.sender`. **This means you should only call Multicall3 from an EOA if the `msg.sender` does not matter.**
+Since an EOA cannot perform a `delegatecall`, this significantly reduces the benefit of calling Multicall3 from an EOA—any calls the Multicall3 executes will have the MultiCall3 address as the `msg.sender`. **This means you should only call Multicall3 from an EOA if the `msg.sender` does not matter.**
 
 If you are using a contract wallet or executing a call to Multicall3 from another contract, you can either CALL or DELEGATECALL. 
 
@@ -250,7 +254,7 @@ EOA -> multicall
 - **Inside `Multicall3`** → `msg.sender = EOA`
 - **Inside `TargetContract`** → `msg.sender = Multicall3`
 
-![emulticall-eoa]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/emulticall-eoa.png)
+![Sequence diagram: an EOA calls aggregate on Multicall3, which calls the target contract, so the target sees Multicall3 as msg.sender]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/emulticall-eoa.png)
 
 
 
@@ -262,14 +266,14 @@ Contract -> multicall with `delegatecall`
 
 **Inside `TargetContract`** → `msg.sender = ContractA`
 
-![multicall-contract-delegatecall]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/multicall-contract-delegatecall.png)
+![Sequence diagram: an EOA calls ContractA, which delegatecalls aggregate on Multicall3, so the target contract sees ContractA as msg.sender]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/multicall-contract-delegatecall.png)
 
 Contract -> multicall with `call`
 
 - **Inside `Multicall3`** → `msg.sender = ContractA`
 - **Inside `TargetContract`** → `msg.sender = Multicall3`
 
-![multicall-contract-call]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/multicall-contract-call.png)
+![Sequence diagram: ContractA calls aggregate on Multicall3, which calls the target contract, so the target sees Multicall3 as msg.sender]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/multicall-contract-call.png)
 
 ------
 
@@ -319,7 +323,7 @@ abstract contract Multicall is IMulticall {
 
 Note:
 
-- This code has been written before the introduction of `custom error`(0.8.0). so I am not sure if it sill correct.
+- This code has been written before the introduction of `custom error`(0.8.0). so I am not sure if it is still correct.
 - This code must not be combined with ERC-2771 forwarder since it does not patch the vulnerability contrary to OpenZeppelin multicall
 - Check result length
 
@@ -388,13 +392,28 @@ abstract contract Multicall is IMulticall {
 }
 ```
 
+## Conclusion
 
+A multicall bundles several function calls into one transaction, paying the 21,000 gas intrinsic cost once and reverting together, or into one read request to a node. Which design fits depends on the opcode that runs each subcall, because `call` gives the target a new context and `delegatecall` keeps the caller's, and an EOA cannot issue a `delegatecall` at all:
 
+- **OpenZeppelin `Multicall`** is inherited by the target contract and `delegatecall`s the contract itself, so `msg.sender` stays the original caller and an EOA can batch write calls. It only works on the contract that inherits it. Combined with ERC-2771, it allowed address spoofing; since 5.0.1 and 4.9.4 it appends the forwarder's context suffix to each subcall.
+- **Multicall3** is a standalone contract, forked from MakerDAO's multicall, that uses `call` on any contract: it groups reads into one JSON-RPC request and can execute state-changing calls. Called from an EOA, every target sees Multicall3 as `msg.sender`, so it suits writes only where the sender does not matter; a contract wallet can `delegatecall` it to keep its own address, which is how the Safe Transaction Builder batches calls, with care around `msg.value`.
+- **Uniswap V3's `Multicall`** also `delegatecall`s the contract itself, is `payable`, and reverts on the first failing call with the decoded revert string. It is written for Solidity 0.7.6 and does not carry the ERC-2771 context suffix, so it must not be combined with a trusted forwarder.
+- **ERC-6357** proposes a standard interface for the single-contract design: `multicall`, plus an optional `multicallPayable` that splits `msg.value` between the calls.
 
+The diagram summarises, for each design, what it gives and what it costs.
+
+![Diagram of four multicall designs: OpenZeppelin Multicall keeps msg.sender but serves one contract, Multicall3 reaches any contract but shows itself as sender to targets called from an EOA, Uniswap V3 reverts with the reason but lacks the ERC-2771 fix, ERC-6357 proposes the interface]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/2025-04-03-solidity-multicall-conclusion.png)
+
+The mindmap below lists the call types and the four designs with their properties.
+
+![Mindmap of multicall in Solidity covering the call opcodes, OpenZeppelin Multicall and the ERC-2771 spoofing fix, Multicall3 from an EOA or a contract wallet, Uniswap V3 Multicall and ERC-6357]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/multicall/2025-04-03-solidity-multicall-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the account types, opcodes, implementations and attack the article refers to.
 
 | Term | Definition |
 |------|------------|
@@ -414,8 +433,89 @@ abstract contract Multicall is IMulticall {
 | **Address spoofing** | The attack on contracts combining `Multicall` and `ERC2771Context`, where crafted subcall data makes `_msgSender()` return an address chosen by the attacker. |
 | **ERC-6357** | A proposed standard interface for a single-contract `multicall` based on `delegatecall`, with an optional `multicallPayable` variant. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: Why can an EOA batch write calls with OpenZeppelin `Multicall` but not with Multicall3?**
+
+OpenZeppelin `Multicall` runs inside the target contract and replays each encoded call with a `delegatecall` to itself, so every subcall keeps the EOA as `msg.sender`. Multicall3 is a separate contract that reaches the target with `call`, so the target sees Multicall3 as `msg.sender`; an EOA cannot `delegatecall` Multicall3 to avoid that. Write calls through Multicall3 from an EOA therefore only make sense when the target does not check the sender.
+
+**Q: What does `delegatecall` keep that `call` changes?**
+
+A `call` runs the target's code in the target's context: the target's storage, a new value, and the calling contract as the sender. A `delegatecall` runs the target's code in the caller's context: the caller's storage, and the same sender and value as the calling frame. A `staticcall` behaves like a `call` but reverts on any state change.
+
+**Q: How did combining `Multicall` with ERC-2771 allow address spoofing?**
+
+A trusted forwarder appends the user's address to the calldata, and `_msgSender()` returns those last 20 bytes when the direct caller is the forwarder.
+
+In the vulnerable version, `multicall` replayed each user-supplied call with a self-`delegatecall` and dropped that suffix. Inside each subcall the direct caller was still the forwarder, so `_msgSender()` took the last 20 bytes of the attacker's own encoded call, which could hold any victim's address.
+
+Since 5.0.1 and 4.9.4, `multicall` checks whether `msg.sender` differs from `_msgSender()` and, if so, appends the original context suffix to every subcall.
+
+**Q: Why does a contract wallet `delegatecall` Multicall3 instead of calling it?**
+
+With a `delegatecall`, Multicall3's code runs as the wallet, so the calls it makes to the targets come from the wallet's address, as the sequence diagram with `ContractA` shows. A plain `call` would make Multicall3 the sender, as in the EOA case. The cost is that `msg.value` is the same in every subcall, so a batch that relies on `msg.value` can count the same Ether more than once.
+
+**Q: What does the `result.length < 68` check in Uniswap V3's `multicall` do?**
+
+A `revert("reason")` returns the 4-byte `Error(string)` selector followed by the ABI-encoded string, at least 68 bytes in total. When the returned data is shorter, the call reverted without a reason string, and `multicall` reverts without one too. Otherwise the assembly block moves the pointer past the 4-byte selector, and `abi.decode` recovers the string so that `multicall` can revert with the same reason.
+
+**Q: What does ERC-6357 add over the existing implementations, and why is `multicallPayable` optional?**
+
+It does not add a mechanism: it proposes one interface for the single-contract, `delegatecall`-based `multicall` that OpenZeppelin and Uniswap already implement, and its reference implementation is derived from OpenZeppelin's. `multicallPayable` takes one `msg.value` per call, which must add up to at most the transaction's `msg.value`; the ERC leaves it optional because splitting `msg.value` is not always feasible to implement.
+
+## Gaps
+
+The points below are left open by the article or its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The Uniswap V3 note dates custom errors to Solidity 0.8.0. The Solidity changelog puts them in 0.8.4 (2021-04-21), with the `error` keyword and the `revert` statement; `require(bool, Error)` with a custom error came later, in 0.8.26 for the via-IR pipeline and 0.8.27 for the legacy one. | The version is part of the explanation of why the code decodes only `Error(string)`. | The [Solidity changelog](https://github.com/argotorg/solidity/blob/develop/Changelog.md), entries 0.8.4, 0.8.26 and 0.8.27. |
+| The article does not say what Uniswap V3's `multicall`, which decodes only `Error(string)` data, does with a callee's custom error or panic. | Those errors are not encoded as `Error(string)`, so their data may be dropped by the length check or misread by `abi.decode`. | The Solidity documentation on [error handling](https://docs.soliditylang.org/en/latest/control-structures.html#error-handling-assert-require-revert-and-exceptions), which gives `Panic(uint256)` and custom errors their own selectors, and [Uniswap v3-periphery `Multicall.sol`](https://github.com/Uniswap/v3-periphery/blob/main/contracts/base/Multicall.sol). |
+| The claim that Uniswap's code is older than OpenZeppelin's `Multicall` has no date for either. | The comparison is presented as a difference between the two. | The git history of [Uniswap v3-periphery `Multicall.sol`](https://github.com/Uniswap/v3-periphery/blob/main/contracts/base/Multicall.sol) and of [OpenZeppelin `Multicall.sol`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/utils/Multicall.sol). |
+| The OpenZeppelin code is cited from `master` for the description and from a pinned commit for version 5.2.0; the vulnerable version is shown without a version number. | `master` moves, and a reader cannot tell which releases carry the vulnerable code. | The [OpenZeppelin disclosure](https://blog.openzeppelin.com/arbitrary-address-spoofing-vulnerability-erc2771context-multicall-public-disclosure) for the affected range. |
+| The `msg.value` risk in a multicall is sent to two external write-ups without a summary of the attack. | The reader learns that there is a risk but not how it is exploited. | [samczsun, "Two Rights Might Make A Wrong"](https://samczsun.com/two-rights-might-make-a-wrong/) and the [Runtime Verification list entry on payable multicall](https://github.com/runtimeverification/verified-smart-contracts/wiki/List-of-Security-Vulnerabilities#payable-multicall). |
+| The article does not give ERC-6357's status; on 2026-12-29 its page showed Last Call, with a deadline of 2023-11-10, and not Final. | An interface that has not reached Final can still change, and implementations need not follow it. | The [ERC-6357 page](https://eips.ethereum.org/EIPS/eip-6357). |
+| The prerequisites recall revert data, `eth_call`, ERC-2771 and contract wallets from general knowledge rather than from a cited source. | Background stated without a source should be checked once. | [ERC-2771](https://eips.ethereum.org/EIPS/eip-2771) and the Ethereum JSON-RPC specification. |
+
+## References
+
+### Implementations
+
+- [OpenZeppelin - Multicall.sol](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/utils/Multicall.sol) (master)
+- [OpenZeppelin - Multicall.sol, version 5.2.0](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/acd4ff74de833399287ed6b31b4debf6b2b35527/contracts/utils/Multicall.sol) (commit `acd4ff7`)
+- [OpenZeppelin Contracts 5.x documentation, Utilities: Multicall](https://docs.openzeppelin.com/contracts/5.x/utilities#multicall)
+- [makerdao/multicall](https://github.com/makerdao/multicall) (archive)
+- [mds1/multicall3](https://github.com/mds1/multicall3/tree/main)
+- [Uniswap v3-periphery - Multicall.sol](https://github.com/Uniswap/v3-periphery/blob/main/contracts/base/Multicall.sol)
+- [Uniswap docs - V3 reference overview](https://docs.uniswap.org/contracts/v3/reference/overview) and [periphery/base/Multicall](https://docs.uniswap.org/contracts/v3/reference/periphery/base/Multicall)
+
+### Standards and opcodes
+
+- [ERC-6357: Single-contract Multi-delegatecall](https://eips.ethereum.org/EIPS/eip-6357) — 2023-01-18, status Last Call, accessed 2026-12-29
+- [Ethereum Magicians - EIP-6357 discussion](https://ethereum-magicians.org/t/eip-6357-single-contract-multi-delegatecall/12621)
+- [evm.codes - CALL](https://www.evm.codes/#f1?fork=cancun) and [DELEGATECALL](https://www.evm.codes/#f4)
+- Solidity, [Changelog](https://github.com/argotorg/solidity/blob/develop/Changelog.md), entries 0.8.4 (2021-04-21), 0.8.26 (2024-05-21) and 0.8.27 (2024-09-04), accessed 2026-12-29
+- Solidity documentation, [Error handling: Assert, Require, Revert and Exceptions](https://docs.soliditylang.org/en/latest/control-structures.html#error-handling-assert-require-revert-and-exceptions), undated, accessed 2026-12-29
+
+### Security
+
+- [OpenZeppelin - Arbitrary Address Spoofing Attack: ERC2771Context Multicall Public Disclosure](https://blog.openzeppelin.com/arbitrary-address-spoofing-vulnerability-erc2771context-multicall-public-disclosure)
+- [samczsun - Two Rights Might Make A Wrong](https://samczsun.com/two-rights-might-make-a-wrong/)
+- [Runtime Verification - List of Security Vulnerabilities, payable multicall](https://github.com/runtimeverification/verified-smart-contracts/wiki/List-of-Security-Vulnerabilities#payable-multicall)
+
+### Tutorials and articles
 
 - [cyborgDennet - Ethereum Multicall Tutorial](https://blog.blockmagnates.com/ethereum-multicall-tutorial-5893d870f5ef)
 - [smart contract tips - Multicall functions in Smart Contracts](https://smartcontract.tips/en/post/multicall-functions-in-smart-contracts)
 - [0xmantle - Solidity Series Part 3: Call vs Delegatecall](https://medium.com/0xmantle/solidity-series-part-3-call-vs-delegatecall-8113b3c76855)
+- [RareSkills - Low Level Call vs High Level Call in Solidity](https://www.rareskills.io/post/low-level-call-solidity)
+- [RareSkills - Staticcall](https://www.rareskills.io/post/solidity-staticcall)
+- [Safe Help Center - Transaction Builder](https://help.safe.global/en/articles/40841-transaction-builder)
+- [ethereum.stackexchange - How can I get the revert reason of a call in Solidity so that I can use it in the same on-chain transaction? (2020)](https://ethereum.stackexchange.com/questions/83528/how-can-i-get-the-revert-reason-of-a-call-in-solidity-so-that-i-can-use-it-in-th)
+
+### Related articles
+
+- [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
+- [Solidity ABI Encoding – Overview]({{site.url_complet}}/2025/07/29/solidity-abi-encoding-overview/)
+- [How to create a multisig wallet with Gnosis Safe]({{site.url_complet}}/2022/08/12/multisig-wallet-gnosis/)
+- [The Bybit Hack of February 2025 - One Blind-Signed delegatecall and the Largest Exchange Thefts Compared]({{site.url_complet}}/2026/10/30/bybit-hack-february-2025/)

@@ -2,13 +2,13 @@
 layout: post
 title: Main Security Models - Overview
 date: 2025-01-15
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security tryhackme
 tags: security threat Bell-LaPadula Clark-Wilson Biba tryhackme
 description: "Bell-LaPadula, Biba and Clark-Wilson security models: the confidentiality and integrity rules each one enforces, with examples."
-image: /assets/article/securite/security-model/security-models-bell-lapadula-model.drawio.png
+image: /assets/article/securite/security-model/security-models-mindmap.png
 isMath: false
 ---
 
@@ -48,7 +48,7 @@ The three models are formal access-control policies, and the article describes t
 
 The Bell-LaPadula (BLP) model focuses on **confidentiality** and controlling access to classified information.
 
-![security-models-bell-lapadula-model.drawio]({{site.url_complet}}/assets/article/securite/security-model/security-models-bell-lapadula-model.drawio.png)
+![Bell-LaPadula levels: a high-level actor may not write down and a low-level actor may not read up across the dotted level boundary]({{site.url_complet}}/assets/article/securite/security-model/security-models-bell-lapadula-model.drawio.png)
 
 #### Key Principles
 
@@ -92,7 +92,7 @@ References:
 
 The Biba model emphasizes **data integrity**, ensuring that information is not improperly modified.
 
-![security-models-biba-integrity-model.drawio]({{site.url_complet}}/assets/article/securite/security-model/security-models-biba-integrity-model.drawio.png)
+![Biba levels: a high-level actor may not read down and a low-level actor may not write up across the dotted level boundary]({{site.url_complet}}/assets/article/securite/security-model/security-models-biba-integrity-model.drawio.png)
 
 #### Key Principles:
 
@@ -179,6 +179,8 @@ See also [YouTube - Security Models Pt 3 Clark-Wilson, Brewer and Nash, Graham-D
 
 ## Summary Comparison
 
+The table puts the three models side by side: the property each one protects, its main rules and where it is typically used.
+
 | **Model**     | **Focus**                      | **Key Rules**                                  | **Use Case**                 |
 | ------------- | ------------------------------ | ---------------------------------------------- | ---------------------------- |
 | Bell-LaPadula | Confidentiality                | No read-up, no write-down                      | Military/Government systems  |
@@ -189,15 +191,28 @@ Each model addresses different security needs and is tailored to specific types 
 
 ### Schema
 
-![security-models-summary.drawio]({{site.url_complet}}/assets/article/securite/security-model/security-models-summary.drawio.png)
+![The CIA goals mapped to models: confidentiality against unauthorised access leads to Bell-LaPadula, integrity against unauthorised changes to Biba and Clark-Wilson, business needs to Clark-Wilson]({{site.url_complet}}/assets/article/securite/security-model/security-models-summary.drawio.png)
 
-### Mindmap
+## Conclusion
 
-![security-models-mindmap]({{site.url_complet}}/assets/article/securite/security-model/security-models-mindmap.png)
+The three models answer different questions about who may read or change data, and the body establishes the following points:
+
+- **Bell-LaPadula protects confidentiality.** The simple security property forbids reading up and the \*-security property forbids writing down, which the article summarises as "write up, read down"; the discretionary security property then restricts access further with an access matrix. It is used in military and government systems, and it was not designed to handle file-sharing.
+- **Biba protects integrity with the mirror rules.** It forbids reading down, so that low-integrity data cannot contaminate a high-integrity process, and writing up, so that a low-integrity process cannot corrupt high-integrity data: "read up, write down". The low-water-mark principle and the ring policy are variants, and the model does not handle insider threats.
+- **Clark-Wilson protects integrity through procedures rather than levels.** A subject reaches a constrained data item only through a transformation procedure (the access triple), integrity verification procedures check the CDIs, separation of duties limits each user to a role, and every action is logged. Its target is commercial systems such as banking, where the state must stay consistent from one valid state to the next.
+- **The property to protect decides the model.** Confidentiality of classified data points to Bell-LaPadula, integrity of labelled data to Biba, and integrity of business workflows to Clark-Wilson.
+
+The diagram summarises this choice: the property the policy protects, the model that enforces it, its rules and the limit or use the article gives for it.
+
+![Decision diagram from the property to protect to the model: confidentiality to Bell-LaPadula and its limit on file-sharing, integrity of labelled data to Biba and its insider-threat limit, business workflows to Clark-Wilson]({{site.url_complet}}/assets/article/securite/security-model/security-models-overview-conclusion.png)
+
+![Mindmap of the three security models covering Bell-LaPadula, Biba and Clark-Wilson, each with its focus, its rules or principles and an example use case]({{site.url_complet}}/assets/article/securite/security-model/security-models-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the access-control vocabulary the article uses, from the general terms to the rules of each model.
 
 | Term | Definition |
 |------|------------|
@@ -220,6 +235,50 @@ Each model addresses different security needs and is tailored to specific types 
 | **Access triple** | The Clark-Wilson rule that a subject reaches an object only through an authorised transformation procedure, written (subject, TP, object). |
 | **Separation of duties** | The principle that restricts users to specific roles so that no single individual has unchecked control over sensitive data. |
 
+## Frequently Asked Questions
+
+**Q: What does the simple security property of Bell-LaPadula forbid?**
+
+It forbids a subject from reading data at a higher security level than its own ("no read-up"). This keeps confidential data out of the hands of subjects whose clearance is below its classification.
+
+**Q: Why are the Biba rules the opposite of the Bell-LaPadula rules?**
+
+The two models protect different properties. Bell-LaPadula is concerned with confidentiality, so it stops information from flowing down: a subject reads down and writes up. Biba is concerned with integrity, so it stops information from flowing up: a subject does not read lower-integrity data, which may be incorrect, and does not write into higher-integrity data, which it could corrupt. The result is "read up, write down".
+
+**Q: What does the discretionary security property add to the first two Bell-LaPadula properties?**
+
+It adds an access matrix that lists, for each subject and object, the operations allowed. The matrix is used together with the level-based properties, so an access must satisfy both. In the article's example, Subject 1 may write Object A but has no access to Object B, while Subject 2 may read and write Object A and read Object B.
+
+**Q: In the Clark-Wilson model, how does a user change a constrained data item?**
+
+Only through a transformation procedure. The access triple (subject, TP, object) means that a user never modifies a CDI directly: an authorised application or process does it, and that procedure must keep the CDI valid. Integrity verification procedures check that the CDIs are valid, and every action is logged for traceability.
+
+**Q: How does the bank example illustrate Clark-Wilson's goal?**
+
+The model aims at consistency among the parts of the system state. In the bank, the funds at the start of the day plus the deposits minus the withdrawals must equal the funds on hand at the end of the day. A well-formed transaction moves the system from one valid state to another, so each deposit or withdrawal has to leave that equation true.
+
+**Q: An organisation wants to stop secret reports from reaching unclassified staff, and to stop one clerk from controlling a payment from start to finish. Which models address each need?**
+
+The two needs map to different models:
+
+- Keeping secret reports away from unclassified staff is a confidentiality need. Bell-LaPadula covers it: unclassified staff cannot read up, and a subject cleared for secret data cannot write it down to a lower level.
+- Preventing one clerk from having unchecked control over a payment is an integrity need in a business workflow. Clark-Wilson covers it with separation of duties, while transformation procedures and the audit log constrain and record each step.
+
+## Gaps
+
+The article was written from a TryHackMe room, three videos, a university lecture and ChatGPT, and the points below are open in those sources or were added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The rule descriptions were drafted with ChatGPT and the TryHackMe room, not checked against the original papers of Bell and LaPadula, of Biba, and of Clark and Wilson ("A Comparison of Commercial and Military Computer Security Policies"). | A paraphrase from secondary sources can drift from the formal definition of a property. | The original papers and the [cs.utexas.edu lecture 24 slides](https://www.cs.utexas.edu/~byoung/cs361/lecture24-4up.pdf). The Clark-Wilson paper is David D. Clark and David R. Wilson, [A Comparison of Commercial and Military Computer Security Policies](https://doi.org/10.1109/SP.1987.10001), 1987 IEEE Symposium on Security and Privacy. |
+| The statement that Bell-LaPadula "was not designed to handle file-sharing" carries no source and no explanation. | A reader cannot tell which part of the model causes the limitation. | [CertMike Explains The Bell LaPadula Model](https://www.youtube.com/watch?v=G1FWTfJsK6k) and the original Bell-LaPadula paper. |
+| The claim that Biba "does not handle internal threats" is not explained. | The rules constrain flows between levels, and the article does not say why an insider at the right level escapes them. | [CertMike Explains the Biba Integrity Model](https://www.youtube.com/watch?v=nfmwSGtyzV0). |
+| The low-water-mark principle and the ring policy are named as Biba variants but not described. | A reader cannot tell how they relax the strict rules. | Biba's original paper; no public URL is cited in the article. |
+| The Clark-Wilson certification and enforcement rules, which turn the concepts (CDI, UDI, TP, IVP) into checkable requirements, are not covered. | Without them the model reads as a list of principles rather than a policy that can be audited. | The Clark and Wilson paper, whose Figure 1 summarises five certification rules (C1 to C5) and four enforcement rules (E1 to E4); the [cs.utexas.edu lecture 24 slides](https://www.cs.utexas.edu/~byoung/cs361/lecture24-4up.pdf) state C1 to C5 and E1 to E3, for example C3 "Assignment of TPs to users must satisfy separation of duty" and E2 "Users must only access CDIs by means of TPs for which they are authorized". |
+| The use cases (military and government for Bell-LaPadula, financial and healthcare for Biba, banking for Clark-Wilson) are stated without an example of a deployed system. | A reader cannot check which real systems implement each model. | [TryHackMe - Security Principles](https://tryhackme.com/r/room/securityprinciples). |
+| The prerequisites (subjects and objects, ordered levels, mandatory and discretionary access control, information flow, the state machine model) were written from general knowledge. | They frame every rule in the body and were not taken from a cited source. | A textbook chapter on access-control models, to check each bullet of "What you need to know first". |
+| Five further models (Brewer and Nash, Goguen-Meseguer, Sutherland, Graham-Denning, Harrison-Ruzzo-Ullman) are listed but not described. | The overview stops at three models. | [The Chinese Wall Security Policy - Brewer and Nash Model]({{site.url_complet}}/2026/07/20/chinese-wall-security-policy-brewer-nash/) for the first one. |
+
 ## References
 
 - ChatGPT with the inputs: *Explain these different models: Bell-LaPadula Model The Biba Integrity Model The Clark-Wilson Model*,  "Create a plantuml mindmap to summarize it"
@@ -228,3 +287,12 @@ Each model addresses different security needs and is tailored to specific types 
 
   - [CertMike Explains the Biba Integrity Model](https://www.youtube.com/watch?v=nfmwSGtyzV0)
   - [The Bell LaPadula Model](https://www.youtube.com/watch?v=G1FWTfJsK6k)
+- Skillset.com (YouTube): [Security Models Pt 3 Clark-Wilson, Brewer and Nash, Graham-Denning (CISSP Free by Skillset.com)](https://www.youtube.com/watch?v=4esHgEOmTqU)
+- [cs.utexas.edu - lecture24-4up.pdf](https://www.cs.utexas.edu/~byoung/cs361/lecture24-4up.pdf)
+- Cited in the Gaps table: David D. Clark and David R. Wilson, [A Comparison of Commercial and Military Computer Security Policies](https://doi.org/10.1109/SP.1987.10001), 1987 IEEE Symposium on Security and Privacy, April 1987, pp. 184-194, accessed 2026-12-29
+
+### Related articles
+
+- [The Chinese Wall Security Policy - Brewer and Nash Model]({{site.url_complet}}/2026/07/20/chinese-wall-security-policy-brewer-nash/)
+- [Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)]({{site.url_complet}}/2026/06/29/linux-advanced-security-seccomp-lsm/)
+- [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)

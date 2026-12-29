@@ -2,15 +2,16 @@
 layout: post
 title: "Cyfrin First Fight 40 - Weather Witness"
 date: 2025-07-11
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain
 tags: ctf cyfrin first-fight
 series: cyfrin-first-fight
-description: First Fight 40 - Weather Witness.
+description: "Findings submitted to Cyfrin First Fight 40, a Chainlink weather NFT: performUpkeep callable without checkUpkeep, and mint payments locked with no withdraw."
 image: /assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-40-weather-witness-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 This project provides a dynamic NFT system that changes based on real-world weather conditions for specified locations using Chainlink Functions, Automation, and ERC721 standards. Users can mint their weather NFT and automate the weather updates using Chainlink Automation.
@@ -122,7 +123,7 @@ The findings below rely on a few Chainlink services and Solidity mechanisms that
 
 ## My submissions
 
-### Heigh - PerformUpkeep should only be performed when checkUpkeep return true
+### High - PerformUpkeep should only be performed when checkUpkeep return true
 
 #### Root + Impact
 
@@ -174,7 +175,7 @@ require(upkeepNeeded, "Invalid update");
 }
 ```
 
-### Heigh - NFT price (ether) is locked in the smart contract (Lack of Withdraw function)
+### High - NFT price (ether) is locked in the smart contract (Lack of Withdraw function)
 
 #### Root + Impact
 
@@ -189,25 +190,25 @@ The value represents the NFT price and it is locked in the smart contract
 ```solidity
  function requestMintWeatherNFT(
 
-​        string memory _pincode,
+        string memory _pincode,
 
-​        string memory _isoCode,
+        string memory _isoCode,
 
-​        bool _registerKeeper,
+        bool _registerKeeper,
 
-​        uint256 _heartbeat,
+        uint256 _heartbeat,
 
-​        uint256 _initLinkDeposit
+        uint256 _initLinkDeposit
 
-​    ) external payable returns (bytes32 _reqId) {
+    ) external payable returns (bytes32 _reqId) {
 
-​        require(
+        require(
 
-​            msg.value == s_currentMintPrice,
+            msg.value == s_currentMintPrice,
 
-​            WeatherNft__InvalidAmountSent()
+            WeatherNft__InvalidAmountSent()
 
-​        );
+        );
 ```
 
 
@@ -259,39 +260,39 @@ When creating the parameters for the keeper, the value of initLinkDeposit which 
 ```solidity
  IAutomationRegistrarInterface.RegistrationParams
 
-​                memory _keeperParams = IAutomationRegistrarInterface
+                memory _keeperParams = IAutomationRegistrarInterface
 
-​                    .RegistrationParams({
+                    .RegistrationParams({
 
-​                        name: string.concat(
+                        name: string.concat(
 
-​                            "Weather NFT Keeper: ",
+                            "Weather NFT Keeper: ",
 
-​                            Strings.toString(tokenId)
+                            Strings.toString(tokenId)
 
-​                        ),
+                        ),
 
-​                        encryptedEmail: "",
+                        encryptedEmail: "",
 
-​                        upkeepContract: address(this),
+                        upkeepContract: address(this),
 
-​                        gasLimit: s_upkeepGaslimit,
+                        gasLimit: s_upkeepGaslimit,
 
-​                        adminAddress: address(this),
+                        adminAddress: address(this),
 
-​                        triggerType: 0,
+                        triggerType: 0,
 
-​                        checkData: abi.encode(tokenId),
+                        checkData: abi.encode(tokenId),
 
-​                        triggerConfig: "",
+                        triggerConfig: "",
 
-​                        offchainConfig: "",
+                        offchainConfig: "",
 
-​                        // @audit : uint256 - uint96 conversion
+                        // @audit : uint256 - uint96 conversion
 
-​                        amount: uint96(_userMintRequest.initLinkDeposit)
+                        amount: uint96(_userMintRequest.initLinkDeposit)
 
-​                    });
+                    });
 ```
 
 
@@ -322,8 +323,8 @@ Use an uint96 for the function parameter in requestMintWeather NFT and in the co
        [...]
         uint256 _initLinkDeposit 
     ) external payable returns (bytes32 _reqId) 
-​
-​
+
+
   struct UserMintRequest {
        [...]
         uint256 initLinkDeposit;
@@ -335,7 +336,7 @@ Use an uint96 for the function parameter in requestMintWeather NFT and in the co
         [...]
         uint96 _initLinkDeposit
     ) external payable returns (bytes32 _reqId) 
-​
+
     struct UserMintRequest {
        [...]
         uint96 initLinkDeposit;
@@ -344,9 +345,43 @@ Use an uint96 for the function parameter in requestMintWeather NFT and in the co
     }
 ```
 
+## Conclusion
+
+Weather Witness mints ERC-721 NFTs whose weather state is fetched with Chainlink Functions and refreshed with Chainlink Automation. The two findings submitted here concern the guard on that refresh and the ether paid at mint, and a third one was rejected.
+
+- **`performUpkeep` has no guard**: it neither calls `checkUpkeep` nor restricts its caller, so anyone can update an NFT's weather state before the heartbeat has passed. The proposed fix calls `checkUpkeep` inside `performUpkeep` and reverts when no update is needed.
+- **Mint payments are locked**: `requestMintWeatherNFT` is payable and requires `msg.value` to equal the current mint price, but no function sends ether out of the contract. The proposed fix is an owner-only `withdraw`.
+- **The `uint96` downcast of the LINK deposit is safe**: LINK's supply is capped at one billion tokens with 18 decimals, at most 1e27 base units, well below the `uint96` maximum of about 79e27, so the cast cannot truncate a real deposit and the finding was invalid.
+
+The two valid findings share a theme: an automation entry point needs the same guard condition as its off-chain check, and every payable path needs a way out for the funds.
+
+The diagram summarises the three findings along the mint and update flow: the two submitted as High end in a failure, and the rejected one ends in the bound that makes the cast safe.
+
+```mermaid
+flowchart TD
+    M["User calls requestMintWeatherNFT and pays the mint price"]
+    M --> E["Ether stays in WeatherNft"]
+    E --> E2["No function sends ether out"]
+    E2 --> E3["Mint payments locked (submitted as High)"]
+    M --> C["Functions callback, then fulfillMintRequest mints the NFT"]
+    C --> K["Keeper: checkUpkeep reports the heartbeat has passed"]
+    K --> P["performUpkeep sends a new weather request"]
+    A["Any address"] -. "direct call, no check" .-> P
+    P --> X["Weather updated before the heartbeat (submitted as High)"]
+    C --> D["uint96 cast of initLinkDeposit"]
+    D --> D2["At most 1e27 LINK units, below 2^96 - 1"]
+    D2 --> D3["No truncation: finding invalid"]
+```
+
+The mindmap below summarizes the article.
+
+![Mindmap of First Fight 40 Weather Witness covering the weather-driven NFT project, the two High submissions on performUpkeep and locked mint payments, the invalid LINK deposit finding and the themes of guard conditions, fund recovery and oracle integration]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-40-weather-witness-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the Chainlink, NFT and Solidity terms that the findings rely on.
 
 | Term | Definition |
 |------|------------|
@@ -364,8 +399,55 @@ Use an uint96 for the function parameter in requestMintWeather NFT and in the co
 | **Locked ether** | Ether held by a contract that has no function to send it out, as with the mint payments in `WeatherNft`. |
 | **Downcasting** | An explicit conversion to a smaller integer type, such as `uint96(_userMintRequest.initLinkDeposit)`, which truncates a value that does not fit. |
 
-## Mindmap
+## Frequently Asked Questions
 
-The mindmap below summarizes the article.
+**Q: How is a Weather NFT minted?**
 
-![First Fight 40 Weather Witness mindmap]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-40-weather-witness-mindmap.png)
+Minting takes two transactions around a Chainlink Functions request:
+
+1. The user calls `requestMintWeatherNFT` with a pincode, an ISO country code, the keeper option, a heartbeat and an initial LINK deposit, and pays the current mint price, which increases with each mint.
+2. The contract sends a Chainlink Functions request that runs `GetWeather.js` against the OpenWeather API, and the callback stores the response and error.
+3. The user calls `fulfillMintRequest`, which mints the NFT with the weather from the response and, if requested, registers a dedicated upkeep with the `tokenId` as `checkData`.
+
+**Q: Why can anyone update an NFT's weather before its heartbeat?**
+
+The keepers evaluate `checkUpkeep` off-chain and call `performUpkeep` only when it returns true, but `performUpkeep` is an ordinary external function with no access control that does not repeat the check. Any address can therefore call it directly with a `tokenId` and trigger a new weather request whenever it wants.
+
+**Q: Why does the proposed fix call `this.checkUpkeep` rather than `checkUpkeep`?**
+
+`checkUpkeep` is declared `external`, so the contract cannot call it internally by name. The fix calls it through `this`, keeps the first return value `upkeepNeeded`, and reverts with "Invalid update" when it is false, so a direct call obeys the same heartbeat rule as the keepers.
+
+**Q: Why was the `uint96` conversion finding rejected?**
+
+The finding assumed a user could deposit more than 2^96 LINK base units, which the cast would truncate. The sponsor pointed out that LINK has a capped supply of one billion tokens with 18 decimals, so no deposit can exceed 1e27 base units, while a `uint96` holds up to about 79e27. The cast is therefore safe for every possible deposit.
+
+**Q: What do the two valid findings have in common, and who would control the fix for the second one?**
+
+Both are missing checks on a path the design relies on: the update path lacks the heartbeat check its off-chain caller applies, and the payment path lacks an exit for the ether it receives. The proposed `withdraw` is `onlyOwner`, which gives the contract owner, who already controls the Functions configuration, gas limits and subscription IDs, one more administrative power.
+
+## Gaps
+
+The points below are left open by the article and its sources and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The root-cause code block of the `performUpkeep` finding holds only the template placeholder line. | The reader cannot see the vulnerable function in the article. | `performUpkeep` in `WeatherNft.sol` in the [contest repository](https://github.com/CodeHawks-Contests/2025-05-weather-witness). |
+| The article does not record how the judges rated the two findings submitted as High, and the "All submissions" section is empty. | The severity shown is the one submitted, not the final one. | The results of [First Fight 40](https://codehawks.cyfrin.io/c/2025-05-weather-witness) on CodeHawks. |
+| The repository is cited without a commit. | The code may have changed since the contest, so a later reader may not find the same lines. | The commit of the [contest repository](https://github.com/CodeHawks-Contests/2025-05-weather-witness) at the contest start. |
+| The impact of an early `performUpkeep` call is stated only as an early weather update. | Whether each extra call also spends the Chainlink Functions subscription is not discussed, and it would change the severity argument. | How `performUpkeep` sends its request and which subscription pays for it, in `WeatherNft.sol`. |
+| The LINK supply cap of one billion tokens with 18 decimals comes from the sponsor's reply. | The rejection of the third finding rests on it. | The LINK token contract on Ethereum (`totalSupply` and `decimals`). |
+| The prerequisites (Chainlink Functions, Chainlink Automation, payable functions, downcasting) come from general knowledge rather than from a cited source. | Background added without a source should be checked once. | The Chainlink Functions and Chainlink Automation documentation. |
+
+## References
+
+- [Cyfrin CodeHawks - First Fight 40, Weather Witness](https://codehawks.cyfrin.io/c/2025-05-weather-witness)
+- [CodeHawks-Contests/2025-05-weather-witness on GitHub](https://github.com/CodeHawks-Contests/2025-05-weather-witness)
+- [OpenWeather - Geocoding API](https://openweathermap.org/api/geocoding-api)
+- [OpenWeather - Current weather data](https://openweathermap.org/current)
+- [OpenWeather - Weather conditions](https://openweathermap.org/weather-conditions)
+
+### Related articles
+
+- [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
+- [How to build a blockchain oracle]({{site.url_complet}}/2024/04/16/build-blockchain-oracle/)
+- [Code4Arena Contest - Renzo Oracle]({{site.url_complet}}/2024/05/30/renzo-oracle-code4Arena/)

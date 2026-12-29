@@ -23,6 +23,7 @@ mindmapDiagram {
 *** Unlimited performance\nrewards
 *** buyPass lacks\nreentrancy defence
 *** Max NFT supply\ncan be exceeded
+*** L-02 URI returns metadata\nfor unminted items
 ** Analysis
 *** Root cause
 *** Risk & impact

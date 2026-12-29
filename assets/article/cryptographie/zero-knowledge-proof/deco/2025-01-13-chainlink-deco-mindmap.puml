@@ -1,0 +1,37 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Chainlink DECO
+** Goal
+*** Prove data came from a TLS server
+*** Prove a claim, hide the rest
+*** No change on the server
+** Three parties
+*** Prover (TLS client)
+*** Verifier as proxy, records ciphertext
+*** TLS server, unaware
+** Interactive ZKP
+*** TLS is interactive
+*** VOLE-based commit-and-prove
+*** Additively homomorphic commitments
+*** XOR free, cost = AND gates
+left side
+** TLS key agreement
+*** Session key K: prover and server
+*** Verifier does not learn K
+*** Paper: three-party handshake
+** Key binding proof
+*** TLS ciphers not committing
+*** Wrong key K′ breaks soundness
+*** Binds [K] to the recorded session
+@endmindmap

@@ -2,7 +2,7 @@
 layout: post
 title: "Cyfrin First Fight 38 - Rock Paper Scissors"
 date: 2025-05-07
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain
@@ -11,6 +11,7 @@ series: cyfrin-first-fight
 description: First Fight 38 - Rock Paper Scissors DApp is a fully decentralized implementation of the classic Rock Paper Scissors game on Ethereum.
 image: /assets/article/blockchain/audit/2025-05-07-cyfrin-first-fight-38-rock-paper-scissor-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 Rock Paper Scissors DApp is a fully decentralized implementation of the classic Rock Paper Scissors game on Ethereum. The protocol allows players to compete in a fair and transparent manner with bets placed in ETH or using special Winner Tokens.
@@ -29,8 +30,8 @@ The findings below rely on a few Solidity mechanisms and vulnerability classes t
 - **ERC-20 `approve` and `transferFrom`**: a holder first allows a spender to move part of their balance with `approve`, and the spender then pulls the tokens with `transferFrom`. The token games use this to move one Winning Token from each player into the contract; see [Fungible Tokens across blockchains]({{site.url_complet}}/2024/07/12/fungible-tokens-blockchains/).
 - **Low-level `call` and `receive()`**: `address.call{value: x}("")` sends ETH and returns a success flag instead of reverting, and when the recipient is a contract its `receive()` function runs and may revert. The H-03 denial of service comes from a winner contract whose `receive()` always reverts; [The 2,300 Gas Stipend in Ethereum]({{site.url_complet}}/2026/10/23/ethereum-2300-gas-stipend/) covers the ways of sending ETH.
 - **Push versus pull payments**: a push payment sends funds to the recipient inside the function that settles the game, so a recipient that refuses the transfer blocks the whole function. In a pull payment (withdrawal pattern), the contract only records the amount owed and the recipient withdraws it in a separate call, which is the mitigation proposed for H-03.
-- **Denial of service (DoS)**: in a smart contract, a DoS is a state in which a function can no longer complete, so the game cannot move to its next state and the funds it holds stay locked. H-03 and M-02 are both DoS findings.
-- **Integer division in Solidity**: dividing two integers truncates the result toward zero, so splitting an amount can leave a remainder that no one receives. L-02 is a rounding error of this kind in the tie refund.
+- **Denial of service (DoS)**: in a smart contract, a DoS is a state in which a function can no longer complete, so the game cannot move to its next state and the funds it holds stay locked. H-03 (the winner contract that refuses ETH) and M-02 (the losing player who stops committing) are both DoS findings.
+- **Integer division in Solidity**: dividing two integers truncates the result toward zero, so splitting an amount can leave a remainder that is never paid out. L-02, the ETH lost when a tie is refunded, is a rounding error of this kind.
 - **`Ownable` and ERC-173**: OpenZeppelin's `Ownable` contract gives a contract a single owner with standard functions to transfer that ownership and an `OwnershipTransferred` event, as specified by [ERC-173](https://eips.ethereum.org/EIPS/eip-173); `AccessControl` instead manages several named roles. The invalid submission compares the game's custom admin system with these libraries.
 - **Foundry cheatcodes**: the proof-of-concept tests use Foundry's `vm.startPrank` to send the following calls from a chosen address and `vm.expectEmit` to assert that an event is emitted.
 
@@ -80,7 +81,7 @@ L-03. we can cancel the game even before the revealDeadline[Selected submission]
 
 ## My submissions
 
-### Height - Function `joinGameWithEth`allows to join a game created with a token as bet
+### High - Function `joinGameWithEth`allows to join a game created with a token as bet
 
 It is possible to join a game where the bet is with a token (`createGameWithToken`without betting the token by calling the function `joinGameWithEth`.
 
@@ -101,8 +102,6 @@ The check `msg.value == game.bet`will not prevent the attacker to join because s
 #### Impact
 
 If the attacker loses the game, no bet token will be transfered to the game creator
-
-##  
 
 #### Tools Used 
 
@@ -305,6 +304,8 @@ I missed a lot of vulnerabilities in this contest.
 
 ### Summary tab
 
+The table lists each finding I missed with its official summary, what I noticed during the contest, and what to do differently in the next one.
+
 | Severity | Title                                                        | Summary                                                      | During the contest                                     | Next contest                                          |
 | -------- | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------ | ----------------------------------------------------- |
 | Hight    | H-01. [H-1] Denial of Service via ETH Transfer Revert        | The contract `RockPaperScissors.sol` attempts to transfer ETH to the winner of a game using a low-level call. If the _winner is a contract that reverts on receiving ETH (e.g., using a receive() function that reverts), the transaction fails and the logic reverts entirely: | -                                                      | Be more attentive to DoS attack                       |
@@ -396,7 +397,7 @@ function withdraw() external {
 
 ----
 
-### M-01. Funds received throw receive() are locked
+### M-01. Funds received through receive() are locked
 
 #### Summary
 
@@ -469,9 +470,41 @@ This prevents ETH from being sent directly to the contract, making the contract 
 
 Either approach would prevent ETH from being permanently locked in the contract.
 
+## Conclusion
+
+The contest results show which parts of the game my review covered and which it left out.
+
+- **Payment paths.** A game created with a token bet can be joined through `joinGameWithEth` without staking a token, because `game.bet` is zero for a token game and the check `msg.value == game.bet` passes with no ETH sent. This was my High submission, which the judge titled "Game Staking Inconsistency".
+- **Token accounting.** Each token game moves two Winning Tokens into the contract with `transferFrom`, then mints new tokens to the winner (or back to the players on cancellation) instead of transferring the staked ones, so two tokens stay locked per game. This submission matched L-01, "WinningToken Accumulation in the RockPaperScissors Due to Incorrect transferFrom Usage".
+- **Access control.** The custom admin system, written instead of OpenZeppelin's `Ownable`, was rejected for non-acceptable severity: it brings no direct vulnerability, and the argument rested on audit cost, ERC-173 events and the owner and admin roles of the specification.
+- **Missed findings.** The findings I missed fall into three groups. The first is ETH transfers: in H-03 a winner contract whose `receive()` reverts blocks the payout, and in M-01 ETH sent to `receive()` can never be withdrawn. The second is the commit-reveal flow and its timeouts (H-04, H-05, M-02, M-03, L-03). The third is rounding, with the tie refund of L-02.
+- **Lessons.** For the next contest: pay more attention to denial of service through external calls, write down how ETH enters and leaves a contract, dig further into a weak point such as the salt until it becomes a finding, and submit a vulnerability even without a working proof of concept.
+
+The diagram summarises these results, from the contest to the three groups of missed findings and the lessons drawn from them.
+
+```mermaid
+flowchart TD
+    A["First Flight 38: Rock Paper Scissors"] --> B["My submissions"]
+    A --> C["Invalid submission"]
+    A --> D["Missed findings"]
+    B --> B1["High: token game joined with ETH, game.bet is zero"]
+    B --> B2["Low: two staked tokens locked, prizes are minted"]
+    C --> C1["Custom admin instead of Ownable: non-acceptable severity"]
+    D --> D1["ETH transfers: H-03 reverting receive, M-01 locked ETH"]
+    D --> D2["Commit-reveal and timeouts: H-04, H-05, M-02, M-03, L-03"]
+    D --> D3["Rounding: L-02 tie refund"]
+    D1 --> L["Lessons: DoS on external calls, ETH in and out, dig into the salt, submit without a PoC"]
+    D2 --> L
+    D3 --> L
+```
+
+![Mindmap of First Fight 38 covering the project, my two submissions, the invalid admin submission, the missed H-03 and M-01 findings and the lessons]({{site.url_complet}}/assets/article/blockchain/audit/2025-05-07-cyfrin-first-fight-38-rock-paper-scissor-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the findings and their proofs of concept rely on.
 
 | Term | Definition |
 |------|------------|
@@ -490,8 +523,71 @@ Either approach would prevent ETH from being permanently locked in the contract.
 | **`Ownable`** | OpenZeppelin's single-owner access-control contract, which implements the ERC-173 ownership interface. |
 | **Foundry** | The Solidity testing framework used for the proofs of concept, with cheatcodes such as `vm.startPrank` to impersonate an address. |
 
-## Mindmap
+## Frequently Asked Questions
 
-The mindmap below summarizes the article.
+**Q: Why can a player join a token game by calling `joinGameWithEth`?**
 
-![First Fight 38 Rock Paper Scissors mindmap]({{site.url_complet}}/assets/article/blockchain/audit/2025-05-07-cyfrin-first-fight-38-rock-paper-scissor-mindmap.png)
+A game created with `createGameWithToken` stores a bet of zero, since the stake is a Winning Token and not ETH. `joinGameWithEth` only checks `msg.value == game.bet`, so a call that sends no ETH passes the check and the player joins without moving any token. If that player loses, the creator receives no token from them. The recommended fixes are a bet-type enum, or a `require(game.bet != 0, ...)` in `joinGameWithEth`.
+
+**Q: Where do the two Winning Tokens of a token game end up?**
+
+Both players transfer one token into the game contract with `transferFrom`, in `createGameWithToken` and `joinGameWithToken`. At the end, `_finishTokens` mints two new tokens to the winner, and `_cancelGame` mints one new token back to each player, so the two staked tokens are never moved again. They stay locked in the contract, the total supply grows with every game, and the game contract needs the minter role on the token.
+
+**Q: How can a winner block the settlement of a game, and what fixes it?**
+
+The contract pays the winner with `_winner.call{value: prize}("")` followed by `require(success, ...)`. A winner that is a contract whose `receive()` always reverts makes the call fail, the `require` rolls back the whole settlement, and the game is never marked as finished, with its funds stuck (H-03). The proposed mitigation is a pull payment: record the prize in `pendingWithdrawals` and let the winner call `withdraw()` separately, so a refusing recipient only blocks its own withdrawal.
+
+**Q: Why is ETH sent directly to the contract lost?**
+
+The contract has an empty `receive()` that accepts any ETH, but its only withdrawal path is `withdrawFees()`, which can move at most `accumulatedFees`. ETH that arrives through `receive()` is added to the balance without being counted in `accumulatedFees`, so no function can ever send it out (M-01). Removing `receive()` stops such ETH from arriving; a withdrawal of the whole balance would let it be sent out.
+
+**Q: Why was the custom admin system judged invalid when it departs from the specification?**
+
+The judge gave it a non-acceptable severity, because the custom ownership code has no direct vulnerability. The submission's arguments are code-quality points:
+
+- OpenZeppelin's library is already audited, which reduces the audit scope;
+- it implements ERC-173, whose `OwnershipTransferred` event the custom `setAdmin` does not emit.
+
+The departure from the specification, which names a contract owner and an admin while only the admin is set at deployment, was the reason the severity had been raised from Low to Medium, and it did not change the verdict.
+
+**Q: The game uses commit-reveal so that no player sees the other's move first. Which missed findings break that protection, and how?**
+
+Three of them attack the flow rather than the hash:
+
+- **H-05** lets a player reveal a turn before the opponent has committed, then commit and reveal the next turn at once, so the victim can no longer commit and loses by timeout.
+- **H-04** and **L-03** let `timeoutReveal()` cancel a game when only one player has committed, or before the reveal deadline.
+- **M-03** comes from commitments that do not include the player's address, so one player's commitment can be reused by another.
+
+In each case the commitment itself stays sound; the contract fails to enforce the order of the phases or to bind a commitment to its author.
+
+## Gaps
+
+The points below are left open by the article and its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The final judgement of my High submission is not stated, only the judge's title "Game Staking Inconsistency". | A reader cannot tell whether it was accepted as High, downgraded, or merged into another finding such as H-02 "Players can join games for free". | The results page of [CodeHawks First Flight 38](https://codehawks.cyfrin.io/c/2025-04-rock-paper-scissors), my submission and its duplicate group. |
+| The "Summary tab" numbers do not match the article's own "All submissions" list, taken from the contest page: it calls the ETH-transfer DoS "H-01" (H-03 in the list, "[H-1]" being the submitter's own tag), and its "H-02" row repeats the title and summary of H-05, which has its own row. The list's H-01 (PlayerB address overwritten) and H-02 (players join for free) appear in no row; the section H-03 below uses the list's number. | The table and the list point to different findings for the same identifier, and the reader cannot tell whether the duplicated row stands for a missing finding. | The official numbering on the contest page, then align the table's first column with it. |
+| The analysed code is not pinned to a commit. | The quoted functions (`_finishTokens`, `_cancelGame`, `withdrawFees`) may differ from the repository's current state. | The commit of the [contest repository](https://github.com/CodeHawks-Contests/2025-04-rock-paper-scissors) at the end of the contest. |
+| The H-03 proof of concept is referenced by its file name, `RPS_DoS.t.sol`, but its code is not shown. | The DoS cannot be reproduced from the article alone. | The [H-03 selected submission](https://codehawks.cyfrin.io/c/2025-04-rock-paper-scissors/s/cm9lyebbx0003in046t2i9zo8). |
+| M-01's "Option 2" (a withdrawal of the whole contract balance) has no code, and it would have to keep players' stakes apart from stray ETH. | A naive withdrawal of the whole balance would also take ETH held for games in progress. | The [M-01 selected submission](https://codehawks.cyfrin.io/c/2025-04-rock-paper-scissors/s/cm9v7z09f000hk004kjgzcrta) and the contract's ETH accounting. |
+| The size of the L-02 tie-refund rounding loss is not given. | Without the formula and an example, the impact of the finding cannot be judged. | The [L-02 selected submission](https://codehawks.cyfrin.io/c/2025-04-rock-paper-scissors/s/cm9po7q4x0003le047xkedsh6) and `_handleTie()`. |
+| The mechanisms of "What you need to know first" (push versus pull payments, integer division, `Ownable` and ERC-173, Foundry cheatcodes) are recalled from general knowledge, not from a cited source. | They frame the findings and should match the current documentation. | [ERC-173](https://eips.ethereum.org/EIPS/eip-173), the [OpenZeppelin `Ownable` API](https://docs.openzeppelin.com/contracts/5.x/api/access#Ownable) and the Solidity and Foundry documentation. |
+
+## References
+
+### Contest and code
+
+- [CodeHawks First Flight 38, Rock Paper Scissors](https://codehawks.cyfrin.io/c/2025-04-rock-paper-scissors): contest page, with the selected submission of each finding linked in "All submissions"
+- [CodeHawks-Contests/2025-04-rock-paper-scissors](https://github.com/CodeHawks-Contests/2025-04-rock-paper-scissors): contest repository on GitHub
+
+### Standards and libraries
+
+- [OpenZeppelin Contracts 5.x, Access, `Ownable`](https://docs.openzeppelin.com/contracts/5.x/api/access#Ownable)
+- [ERC-173: Contract Ownership Standard](https://eips.ethereum.org/EIPS/eip-173)
+
+### Related articles
+
+- [The 2,300 Gas Stipend in Ethereum - Origin, Breakages and Alternatives]({{site.url_complet}}/2026/10/23/ethereum-2300-gas-stipend/)
+- [Flexible Access Control in smart contracts (CMTAT)]({{site.url_complet}}/2026/01/27/cmtat-access-control/)
+- [Code4Arena Contest - Dyad Stablecoin Liquidation]({{site.url_complet}}/2024/05/02/dyad-stablecoin-code4Arena/)

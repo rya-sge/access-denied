@@ -1,0 +1,48 @@
+@startuml
+title Aztec design choices: what each one gives and what it requires
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+left to right direction
+
+rectangle "Every account is\na smart contract" as C5
+rectangle "Programmable authentication,\nfees and nonces" as G5
+rectangle "The account contract defines\nand can rotate the signing key" as R5
+C5 --> G5 : gives
+G5 --> R5 : requires
+
+rectangle "Kernel and rollup\ncircuits" as C4
+rectangle "Validators verify succinct proofs\ninstead of replaying transactions" as G4
+rectangle "The L1 contract verifies the\nfinal epoch proof (UltraHonk)" as R4
+C4 --> G4 : gives
+G4 --> R4 : requires
+
+rectangle "Private state as encrypted notes\nin an append-only note hash tree" as C3
+rectangle "Unlinkable spends; nullifiers\nprevent double-spending" as G3
+rectangle "The wallet tracks notes and\nsyncs with on-chain commitments" as R3
+C3 --> G3 : gives
+G3 --> R3 : requires
+
+rectangle "Private execution always\nprecedes public execution" as C2
+rectangle "Determinism, and no privacy\nleak from public to private" as G2
+rectangle "Private functions enqueue public\ncalls; public cannot call private" as R2
+C2 --> G2 : gives
+G2 --> R2 : requires
+
+rectangle "Private functions run\nclient-side in the PXE" as C1
+rectangle "Private inputs stay on the device;\nthe network receives a ZK proof" as G1
+rectangle "Proof generation on the\nuser's side is compute-heavy" as R1
+C1 --> G1 : gives
+G1 --> R1 : requires
+
+rectangle "**Design choice**" as H1 #FFFFFF
+rectangle "**What it gives**" as H2 #FFFFFF
+rectangle "**What it requires**" as H3 #FFFFFF
+H1 -[hidden]-> H2
+H2 -[hidden]-> H3
+@enduml

@@ -1,0 +1,32 @@
+@startuml
+title RNNs compared: what each design gives and what it costs
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+left to right direction
+
+rectangle "Transformer\nself-attention, no recurrence" as TR
+rectangle "Gives\nparallel training,\nlong-range dependencies" as TRG
+rectangle "Result\nsupplants RNNs in most\nNLP and sequence tasks" as TRC
+
+rectangle "LSTM / GRU\ngates control the memory" as LG
+rectangle "Gives\nlonger-term dependencies" as LGG
+rectangle "Costs\nmore complex than a standard RNN\n(GRU: fewer gates than LSTM)" as LGC
+
+rectangle "Standard RNN\nhidden state = temporal memory" as RNN
+rectangle "Gives\nsmall model, step-by-step\nstreaming, low latency" as RG
+rectangle "Costs\nlow parallelisation,\nvanishing / exploding gradients" as RC
+
+rectangle "Where RNNs still fit\nshort or streaming data, limited compute:\nsensor analysis, gesture recognition,\nlow-power NLP inference" as FIT
+
+RNN --> RG
+RNN --> RC
+LG --> LGG
+LG --> LGC
+TR --> TRG
+TR --> TRC
+RG --> FIT
+@enduml

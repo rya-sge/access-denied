@@ -1,0 +1,24 @@
+@startuml
+title SIS: from a worst-case lattice problem to post-quantum primitives
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+
+rectangle "Worst-case lattice problems\nGapSVP, SIVP_gamma with gamma = n^c\nassumed hard on their hardest instances" as WC
+rectangle "SIS(n, m, q, B), average case\nrandom A in Z_q^(n x m): find non-zero x\nA x = 0 mod q, ||x||_inf <= B" as SIS
+rectangle "LWE (Regev)\naverage case" as LWE
+rectangle "Minicrypt from SIS\none-way functions, collision-resistant hashes,\nsignatures (Lyubashevsky), commitments, ZK proofs" as MINI
+rectangle "From LWE\npublic-key encryption, FHE,\nidentity-based encryption" as LWEP
+rectangle "Post-quantum signatures\nSIS variants in CRYSTALS-Dilithium, Falcon" as PQ
+rectangle "No efficient quantum algorithm known\nfor these lattice problems" as Q
+
+WC --> SIS : Ajtai 1996, refined by\nMicciancio-Regev 2004:\nan SIS solver would solve SIVP_gamma
+WC --> LWE : quantum reduction from\nGapSVP, SIVP (Regev 2005)
+SIS --> MINI
+LWE --> LWEP
+MINI --> PQ
+Q ..> WC : believed hard\neven for quantum computers
+@enduml

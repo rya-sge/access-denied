@@ -2,14 +2,15 @@
 layout: post
 title: "Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More"
 date:   2025-01-14
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solidity ethereum
 tags: ERC-721 NFT ERC-1155 royalty ERC-2981 ERC-4907 ERC-998 ERC-6551
-description: Non-Fungible Tokens (NFTs) enable unique, verifiable ownership of digital and real-world items on the blockchain. While ERC-721 remains the main standard to represent NFTs on Ethereum and EVM blockchains, several other standards (ERC-1155, ERC-2981, ERC-4907,...) have emerged to meet various use cases and improve functionality. 
-image: /assets/article/blockchain/ethereum/token/nft-standard-mindmap.png
+description: "Overview of Ethereum NFT standards: ERC-721 and its extensions, ERC-1155, ERC-6909, royalties, rentals, soulbound and composable NFTs, token-bound accounts."
+image: /assets/article/blockchain/ethereum/token/2025-01-14-ethereum-nft-standard-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 Non-Fungible Tokens (NFTs) are used to represent unique items on the blockchain. As you may know, the most well-known standard on Ethereum and other compatible EVM blockchains is ERC-721.
@@ -83,11 +84,13 @@ Here a list of use case and their corresponding standards:
 
 ### Mindmap
 
-![nft-standard-mindmap]({{site.url_complet}}/assets/article/blockchain/ethereum/token/nft-standard-mindmap.png)
+![Mindmap of NFT standards on Ethereum covering ERC-721, ERC-1155, semi-fungible, rentable, soulbound and composable NFTs, metadata, royalties, privileges, custom errors, token-bound accounts and ERC-20/ERC-721 pairs]({{site.url_complet}}/assets/article/blockchain/ethereum/token/2025-01-14-ethereum-nft-standard-mindmap.png)
 
 Made with the help of ChatGPT and [PlantUML](https://www.plantuml.com)
 
 ### Table
+
+The table compares the standards by status, key feature, compatibility with ERC-721, OpenZeppelin v5 support, ERC-165 interface ID, use cases and known protocols using them.
 
 | **Standard**                                                 | Status    | Key feature                                                  | ERC-721 extension (or compatible) | OpenZeppelinV5 impl                                          | [ERC-165 ID](https://eips.ethereum.org/EIPS/eip-165)         | **Description**                                              | Primary Use Cases                                            | Protocol Use                                                 |
 | ------------------------------------------------------------ | --------- | ------------------------------------------------------------ | --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -912,7 +915,7 @@ The process of nesting an NFT into another is functionally identical to sending 
 
 An NFT can be owned by a single other NFT, but can in turn have a number of NFTs that it owns. This proposal establishes the framework for the parent-child relationships of NFTs. A parent token is the one that owns another token. A child token is a token that is owned by another token. A token can be both a parent and child at the same time. Child tokens of a given token can be fully managed by the parent token’s owner, but can be proposed by anyone.
 
-![eip-6059-nestable-tokens]({{site.url_complet}}/assets/article/blockchain/ethereum/token/eip-6059-nestable-tokens.png)
+![Nesting under ERC-6059: an EOA owns a parent NFT, which owns three child NFTs, one of which owns three child NFTs of its own]({{site.url_complet}}/assets/article/blockchain/ethereum/token/eip-6059-nestable-tokens.png)
 
 ##### Interface
 
@@ -1538,7 +1541,7 @@ function getChild(
 
 
 
-#### ERC-5753: Lockable Extension  (ERC-721 ext.)
+### ERC-5753: Lockable Extension  (ERC-721 ext.)
 
 > Status: Stagnant
 > OpenZeppelin implementation: no
@@ -1553,7 +1556,7 @@ The owner or operator can lock the token.
 
 When a token is locked, the unlocker address (an EOA or a contract) is set. Only the unlocker is able to `unlock` the token.
 
-##### Interface
+#### Interface
 
 ```solidity
 pragma solidity >=0.8.0;
@@ -1999,9 +2002,47 @@ ERC404 is an experimental, mixed ERC20 / ERC721 implementation with native liqui
 
 
 
+## Conclusion
+
+ERC-721 remains the main standard for NFTs on Ethereum and EVM chains, and the other standards either extend it, replace it with a separate token model, or implement it differently.
+
+- **ERC-721** gives each token a unique ID and stores its current owner, with an optional metadata extension; ERC-2309 and ERC-4906 add events for consecutive transfers and metadata updates, and ERC-6093 standardises custom errors.
+- **Separate multi-token standards**: ERC-1155 manages fungible, semi-fungible and non-fungible tokens in one contract with batch transfers, and ERC-6909 strips it down by removing callbacks and batching, with a hybrid operator-approval scheme (used by Uniswap v4).
+- **Rights next to ownership**: ERC-4400 adds a consumer role, ERC-4907 a user role that expires automatically, and ERC-5496 shareable privileges with expiration periods; ERC-2981 exposes royalty information, but paying it stays voluntary for marketplaces.
+- **Value and transferability**: ERC-3525 attaches a value to a token through the `<ID, SLOT, VALUE>` model, while ERC-5192, ERC-5484 and ERC-5114 make tokens soulbound, bound to an account or to another NFT.
+- **Composition**: ERC-998 (draft) lets an NFT own other tokens, and ERC-5773, ERC-6059 and ERC-6220 add multiple assets per token, parent-child nesting and equippable parts from a Catalog.
+- **Accounts**: ERC-6551 assigns every NFT a deterministic smart contract account through a singleton registry, controlled by the NFT holder.
+- **Alternative implementations**: ERC-721A cuts the cost of batch minting, and ERC-7631 (DN-404), ERC-7651 and the experimental ERC-404 pair an ERC-20 balance with ERC-721 tokens.
+- **Maturity varies**: several of these standards are still in Draft, Review or Last Call, and OpenZeppelin v5 implements only part of them: ERC-721, ERC-1155, ERC-2309, ERC-2981, ERC-4906, ERC-6093 and, since v5.3.0-rc.0, ERC-6909.
+
+The diagram summarises the three routes from ERC-721 and the standards on each.
+
+```mermaid
+flowchart LR
+    Q["Represent unique items on Ethereum"] --> A["Extend ERC-721"]
+    Q --> B["Separate multi-token standard"]
+    Q --> C["Different implementation"]
+    A --> A1["Events: ERC-2309, ERC-4906"]
+    A --> A2["Errors: ERC-6093"]
+    A --> A3["Royalty info, voluntary payment: ERC-2981"]
+    A --> A4["Usage rights: ERC-4400, ERC-4907, ERC-5496"]
+    A --> A5["Value per token: ERC-3525"]
+    A --> A6["Soulbound: ERC-5192, ERC-5484, ERC-5114"]
+    A --> A7["Composable: ERC-998, ERC-5773, ERC-6059, ERC-6220"]
+    A --> A8["Own account: ERC-6551"]
+    B --> B1["ERC-1155: fungible and NFT, batch transfers"]
+    B --> B2["ERC-6909: no callbacks, no batching"]
+    C --> C1["ERC-721A: cheap batch minting"]
+    C --> C2["ERC-20 and ERC-721 pair: ERC-7631, ERC-7651, ERC-404"]
+```
+
+![Mindmap of NFT standards on Ethereum covering ERC-721, ERC-1155, semi-fungible, rentable, soulbound and composable NFTs, metadata, royalties, privileges, custom errors, token-bound accounts and ERC-20/ERC-721 pairs]({{site.url_complet}}/assets/article/blockchain/ethereum/token/2025-01-14-ethereum-nft-standard-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the terms and standards the article uses, from the ERC-721 basics to the extensions and alternative token models.
 
 | Term | Definition |
 |------|------------|
@@ -2026,3 +2067,123 @@ ERC404 is an experimental, mixed ERC20 / ERC721 implementation with native liqui
 | **Token bound account (ERC-6551)** | A smart contract account assigned to an NFT by a singleton registry at a deterministic address, controlled by the holder of that NFT. |
 | **Dual nature token pair (ERC-7631)** | An ERC-20 contract and an ERC-721 contract linked so that transfers on one are reflected on the other, implemented by DN-404. |
 | **ERC-721A** | Azuki's gas-optimised ERC-721 implementation, where minting several NFTs in one transaction costs almost as much as minting one. |
+
+## Frequently Asked Questions
+
+**Q: What separates an ERC-1155 balance of 10 from an ERC-3525 value of 10?**
+
+An ERC-1155 balance of 10 means ten identical items of the same token ID. An ERC-3525 value of 10 means one item, with its own universally unique token ID as in ERC-721, carrying a face value of 10. That value can be moved to another token of the same slot, which is what makes ERC-3525 semi-fungible.
+
+**Q: Does ERC-2981 guarantee that NFT creators receive royalties?**
+
+No. ERC-2981 only lets a contract signal, through `royaltyInfo(tokenId, salePrice)`, how much royalty is owed and to which address. Paying it is voluntary for the marketplace, because a transfer such as `transferFrom()` can move an NFT between wallets without any sale, so the token contract cannot tell when a payment is due.
+
+**Q: Why was ERC-2309 needed for large mints?**
+
+ERC-721 emits one `Transfer` event per token. Minting a large number of tokens in one transaction would then need one event per token, a loop that runs out of gas long before it reaches, for example, one billion tokens. ERC-2309 replaces that loop with a single `ConsecutiveTransfer` event covering a range of consecutive token IDs, which OpenZeppelin implements in `ERC721Consecutive` and ERC-721A also supports.
+
+**Q: How do ERC-4400 and ERC-4907 differ in separating use from ownership?**
+
+Both add a role that can use an NFT without owning it:
+
+- **ERC-4400** adds a `consumer` role that the owner sets with `changeConsumer`; it stays until the owner changes it, which suits an NFT staked in a contract while its owner keeps the utility.
+- **ERC-4907** adds a `user` role with an `expires` timestamp; the role is revoked automatically at expiry, which suits rentals.
+
+**Q: What does ERC-6909 remove compared with ERC-1155, and what does it add?**
+
+It removes the safe-transfer callbacks and the batch functions, which reduces deployment and transfer gas costs and contract size. It replaces the ERC-1155 permission model with a hybrid scheme: per-token allowances with `approve`, plus operators set with `setOperator` for every token ID. The Uniswap documentation notes one cost in the other direction: the `totalSupply` variable adds a storage write on every mint and burn.
+
+**Q: How does an NFT get its own account under ERC-6551?**
+
+A singleton registry computes, for each NFT, a deterministic smart contract account address from the implementation, a salt, the chain ID, the token contract and the token ID, and `createAccount` deploys it. The account is permanently bound to that NFT and controlled by its holder, so whoever owns the NFT controls the assets the account holds. The account's execution interface accepts `CALL`, `DELEGATECALL`, `CREATE` and `CREATE2` operations from a valid signer.
+
+**Q: A token must stay with a game character NFT rather than with a wallet. Which soulbound standard fits, and why not the others?**
+
+ERC-5114: a soulbound badge is bound, at mint, to another NFT and can never move afterwards. ERC-5192 and ERC-5484 bind a token to a single account instead. ERC-5192 only exposes a `locked` status, and ERC-5484 adds a burn authorisation agreed by issuer and receiver before issuance.
+
+**Q: What is the difference between ERC-7631 and ERC-7651, which both mix ERC-20 and ERC-721?**
+
+ERC-7631 links two separate contracts, one ERC-20 and one ERC-721, each fully compliant with its own standard, so that a transfer on one is reflected on the other; DN-404 implements it. ERC-7651 keeps fractional and whole-token transfers in a single contract that draws from both standards but is not fully compatible with either.
+
+## Gaps
+
+The points below were not settled by the sources cited in the article and should be checked before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The status of ERC-6909 differs between the summary table (Review, OpenZeppelin "In dev.") and its section (Last Call, OpenZeppelin "yes, since v5.3.0-rc.0"). | Both are out of date. ERC-6909 moved to Last Call in September 2025 and to Final on 2025-09-23. OpenZeppelin Contracts ships `ERC6909` with its `TokenSupply`, `Metadata` and `ContentURI` extensions from v5.3.0 on (the v5.2.0 release has no ERC-6909 folder). | [ERC-6909](https://eips.ethereum.org/EIPS/eip-6909) (created 2023-04-19, status Final, accessed 2026-12-29) and the [OpenZeppelin Contracts v5.3.0 changelog](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.3.0/CHANGELOG.md) (accessed 2026-12-29). |
+| The status of ERC-5484 is left empty in its section, and ERC-6093 is described as Last Call although it sits under "Final Standard". | Status values drift over time and the article gives no date for them. On 2026-12-29 both are Final, ERC-6093 since 2025-06-09, so its place under "Final Standard" is now right. | [ERC-5484](https://eips.ethereum.org/EIPS/eip-5484) (created 2022-08-17, accessed 2026-12-29) and [ERC-6093](https://eips.ethereum.org/EIPS/eip-6093) (created 2022-12-06, accessed 2026-12-29); date the status column. |
+| The ERC-165 interface IDs of ERC-3664 and ERC-7651 are marked "value unknown". | Integrators detect support through `supportsInterface`, so the table is incomplete for these two. | Compute the IDs from the interfaces in [ERC-3664](https://github.com/DRepublic-io/EIPs/blob/master/EIPS/eip-3664.md) and [ERC-7651](https://eips.ethereum.org/EIPS/eip-7651). |
+| The "ethereum magicians" link of ERC-6220 points to the ERC-7651 discussion thread. | The reader lands on the wrong discussion. | Find the ERC-6220 thread from the discussion link on [ERC-6220](https://eips.ethereum.org/EIPS/eip-6220); the correct URL is not known. |
+| Adoption of ERC-5773, ERC-6059 and ERC-6220 is marked "?", and the ERC-7651 entry ends with "Pandora ERC-404 ?". | The "Protocol Use" column is unverified for these rows. | Check the projects linked from each EIP page and the [Pandora ERC-404 repository](https://github.com/Pandora-Labs-Org/erc404). |
+| ERC-721A is marked "Status: draft" in its section and "☒" in the table, while it is an implementation rather than an EIP. | The status label suggests an EIP process that does not apply. | Check [erc721a.org](https://www.erc721a.org) and the [Chiru Labs repository](https://github.com/chiru-labs/ERC721A). |
+| Several code excerpts are shortened copies of the EIP interfaces with defects: an unclosed comment before `isApprovedForAllForAssets` (ERC-5773) and before `equip` (ERC-6220), and a stray closing brace in the ERC-721 functions. | A reader copying the excerpt gets code that does not compile. | Compare with the full interfaces in [ERC-5773](https://eips.ethereum.org/EIPS/eip-5773), [ERC-6220](https://eips.ethereum.org/EIPS/eip-6220) and [ERC-721](https://eips.ethereum.org/EIPS/eip-721). |
+| The prerequisite bullets (ERC-165 IDs as an XOR of selectors, custom errors since Solidity 0.8.4, `CREATE2` address derivation, event logs) were written from general knowledge. | They are not drawn from a cited source and should be checked. | Compare with [ERC-165](https://eips.ethereum.org/EIPS/eip-165) and the Solidity documentation (no URL cited in the article). |
+| Many sections reproduce EIP text word for word without a blockquote (for example the ERC-2309, ERC-2981 and ERC-6551 descriptions). | Copied text reads as the author's own prose and hides where the wording comes from. | Mark the copied passages as quotations of the EIP pages they come from. |
+
+## References
+
+### Specifications
+
+- [ERC-721: Non-Fungible Token Standard](https://eips.ethereum.org/EIPS/eip-721), created 2018-01-24, accessed 2026-12-29
+- [ERC-165: Standard Interface Detection](https://eips.ethereum.org/EIPS/eip-165), created 2018-01-23, accessed 2026-12-29
+- [ERC-1155: Multi Token Standard](https://eips.ethereum.org/EIPS/eip-1155), created 2018-06-17, accessed 2026-12-29
+- [ERC-998: Composable Non-Fungible Token](https://eips.ethereum.org/EIPS/eip-998), created 2018-07-07, accessed 2026-12-29
+- [ERC-2309: ERC-721 Consecutive Transfer Extension](https://eips.ethereum.org/EIPS/eip-2309), created 2019-10-08, accessed 2026-12-29
+- [ERC-2981: NFT Royalty Standard](https://eips.ethereum.org/EIPS/eip-2981), created 2020-09-15, accessed 2026-12-29
+- [ERC-3525: Semi-Fungible Token](https://eips.ethereum.org/EIPS/eip-3525), created 2020-12-01, accessed 2026-12-29
+- [ERC-3664 draft (DRepublic)](https://github.com/DRepublic-io/EIPs/blob/master/EIPS/eip-3664.md)
+- [ERC-4400: EIP-721 Consumable Extension](https://eips.ethereum.org/EIPS/eip-4400), created 2021-10-30, accessed 2026-12-29
+- [ERC-4906: EIP-721 Metadata Update Extension](https://eips.ethereum.org/EIPS/eip-4906), created 2022-03-13, accessed 2026-12-29
+- [ERC-4907: Rental NFT, an Extension of EIP-721](https://eips.ethereum.org/EIPS/eip-4907), created 2022-03-11, accessed 2026-12-29
+- [ERC-5114: Soulbound Badge](https://eips.ethereum.org/EIPS/eip-5114), created 2022-05-30, accessed 2026-12-29
+- [ERC-5192: Minimal Soulbound NFTs](https://eips.ethereum.org/EIPS/eip-5192), created 2022-07-01, accessed 2026-12-29
+- [ERC-5484: Consensual Soulbound Tokens](https://eips.ethereum.org/EIPS/eip-5484), created 2022-08-17, accessed 2026-12-29
+- [ERC-5496: Multi-privilege Management NFT Extension](https://eips.ethereum.org/EIPS/eip-5496), created 2022-07-30, accessed 2026-12-29
+- [ERC-5753: Lockable Extension for EIP-721](https://eips.ethereum.org/EIPS/eip-5753), created 2022-10-05, accessed 2026-12-29
+- [ERC-5773: Context-Dependent Multi-Asset Tokens](https://eips.ethereum.org/EIPS/eip-5773), created 2022-10-10, accessed 2026-12-29
+- [ERC-6059: Parent-Governed Nestable Non-Fungible Tokens](https://eips.ethereum.org/EIPS/eip-6059), created 2022-11-15, accessed 2026-12-29
+- [ERC-6093: Custom errors for commonly-used tokens](https://eips.ethereum.org/EIPS/eip-6093), created 2022-12-06, accessed 2026-12-29
+- [ERC-6220: Composable NFTs utilizing Equippable Parts](https://eips.ethereum.org/EIPS/eip-6220), created 2022-12-20, accessed 2026-12-29
+- [ERC-6551: Non-fungible Token Bound Accounts](https://eips.ethereum.org/EIPS/eip-6551), created 2023-02-23, accessed 2026-12-29
+- [ERC-6909: Minimal Multi-Token Interface](https://eips.ethereum.org/EIPS/eip-6909), created 2023-04-19, accessed 2026-12-29
+- [ERC-7631: Dual Nature Token Pair](https://eips.ethereum.org/EIPS/eip-7631), created 2024-02-21, accessed 2026-12-29
+- [ERC-7651: Fractionally Represented Non-Fungible Token](https://eips.ethereum.org/EIPS/eip-7651), created 2024-03-05, accessed 2026-12-29
+
+### Implementations
+
+- [OpenZeppelin Contracts 5.x - ERC-721](https://docs.openzeppelin.com/contracts/5.x/erc721)
+- [OpenZeppelin Contracts 5.x - ERC-1155](https://docs.openzeppelin.com/contracts/5.x/erc1155)
+- [OpenZeppelin - ERC721Consecutive.sol (v5.3.0)](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.3.0/contracts/token/ERC721/extensions/ERC721Consecutive.sol)
+- [OpenZeppelin - ERC721URIStorage.sol (v5.3.0)](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.3.0/contracts/token/ERC721/extensions/ERC721URIStorage.sol)
+- [OpenZeppelin - interfaces/draft-IERC6093.sol (v5.1.0)](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/v5.1.0/contracts/interfaces/draft-IERC6093.sol)
+- [OpenZeppelin - draft-IERC6909.sol](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/5a5867e548d2501c8c9aaeba69afec93ced8ff0c/contracts/interfaces/draft-IERC6909.sol)
+- [OpenZeppelin Contracts v5.3.0-rc.0 release](https://github.com/OpenZeppelin/openzeppelin-contracts/releases/tag/v5.3.0-rc.0)
+- [solmate - ERC721.sol](https://github.com/transmissions11/solmate/blob/main/src/tokens/ERC721.sol), [ERC1155.sol](https://github.com/transmissions11/solmate/blob/main/src/tokens/ERC1155.sol) and [ERC6909.sol](https://github.com/transmissions11/solmate/blob/main/src/tokens/ERC6909.sol)
+- [Chiru Labs - ERC721A](https://github.com/chiru-labs/ERC721A) and [erc721a.org](https://www.erc721a.org)
+- [Vectorized - DN404](https://github.com/Vectorized/dn404)
+- [0xacme - ERC404](https://github.com/0xacme/ERC404) and [Pandora-Labs-Org - erc404](https://github.com/Pandora-Labs-Org/erc404)
+- [Solv Finance - ERC-3525 reference implementation](https://github.com/solv-finance/erc-3525)
+
+### Articles and documentation
+
+- [Uniswap v4 documentation - ERC-6909](https://docs.uniswap.org/contracts/v4/concepts/erc6909)
+- [Uniswap support - Why is liquidity position ownership represented by tokens or NFTs?](https://support.uniswap.org/hc/en-us/articles/20980786685069-Why-is-liquidity-position-ownership-represented-by-tokens-or-NFTs)
+- [Uniswap v3 book - Overview of ERC-721](https://uniswapv3book.com/milestone_6/erc721-overview.html)
+- [OpenSea - Metadata standards](https://docs.opensea.io/docs/metadata-standards)
+- [Enjin - ERC-1155 token standard](https://enjin.io/blog/erc-1155-token-standard-ethereum)
+- [coincentral - Cargo and ERC-2309](https://coincentral.com/cargo-nft-ethereum/)
+- [Cyfrin - What is a Soulbound Token? - ERC-5114 & ERC-5484](https://www.cyfrin.io/blog/what-is-a-soulbound-token)
+- [Cyfrin - EIP 3664 - The full guide to advanced NFT properties](https://www.cyfrin.io/blog/eip-3664-full-guide-to-nft-properties)
+- [Hacken - ERC-404](https://hacken.io/discover/erc-404/)
+- [Virtuals Protocol whitepaper - Immutable contribution vault](https://whitepaper.virtuals.io/the-protocol/co-contribution-and-provenance/immutable-contribution-vault)
+- [A Technical Overview of zkPass - zkTLS Oracle Protocol](https://medium.com/zkpass/a-technical-overview-of-zkpass-protocol-e28303e472e9)
+
+### Related articles
+
+- [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
+- [Fungible Tokens across blockchains]({{site.url_complet}}/2024/07/12/fungible-tokens-blockchains/)
+- [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/)
+- [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
+- [Cyfrin First Fight 44 - Beatland Festival]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-44-beatland-festival/)
+- [ERC Standards for AI Agents - The On-Chain Agent Stack on Ethereum]({{site.url_complet}}/2026/07/06/erc-ai-agents-ethereum-standards/)

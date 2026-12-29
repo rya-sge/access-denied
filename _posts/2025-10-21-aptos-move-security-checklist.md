@@ -2,18 +2,22 @@
 layout: post
 title: Aptos Move Security Checklist
 date:   2025-10-21
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
 tags: aptos move
 description: "Security checklist for Aptos Move modules, summarised from the Aptos Move Security Guidelines: access control, generics, abilities, arithmetic and more."
 image: /assets/article/blockchain/aptos/2025-10-21-aptos-move-security-checklist-mindmap.png
-isMath: 
-
+isMath: false
+isMermaid: true
 ---
 
-This article is a summary of the Aptos Documentation [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines) made with ChatGPT
+Aptos is a blockchain whose smart contracts are written in Move, a language in which the type system and a set of abilities decide whether a value can be copied, discarded or stored. Most of the checks below rely on those language rules, on Move's visibility levels and on Aptos objects.
+
+This article is a summary of the Aptos Documentation [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines) made with ChatGPT, written as a checklist to run against a Move module.
+
+[TOC]
 
 ## What you need to know first
 
@@ -108,9 +112,39 @@ The checklist assumes the following Move and Aptos mechanisms, which it uses wit
   - When dealing with tokens, ensure that the method for comparing token structs to establish a deterministic ordering does not lead to collisions. 
   - Use unique `object::object_address` identifiers rather than concatenated strings.
 
+## Conclusion
+
+The Aptos Move Security Guidelines reduce to a set of checks that each stand between a caller and a failure of the module. Grouped by what they protect:
+
+- **Who can call a function and touch the data.** Functions start `private` and are opened only as far as needed (`entry` with its own access control, `public(friend)` for trusted modules); every object passed in has its owner checked against the signer, global storage is accessed at the signer's own address, and an object's `ConstructorRef` is never exposed, since it allows adding resources to the object.
+- **What a value can do.** Generic type parameters are validated, phantom type parameters keep different instantiations apart, a flash loan checks that the returned asset has the borrowed type, and each of `copy`, `drop`, `store` and `key` is granted only where duplicating, discarding or storing the value is safe.
+- **How much work a call can trigger.** Loops over shared structures with unbounded entries are avoided; user assets are kept in user accounts, apart from the module's own objects, and large collections use structures such as `SmartTable`.
+- **Arithmetic.** `+`, `-` and `*` abort on overflow and `/` on a zero divisor, but integer division truncates without aborting, so a fee can round down to zero; left shifts must stay within the integer's capacity.
+- **Business logic.** State changes are combined in one transaction where possible against front-running, prices come from several oracles with a fallback, and tokens are identified by `object::object_address` rather than concatenated strings.
+
+The diagram follows a call through these checks in the order a reviewer can apply them, from the function's visibility to the business rules.
+
+```mermaid
+flowchart TD
+    CALL["Transaction or module calls a function"] --> VIS{"Visibility: private by default, entry or public(friend) only where needed"}
+    VIS --> OWN{"Signer owns the objects and the storage address"}
+    OWN --> TYPES{"Generic types validated, returned asset has the borrowed type"}
+    TYPES --> ABIL{"copy, drop, store, key granted only where safe"}
+    ABIL --> LOOP{"No loop over an unbounded shared structure"}
+    LOOP --> ARITH{"No rounding to zero, no overflowing shift"}
+    ARITH --> BIZ{"Single transaction, several oracles, object_address identifiers"}
+    BIZ --> OK["Call proceeds"]
+    OWN -. "ConstructorRef exposed" .-> LEAK["Resources can be added to the object by others"]
+    ARITH -. "Fee truncated" .-> ZERO["Fee rounds down to zero"]
+```
+
+![Mindmap of the Aptos Move security checklist covering access control, function visibility, type safety and generics, resource management, Move abilities, arithmetic safety, Aptos objects and business logic]({{site.url_complet}}/assets/article/blockchain/aptos/2025-10-21-aptos-move-security-checklist-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the Move and Aptos terms the checklist uses, from the language itself to the Aptos-specific structures and attack names.
 
 | Term | Definition |
 |------|------------|
@@ -131,14 +165,68 @@ The checklist assumes the following Move and Aptos mechanisms, which it uses wit
 | **Price oracle manipulation** | Making a protocol act on a wrong price by moving its price source, mitigated by using several oracles and a fallback. |
 | **Token identifier collision** | Two different tokens producing the same identifier when it is built from concatenated strings, avoided by using `object::object_address`. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: Which visibility should a new Move function get?**
+
+`private`, by default. It is then opened only as far as its callers need:
+
+- `entry` when it must be callable from the Aptos CLI or SDK, with its own access control if required;
+- `public(friend)` when only trusted modules declared as friends should call it;
+- `public` only when no sensitive logic is exposed by doing so.
+
+A read-only function also gets `#[view]`.
+
+**Q: How does a module check that a caller may use an object or a resource?**
+
+For an object, it compares `object::owner(&obj)` with `signer::address_of(user)` before granting access. For a resource in global storage, it calls `move_from` or `borrow_global` at the address returned by `signer::address_of`, so a caller can only reach the data stored under its own account.
+
+**Q: Why must a flash loan check the type of the asset that is returned?**
+
+The type parameter of a generic function is chosen by the caller. If the repayment path does not tie the returned asset to the type that was borrowed, a caller can borrow one asset and return another of a different type. Phantom type parameters, such as a coin type, make two instantiations distinct types, so their values cannot be mixed when the signature uses the same parameter for the borrowed and the returned asset.
+
+**Q: Which abilities matter when a struct represents an asset?**
+
+- **`key`** is needed to store the struct at the top level of an account with `move_to`.
+- **`store`** lets it be held inside another struct in global storage.
+- **`drop`** should usually be absent: a type without `drop` must be explicitly consumed, so the asset cannot be lost by accident.
+- **`copy`** is granted only where duplicating the value is safe, which excludes an asset.
+
+**Q: Move aborts on arithmetic overflow. Why does the checklist still have an arithmetic section?**
+
+The aborts cover `+`, `-` and `*` on overflow and `/` on a zero divisor, but integer division also truncates, which does not abort: a fee computed on a small amount can round down to zero. Left shifts are a separate item: according to the guidelines, a left shift that overflows does not abort, so the bits pushed out are lost and the result is wrong (see the Gaps section).
+
+**Q: Why is a leaked `ConstructorRef` a problem, and what is the related advice on grouped objects?**
+
+The `ConstructorRef` returned when an object is created allows adding resources to that object, and capabilities such as transfer rights are derived from it, so a module that exposes it publicly lets others change an object it should control. For objects created together, the checklist adds two points: keep them in separate accounts, and prevent ownership leaks or unauthorized transfers of the group.
+
+**Q: Why should a token identifier be an object address rather than a concatenated string?**
+
+Two different tokens can produce the same string when their identifier is built by concatenating fields, and a deterministic ordering of token structs then compares them as equal. `object::object_address` is unique per object, so it cannot collide in the same way.
+
+## Gaps
+
+The points below are open in the article or its source and should be checked before using the checklist for a review.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The checklist is a ChatGPT summary of the guidelines, and the article does not record when the guidelines were read or whether every section was covered. | A check that was dropped, merged or reworded in the summary would be missing from a review that relies on this list. | Compare each item with the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines) and add the sections the summary does not cover. |
+| The visibility table treats `entry` as a level of its own and has no row for a function that is both `public` and `entry`. | `entry` can be combined with `public` or `public(friend)`. A `public entry` function can be called from other modules as well as from the CLI or SDK, and a `public(friend) entry` function from its friend modules, so the table's "no" holds only for a private `entry` function. | The `entry` modifier section of the Move book, which shows another module calling a `public entry fun` and rejecting a call to a private one ([functions.md](https://github.com/aptos-labs/aptos-core/blob/9406d1cf2bab4bc390f8138cf5988d3e9349481c/third_party/move/documentation/book/src/functions.md), aptos-core commit `9406d1c` of 2026-12-21, accessed 2026-12-29), and the visibility section of the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines) (undated, accessed 2026-12-29). |
+| The checklist asks to avoid left shifts that exceed integer capacity, but does not say what Move does in that case. | A left shift that pushes bits past the top of the type does not abort: the high bits are lost and the result is wrong. Move aborts a shift only when the shift amount is greater than or equal to the bit width of the type (8 for `u8`, 64 for `u64`). | The arithmetic section of the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines) (undated, accessed 2026-12-29), and the bit shift rules of the Move book ([primitive-types.md](https://github.com/aptos-labs/aptos-core/blob/9406d1cf2bab4bc390f8138cf5988d3e9349481c/third_party/move/documentation/book/src/primitive-types.md), commit `9406d1c` of 2026-12-21, accessed 2026-12-29). |
+| The token identifier collision item gives no example of a colliding ordering. | Without an example, a reviewer cannot tell which comparison code is affected. | The token identifier collision section of the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines). |
+| The oracle items ask for several oracles and a fallback, without saying how prices are combined or when the fallback takes over. | Both choices decide whether the mitigation works under manipulation. | The price oracle section of the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines). |
+| "Avoid exposing sensitive objects to any user or function" does not say which objects count as sensitive. | The item cannot be checked as written. | The access control section of the [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines). |
+| The prerequisites and the introduction recall Move and Aptos mechanisms from general knowledge (objects and their owners, the capabilities derived from a `ConstructorRef`, phantom parameters, flash loans, front-running). | They frame how the checks are read and have no cited source in the article. | The Aptos objects documentation and [The Move on Aptos Book](https://aptos-labs.github.io/move-book/generics-and-abilities.html). |
+
+## References
 
 - [Move Security Guidelines](https://aptos.dev/build/smart-contracts/move-security-guidelines)
 - [The Move on Aptos Book - Generics and Type Abilities](https://aptos-labs.github.io/move-book/generics-and-abilities.html)
+- Aptos Labs, The Move book, [Functions, `entry` modifier](https://github.com/aptos-labs/aptos-core/blob/9406d1cf2bab4bc390f8138cf5988d3e9349481c/third_party/move/documentation/book/src/functions.md), aptos-core commit `9406d1c` (2026-12-21), accessed 2026-12-29
+- Aptos Labs, The Move book, [Primitive types, bit shifts](https://github.com/aptos-labs/aptos-core/blob/9406d1cf2bab4bc390f8138cf5988d3e9349481c/third_party/move/documentation/book/src/primitive-types.md), aptos-core commit `9406d1c` (2026-12-21), accessed 2026-12-29
 - ChatGPT to summarize the documentation
 
-## Mindmap
+### Related articles
 
-The mindmap below summarizes the article.
-
-![Aptos Move security checklist mindmap]({{site.url_complet}}/assets/article/blockchain/aptos/2025-10-21-aptos-move-security-checklist-mindmap.png)
+- [The Technical Concepts Behind the 2024 Crypto Hacks]({{site.url_complet}}/2026/10/07/crypto-hacks-2024-technical-concepts/)
+- [Smart Contract Security on Cardano: What the eUTXO Model Removes and What Remains]({{site.url_complet}}/2026/07/16/cardano-smart-contract-security/)

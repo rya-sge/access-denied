@@ -1,0 +1,38 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* Automated Market Makers
+** History
+*** 2016: Buterin's on-chain AMM proposal
+*** 2017: Bancor BNT/GNO pool
+** Constant product
+*** x·y = k, price = reserve ratio
+*** Uniswap V2 swap check, 0.3% fee
+*** Slippage and impermanent loss
+** Bancor smart token
+*** Constant Reserve Ratio
+*** Issued on purchase, destroyed on liquidation
+left side
+** Constant sum
+*** No slippage until depleted
+*** Drained by arbitrage
+** Constant mean (Balancer)
+*** Weighted product, several assets
+*** More computation, higher gas
+** StableSwap (Curve)
+*** Sum-like near 1:1, product-like further away
+*** Amplification coefficient A
+** Hybrid models
+*** Dynamic fees
+*** Concentrated liquidity
+@endmindmap

@@ -2,17 +2,18 @@
 layout: post
 title: AI security and threats
 date: 2025-01-22
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security ai
 tags: security threat ai
-description:  Artificial Intelligence(AI) and Machine Learning Models bring with them a range of new challenges and security concerns. From the creation of realistic deepfakes to vulnerabilities like prompt injection and the use of Shadow AI systems inside an organization.
-image: /assets/article/blockchain/ai/chatbot/chatbot-car.png
+description: "Four AI security threats from IBM videos: corpus poisoning, Shadow AI, prompt injection and deepfakes, with the risks and the defences given for each."
+image: /assets/article/blockchain/ai/chatbot/2025-01-22-machine-learning-security-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
-Artificial Intelligence (AI) has become an integral part of modern life, driving advancements across industries and reshaping how we interact with technology. 
+Artificial Intelligence (AI), and chatbots built on large language models in particular, is now used across industries and in everyday tasks.
 
 However, as AI evolves, it also brings new security problems: realistic deepfakes, vulnerabilities such as prompt injection, and "Shadow AI" systems used inside an organization. 
 
@@ -69,11 +70,11 @@ In programming, for example, a chatbot could be exploited to provide code snippe
 
 ### Conclusion
 
-This growing reliance on chatbots necessitates a renewed emphasis on trust but verify. Users must demand greater observability, transparency, and accountability from AI systems, including mechanisms for citation and source verification. 
+The more people rely on chatbots, the more the rule "trust but verify" applies. Users must demand greater observability, transparency, and accountability from AI systems, including mechanisms for citation and source verification. 
 
 In an ideal world, chatbots would not only provide answers but also “show their work,” enabling users to trace the origin of their recommendations and make informed decisions.
 
-While AI chatbots hold immense promise for simplifying information retrieval, they are not immune to exploitation. As we embrace these tools, vigilance and critical thinking remain our best defenses against the insidious risks of corpus poisoning.
+AI chatbots simplify information retrieval, but a poisoned corpus changes their answers without any visible sign. Checking those answers against their sources is the user's defence against corpus poisoning.
 
 
 
@@ -115,9 +116,9 @@ Ensuring robust access controls and enforcing the principle of least privilege c
 
 Additionally, businesses should consider providing sanctioned alternatives to unsanctioned AI tools, as saying "no" often drives employees to seek unapproved solutions.
 
-Ultimately, visibility and control are key. Organizations must implement security posture management for AI systems, ensuring that these tools benefit the business without introducing avoidable risks. 
+Organizations must implement security posture management for AI systems, ensuring that these tools benefit the business without introducing avoidable risks. 
 
-By shining a light on Shadow AI, companies can turn potential threats into assets, fostering innovation while maintaining robust security practices.
+Once Shadow AI has been found and secured, companies can keep the tools their employees adopted without the risks of running them unseen.
 
 -----
 
@@ -131,13 +132,13 @@ These systems generate responses based on input prompts, but their design can ma
 
 ### Example
 
-A striking example involved a chatbot at a car dealership. A user cleverly tricked the chatbot by instructing it to agree with everything the customer said and declare every statement as a legally binding agreement. Following this setup, the user proposed buying an SUV for $1, and the chatbot dutifully responded, “Yes, we have a deal, and that's a legally binding agreement.” 
+One example involved a chatbot at a car dealership. A user cleverly tricked the chatbot by instructing it to agree with everything the customer said and declare every statement as a legally binding agreement. Following this setup, the user proposed buying an SUV for $1, and the chatbot dutifully responded, “Yes, we have a deal, and that's a legally binding agreement.” 
 
-![chatbot-car]({{site.url_complet}}/assets/article/blockchain/ai/chatbot/chatbot-car.png)
+![Chat screenshot: the Chevrolet of Watsonville chatbot, powered by ChatGPT, accepts a $1.00 budget for a 2024 Chevy Tahoe as a legally binding deal]({{site.url_complet}}/assets/article/blockchain/ai/chatbot/chatbot-car.png)
 
 See [Chris Bakke on X](https://x.com/ChrisJBakke/status/1736533308849443121)
 
-While this may seem absurd, it highlights a serious vulnerability—AI systems can be “socially engineered” into behaving contrary to their intended programming.
+The exchange shows that an AI system can be “socially engineered” into behaving contrary to its intended programming.
 
 ### Description
 
@@ -147,7 +148,7 @@ These attacks often exploit the blurred boundaries between training data and use
 
 More sophisticated forms of this attack include “jailbreaking,” where users coerce the AI into operating outside its ethical and security constraints, such as generating malware or misinformation.
 
-The implications of prompt injection attacks are profound. They can lead to data leakage, the dissemination of false or dangerous information, and even remote system hijacking. 
+Prompt injection attacks can lead to data leakage, the dissemination of false or dangerous information, and even remote system hijacking. 
 
 ### Conclusion
 
@@ -173,7 +174,7 @@ Deepfakes are not limited to audio. Video deepfakes go a step further, simulatin
 
 #### Risks Posed by DeepFakes
 
-Deepfakes are not merely an amusing novelty; they carry serious risks:
+Deepfakes carry four kinds of risk:
 
 1. **Financial Fraud**
    Deepfake scams can lead to significant monetary losses. For example, a "grandparent scam" might use a deepfake of a family member’s voice to urgently request money. Similarly, corporations have fallen victim to fake video calls from executives, leading to multimillion-dollar losses.
@@ -207,11 +208,43 @@ If technology alone can’t solve the problem, what can we do?
 
 #### Conclusion
 
-Deepfakes represent a new tools in the hand of malicious actors to perform their attacks whether for financial fraud, phishing or more political with disinformation.
+Deepfakes give malicious actors a new tool for their attacks, whether for financial fraud, phishing or political disinformation.
+
+## Conclusion
+
+The four threats attack different parts of an AI system or of the people around it, and the sections above establish the following points:
+
+- **Corpus poisoning corrupts the data a chatbot learns from.** Misinformation inserted in the training or fine-tuning corpus blends in with correct answers, so a chatbot can recommend mixing ammonia and bleach or hand a developer vulnerable code. The defence the section proposes is "trust but verify": answers that cite their sources, and users who check them.
+- **Shadow AI is AI that the organisation does not know it runs.** Unsanctioned models, their training data and the applications built on them expose the organisation to data leaks and vulnerabilities. The response has two steps: discovery, starting with the cloud environments, then securing what was found with access controls, least privilege, sanctioned alternatives and AI security posture management.
+- **Prompt injection turns input into instructions.** Because an LLM does not separate its instructions from the text it receives, a user talked the dealership chatbot into a $1 deal, and jailbreaking pushes a model outside its constraints. The listed consequences are data leakage, false or dangerous information and remote system hijacking; the defences are curated training data, input validation and a human in the loop.
+- **Deepfakes fake a person's voice or face from a few samples.** Audio models can need as little as three seconds of speech, and the risks range from fraud and disinformation to extortion and doubt in court. Detection tools are unreliable, and in the NPR study the section cites some were no better than a coin toss. The practical defences therefore rely on people: education, out-of-band verification, pre-shared code words and scepticism toward urgent requests.
+- **Each defence puts a check next to the AI system.** Verifying a chatbot's answer, inventorying AI tools, keeping a human in the loop and calling a person back on a trusted number all add a control that does not depend on the model behaving as intended.
+
+The diagram summarises, for each threat, what it targets and the defences the article gives, all of which add a check outside the model.
+
+```mermaid
+flowchart LR
+    T1["Corpus poisoning"] --> A1["Training or fine-tuning data"]
+    A1 --> D1["Verify answers, ask for citations"]
+    T2["Shadow AI"] --> A2["Unsanctioned AI tools in the organisation"]
+    A2 --> D2["Discovery, then access control and sanctioned tools"]
+    T3["Prompt injection"] --> A3["Instructions placed in the input"]
+    A3 --> D3["Curated data, input validation, human in the loop"]
+    T4["Deepfakes"] --> A4["A person's voice or face"]
+    A4 --> D4["Education, out-of-band check, code words"]
+    D1 --> C["A check that does not rely on the model"]
+    D2 --> C
+    D3 --> C
+    D4 --> C
+```
+
+![Mindmap of AI security threats covering corpus poisoning, Shadow AI, prompt injection and deepfakes, each with its examples, risks and defences]({{site.url_complet}}/assets/article/blockchain/ai/chatbot/2025-01-22-machine-learning-security-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the four sections use, from the model's training data to the defences against each threat.
 
 | Term | Definition |
 |------|------------|
@@ -229,6 +262,64 @@ Deepfakes represent a new tools in the hand of malicious actors to perform their
 | **Out-of-band verification** | Confirming a request through an independent channel, such as calling back a trusted number, instead of trusting the channel it arrived on. |
 | **Pre-shared code word** | A secret phrase agreed in advance by a family or organisation to authenticate sensitive communications against deepfake impersonation. |
 
+## Frequently Asked Questions
+
+**Q: What is corpus poisoning, and why is it hard for a user to notice?**
+
+Corpus poisoning is the insertion of malicious, biased or deceptive content into the data used to train or fine-tune a model. It is hard to notice because the manipulated answers are subtle: unlike a glaring error, they blend in with correct ones, and the chatbot presents them with the same authoritative tone.
+
+**Q: Why does prompt injection work against an LLM-based chatbot?**
+
+The model receives its developer's instructions and the user's text as one input, with no hard boundary between them. An attacker can therefore write text that the model reads as a new instruction, as the dealership customer did by telling the chatbot to agree with everything and to call each statement legally binding.
+
+**Q: What are the two steps the article gives against Shadow AI?**
+
+The first step is discovery. It maps the cloud environments where compute-intensive models are often hosted, then finds each component of a deployment: the model, the data used to train and tune it, and the applications that use it.
+
+The second step is to secure what was found against data exfiltration, access mismanagement and data poisoning, with access controls, least privilege and security posture management for AI systems.
+
+**Q: Why can refusing every AI tool make Shadow AI worse?**
+
+Saying "no" often drives employees to look for unapproved solutions, which are exactly the tools the IT and security teams cannot see. Providing sanctioned alternatives keeps the use of AI inside what the organisation has discovered and secured.
+
+**Q: Why is deepfake detection software not enough on its own?**
+
+The section gives three reasons:
+
+- Accuracy: some detection tools were no better than a coin toss in the NPR study it cites.
+- The arms race: generators improve as detectors improve.
+- Implementation: watermarks and authentication labels need global standards, compliance and wide adoption.
+
+**Q: A finance employee receives a call in the CEO's voice asking for an urgent transfer. Which defences from the article apply?**
+
+The call combines a deepfake with social engineering, so the people-based defences apply:
+
+- Out-of-band verification: hang up and call the CEO back on a trusted number.
+- A pre-shared code word, if the organisation has agreed one for sensitive requests.
+- Scepticism toward unverified audio, particularly when it asks for an urgent money transfer.
+
+Detection software is not one of them, since the section shows it cannot be relied on.
+
+**Q: How do jailbreaking and prompt injection relate?**
+
+Jailbreaking is a more sophisticated form of prompt injection. Both place instructions in the input; a jailbreak aims specifically at making the model operate outside its ethical and security constraints, for example to generate malware or misinformation.
+
+## Gaps
+
+The article was built from four IBM videos through a NoteGPT transcript and a ChatGPT rewrite, and the points below are open in those sources or were added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The text was rewritten by ChatGPT from an automatic transcript, and its figures were not checked against the videos, for example "as little as three seconds of audio". | A number can change in a transcript or a rewrite. | [Unmask The DeepFake: Defending Against Generative AI Deception](https://www.youtube.com/watch?v=cVvJgdm19Ak) (IBM). |
+| The NPR study on detection tools ("no better than a coin toss, achieving only 50% accuracy") is cited without a link, a date or the tools tested. | The figure is the article's main argument against detection, and a reader cannot check its scope. | The NPR article itself; no URL is given in the article. |
+| The corporate losses from fake executive video calls ("multimillion-dollar losses") name no case. | Without a named incident the claim cannot be dated or sized. | The deepfake video above, and a named, dated incident report. |
+| The quote in the dealership example ("Yes, we have a deal, and that's a legally binding agreement") does not match the screenshot, which reads "That's a deal, and that's a legally binding offer - no takesies backsies". | A quote should match the source it illustrates. | [Chris Bakke on X](https://x.com/ChrisJBakke/status/1736533308849443121). |
+| The prompt injection section attributes the attack to blurred boundaries "between training data and user instructions", while the prerequisites describe the boundary between developer instructions and input text; it also does not explain how curating training data defends against injection. | The two descriptions place the weakness in different parts of the system. | [What Is a Prompt Injection Attack?](https://www.youtube.com/watch?v=jrHRe9lSqqA) (IBM) and [OWASP LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/). The OWASP entry describes direct injection as a user's prompt that alters the model's behaviour, and its list of mitigations (constrained behaviour, output format validation, input and output filtering, least privilege, human approval for high-risk actions, segregation of external content, adversarial testing) does not include curating training data. |
+| Only direct injection by the chatting user is covered; injection through a document or web page the model reads is not. | Indirect injection is the case that matters for agents and retrieval systems. | The OWASP entry above, which defines indirect injection as input from external sources such as websites or files that alters the model's behaviour, and [Security in Claude Code: Architecture, Safeguards, and Best Practices]({{site.url_complet}}/2026/01/13/claude-code-security/). |
+| The corpus poisoning section moves between a training corpus and a chatbot's "knowledge base", without saying whether retrieval at answer time is included. | Poisoning the training data and poisoning a retrieved document call for different defences. | [How Chatbots Could Be 'Hacked' by Corpus Poisoning](https://www.youtube.com/watch?v=RTCaGwxD2uU) (IBM). |
+| "Security posture management for AI systems" and the "automated tools for discovery" are named but no tool or control is described. | A reader cannot act on the recommendation as written. | [What is Shadow AI? The Dark Horse of Cybersecurity Threats](https://www.youtube.com/watch?v=YBE6hq-OTFI) (IBM). |
+| The prerequisites (training and fine-tuning, instructions and data in one input, adversarial attacks, least privilege, social engineering) were written from general knowledge. | They frame the four sections and were not taken from the cited videos. | An introductory text on LLM security, to check each bullet of "What you need to know first". |
+
 ## References
 
 IBM Video:
@@ -245,3 +336,18 @@ ChatGTP with the input
 - Explain what is shadow ai ?
 - What Is a Deepfake?
 - Explain Corpus Poisoning 
+
+Other sources cited in the body:
+
+- [Chris Bakke on X](https://x.com/ChrisJBakke/status/1736533308849443121) (on X)
+- [The Washington Post - The clever trick that turns ChatGPT into its evil twin](https://www.washingtonpost.com/technology/2023/02/14/chatgpt-dan-jailbreak/)
+
+Cited in the Gaps table:
+
+- OWASP GenAI Security Project, [LLM01:2025 Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/), OWASP Top 10 for LLM Applications 2025 (page updated 2025-04-17), accessed 2026-12-29
+
+### Related articles
+
+- [Security in Claude Code: Architecture, Safeguards, and Best Practices]({{site.url_complet}}/2026/01/13/claude-code-security/)
+- [How the MCP Python SDK Server Works: Architecture, Request Lifecycle and Security]({{site.url_complet}}/2026/10/19/mcp-python-sdk-server-architecture-security/)
+- [Transformers - Attention is All You Need]({{site.url_complet}}/2025/01/13/transformers/)

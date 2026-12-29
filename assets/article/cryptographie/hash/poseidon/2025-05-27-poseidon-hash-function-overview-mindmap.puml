@@ -1,0 +1,46 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* Poseidon hash function
+** Purpose
+*** Hashing inside ZK circuits (SNARK, STARK)
+*** Few constraints per hashed element
+*** Up to 8x fewer constraints per bit than Pedersen
+** Structure
+*** Sponge: absorb into the rate, squeeze output
+*** Permutation (HADES)
+**** Rf full rounds at start and end
+**** RP partial rounds in the middle
+** Round components
+*** Round constants (ARC)
+*** S-box x^alpha, x^5 on common ZK fields
+*** MDS matrix mixing
+** Parameters
+*** Triple (p, M, t)
+*** Derived: alpha, RF, RP, constants, MDS matrix
+*** Capacity of 2M bits or more
+** Applications
+*** Commitments
+*** Multi-element hashing
+*** Merkle trees of arity 4 (width 5)
+*** Verifiable encryption in IES
+left side
+** Implementations
+*** Starknet: 3-element Hades state
+*** Filecoin Neptune
+*** Dusk Network
+*** EIP-5988 precompile draft
+** Implementation bugs
+*** arkworks: squeeze(0) permutes the state
+*** iden3 Go: zero padding collision
+@endmindmap

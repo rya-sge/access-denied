@@ -2,13 +2,13 @@
 layout: post
 title: "Recurrent Neural Networks (RNNs) - Overview"
 date:   2025-11-14
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ai
 tags: neural-network-architecture transformer cnn rnn
 description: "Overview of Recurrent Neural Networks (RNNs): mathematical foundations, activation and loss functions, and a comparison with perceptrons, CNNs and Transformers."
-image: /assets/article/mlg/RNN-variant.drawio.png
+image: /assets/article/mlg/rnn-mindmap.png
 isMath: true
 ---
 
@@ -46,7 +46,7 @@ Variants like Long Short-Term Memory (LSTM) and Gated Recurrent Units (GRU) were
 
 #### Schema
 
-![RNN-limit.drawio]({{site.url_complet}}/assets/article/mlg/RNN-limit.drawio.png)
+![Three limits of a standard RNN: a vanishing gradient leads to underfitting, an exploding gradient to erratic behaviour, and sequential processing to slow training]({{site.url_complet}}/assets/article/mlg/RNN-limit.drawio.png)
 
 ### Mathematical Formulation
 
@@ -56,7 +56,7 @@ Given a sequence of inputs x1,x2,…,xT, an RNN computes:
 
 $$
 \begin{aligned}
-h_t=f(W_{xh}x_t+W_{hh}h_{t−1}+bh)
+h_t=f(W_{xh}x_t+W_{hh}h_{t-1}+b_h)
 \end{aligned}
 $$
 
@@ -69,7 +69,7 @@ Where:
 **Output computation:**
 $$
 \begin{aligned}
-y_t =g(W_{hy}ht+by)
+y_t =g(W_{hy}h_t+b_y)
 \end{aligned}
 $$
 
@@ -78,7 +78,9 @@ Where:
 - y_t: raw output (logits) at time t
 
 $$
+\begin{aligned}
 y_t \in \mathbb{R}^{d_y}
+\end{aligned}
 $$
 
 
@@ -86,7 +88,9 @@ $$
 - W_hy: hidden-to-output weights.
 
 $$
+\begin{aligned}
 W_{hy} \in \mathbb{R}^{d_y \times d_h}
+\end{aligned}
 $$
 
 
@@ -110,12 +114,14 @@ Converts the raw output of the network into a **probability distribution** over 
 
 This is used at the **output layer** of RNNs that perform **classification or sequence prediction** (e.g., predicting the next word).
 $$
+\begin{aligned}
 \hat{y}_{t,i} = \text{Softmax}(y_t)_i 
 = \frac{e^{y_{t,i}}}{\sum_{j=1}^{K} e^{y_{t,j}}}
+\end{aligned}
 $$
 Where:
 
-- y_{t,i]} the logit (raw score) for class i.
+- y_{t,i} the logit (raw score) for class i.
 - y^_t,i predicted probability for class i.
 - The denominator ensures all probabilities sum to 1.
 
@@ -159,7 +165,7 @@ To address these limitations, specialized architectures were developed:
 
 ### Schema
 
-![RNN-variant.drawio]({{site.url_complet}}/assets/article/mlg/RNN-variant.drawio.png)
+![RNN variants: LSTM adds memory cells for a longer timeline, and GRU keeps selective memory by storing or removing information]({{site.url_complet}}/assets/article/mlg/RNN-variant.drawio.png)
 
 
 
@@ -168,6 +174,8 @@ To address these limitations, specialized architectures were developed:
 ## Comparison with Other Neural Architectures
 
 ### Summary tab
+
+The table compares the four architectures aspect by aspect: the data each one suits, how it keeps context, how well it parallelises and its gradient issues.
 
 | **Aspect**               | **Perceptron**             | **CNN**                            | **RNN**                        | **Transformer**                          |
 | ------------------------ | -------------------------- | ---------------------------------- | ------------------------------ | ---------------------------------------- |
@@ -229,7 +237,7 @@ Recurrent Neural Networks revolutionized sequential data modeling by introducing
 
 However, they are gradually being supplanted by **attention-based architectures** that offer better scalability and parallelization.
 
-However, RNNs still hold practical value when:
+Still, RNNs keep practical value when:
 
 - Data is relatively short or streaming in nature.
 - Computational resources are limited.
@@ -237,13 +245,19 @@ However, RNNs still hold practical value when:
 
 They remain effective in certain real-time systems and embedded applications, such as **sensor analysis**, **gesture recognition**, and **low-power NLP inference**.
 
-![rnn-mindmap]({{site.url_complet}}/assets/article/mlg/rnn-mindmap.png)
+The diagram summarises what each design gives and what it costs: the standard RNN's memory against its sequential training and gradient issues, the gates of LSTM and GRU, the parallel training of the Transformer, and the cases where an RNN still fits.
+
+![Comparison of standard RNN, LSTM and GRU, and Transformer: what each gives and costs, and the short, streaming or low-power cases where RNNs still fit]({{site.url_complet}}/assets/article/mlg/2025-11-14-recurrent-neural-network--overview-conclusion.png)
+
+![Mindmap of recurrent neural networks covering the definition, core equations, components, activation and loss functions, LSTM and GRU variants, limitations and applications]({{site.url_complet}}/assets/article/mlg/rnn-mindmap.png)
 
 
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the RNN's own mechanics to the functions and variants built on it.
 
 | Term | Definition |
 |------|------------|
@@ -263,8 +277,67 @@ They remain effective in certain real-time systems and embedded applications, su
 | **Encoder-decoder RNN** | A two-part architecture in which an encoder summarises the input into a fixed vector and a decoder generates the output from it, as in translation. |
 | **Self-attention** | The mechanism used by Transformers instead of recurrence, which looks at all positions of a sequence at once and allows parallel training. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: What does the hidden state of an RNN hold?**
+
+The hidden state $$h_t$$ is the network's memory. At each time step it is computed from the current input $$x_t$$ and the previous hidden state $$h_{t-1}$$, so information from earlier inputs can influence later outputs.
+
+**Q: What does "parameter sharing" mean in an RNN?**
+
+The same weight matrices $$W_{xh}$$, $$W_{hh}$$ and $$W_{hy}$$ are reused at every time step. The network therefore has the same number of parameters whatever the length of the sequence.
+
+**Q: Where do Softmax and cross-entropy sit in an RNN used for classification?**
+
+Softmax is applied at the output layer and turns the logits $$y_t$$ into a probability distribution over $$K$$ classes. Cross-entropy is the loss used during training: it compares those probabilities with the true one-hot label and penalises confident wrong predictions more heavily.
+
+**Q: Why does a standard RNN struggle with long-term dependencies, and how do LSTM and GRU respond?**
+
+Training backpropagates through every time step, and the gradient that reaches an early step can shrink towards zero or grow without bound: the vanishing and exploding gradient problem. LSTM adds input, forget and output gates, and GRU update and reset gates, which control what the memory keeps and lets the network learn longer-term relationships.
+
+**Q: Why do Transformers train faster than RNNs on long sequences?**
+
+An RNN must process a sequence step by step, because each hidden state depends on the previous one, so its computation cannot be parallelised across time steps. A Transformer replaces recurrence with self-attention, which looks at all positions at once, so the whole sequence is processed in parallel and long-range dependencies are captured directly.
+
+**Q: A team needs gesture recognition on a low-power embedded device with a continuous sensor stream. Is an RNN or a Transformer the better starting point, according to the article?**
+
+The article's conclusion points to an RNN for this case, for three reasons it lists:
+
+- the data is streaming and arrives step by step, which matches the RNN's sequential processing;
+- computational resources are limited;
+- low latency and a small model size are priorities.
+
+The Transformer's advantages, parallel training and long-range dependencies, matter most on long sequences and large-scale tasks, which this case is not.
+
+## Gaps
+
+The article gives an overview without citing a source for most claims, and part of it was drafted with ChatGPT, so the points below are worth checking.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| Parts of the text come from ChatGPT prompts (listed in References), and most body claims have no cited source. | Generated text can be fluent and wrong, and the reader cannot trace a claim to a primary source. | The [Stanford CS-230 RNN cheatsheet](https://stanford.edu/~shervine/teaching/cs-230/cheatsheet-recurrent-neural-networks) and the original papers: LSTM in Hochreiter and Schmidhuber, [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735) (1997), and the GRU unit in Cho et al., [Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation](https://arxiv.org/abs/1406.1078) (2014). |
+| The limits diagram links an exploding gradient to overfitting, and its callout repeats "the gradient increases exponentially" twice. | An exploding gradient is usually described as unstable training rather than overfitting, so the figure may mislead. | The diagram follows the [AWS page on RNNs](https://aws.amazon.com/what-is/recurrent-neural-network/), which itself says that an erratic RNN shows "performance issues such as overfitting". The research literature treats exploding gradients as a training instability: Pascanu, Mikolov and Bengio, [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063) (2013), answer it with gradient norm clipping. |
+| The ReLU section says ReLU helps against the vanishing gradient in RNN hidden states, without a source or a caveat. | Unbounded activations in a recurrent loop can also make exploding gradients worse, so the claim needs a reference. | Le, Jaitly and Hinton, [A Simple Way to Initialize Recurrent Networks of Rectified Linear Units](https://arxiv.org/abs/1504.00941) (2015), note that ReLUs "might be expected to be far more likely to explode" in an RNN, and make them work by initialising the recurrent weights to the identity matrix. |
+| The comparison table rates interpretability (High, Moderate, Low) and gradient issues ("Mild", "Minimal") with no stated criterion. | The ratings read as measured facts but are judgements. | A survey comparing the architectures, or reword the cells as qualitative. |
+| The claim that Temporal Convolutional Networks match or beat RNNs "in some cases" names no study. | Without a study, the tasks and benchmarks behind the claim are unknown. | Bai, Kolter and Koltun, [An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling](https://arxiv.org/abs/1803.01271) (2018), which reports a simple convolutional architecture beating LSTMs across a range of sequence tasks. |
+| The prerequisites on backpropagation through time, the ranges of tanh and sigmoid, and one-hot encoding were added from general knowledge. | They are background, not taken from the cited sources, and should be checked. | The cheatsheet's sections on backpropagation through time and activation functions. |
+| The Conclusion's list of applications where RNNs remain in use (sensor analysis, gesture recognition, low-power NLP inference) has no source. | The claim about current practice may go stale or be too broad. | A recent survey of on-device sequence models. |
+
+## References
+
 
 - [Stanford - Recurrent Neural Networks cheatsheet](https://stanford.edu/~shervine/teaching/cs-230/cheatsheet-recurrent-neural-networks)
 - [AWS - What is RNN (Recurrent Neural Network)?](https://aws.amazon.com/what-is/recurrent-neural-network/)
+- Hochreiter and Schmidhuber, [Long Short-Term Memory](https://doi.org/10.1162/neco.1997.9.8.1735), Neural Computation 9(8), 1997-11, accessed 2026-12-29 (cited in the Gaps table)
+- Cho et al., [Learning Phrase Representations using RNN Encoder-Decoder for Statistical Machine Translation](https://arxiv.org/abs/1406.1078), arXiv 1406.1078, first version 2014-06-03, accessed 2026-12-29 (cited in the Gaps table)
+- Pascanu, Mikolov and Bengio, [On the difficulty of training Recurrent Neural Networks](https://arxiv.org/abs/1211.5063), arXiv 1211.5063, first version 2012-11-21, accessed 2026-12-29 (cited in the Gaps table)
+- Le, Jaitly and Hinton, [A Simple Way to Initialize Recurrent Networks of Rectified Linear Units](https://arxiv.org/abs/1504.00941), arXiv 1504.00941, first version 2015-04-03, accessed 2026-12-29 (cited in the Gaps table)
+- Bai, Kolter and Koltun, [An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling](https://arxiv.org/abs/1803.01271), arXiv 1803.01271, first version 2018-03-04, accessed 2026-12-29 (cited in the Gaps table)
 - ChatGPT with the input "Write me an article about RNN, include a comparison with CNN, Perceptron and transformer.", "Add a paragraph to explain the role of  relu softmax cross-entropy in RNN"
+
+### Related articles
+
+- [Perceptron - a simple, binary neural network architecture]({{site.url_complet}}/2024/11/25/perceptron-introduction/)
+- [Convolutional Neural Networks (CNNs) - Overview]({{site.url_complet}}/2024/11/19/convolutional-neural-networks-overview/)
+- [Transformers - Attention is All You Need]({{site.url_complet}}/2025/01/13/transformers/)
+- [Gradient Descent in Machine Learning - Overview]({{site.url_complet}}/2025/04/09/gradient-descent-overview/)

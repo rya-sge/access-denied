@@ -13,25 +13,32 @@ mindmapDiagram {
 </style>
 * Aptos Move\nsecurity checklist
 ** Access control
-*** Signer checks
-*** Capability pattern
+*** Object owner == signer
+*** Storage at signer's address
 ** Function visibility
-*** public vs\npublic(friend)
-*** entry functions
+*** private by default
+*** entry, public(friend)
+*** view attribute ~#[view]\nfor read-only
 ** Type safety
-*** Generics constraints
+*** Validate generics
 *** Phantom types
+*** Same type returned\n(flash loans)
 ** Resources
-*** Resource management
-*** Unbounded execution
+*** No unbounded loops
+*** User assets in user accounts
+*** SmartTable
+left side
 ** Move abilities
 *** copy / drop /\nstore / key
 ** Arithmetic
-*** Overflow & underflow
-*** Division rounding
+*** Overflow aborts
+*** Division rounding to zero
+*** Left shifts
 ** Aptos objects
-*** Ownership model
+*** ConstructorRef leak
+*** Grouped objects
 ** Business logic
-*** Invariants
-*** State transitions
+*** Front-running
+*** Oracle manipulation
+*** Token identifier collision
 @endmindmap

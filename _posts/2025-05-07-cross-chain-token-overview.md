@@ -2,7 +2,7 @@
 layout: post
 title: Cross-chain tokens Standard (ERC-7281, xERC20) - Overview
 date:  2025-05-07
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solidity ethereum
@@ -10,6 +10,7 @@ tags: cross-chain erc20 erc7281 erc7802
 description: This article presents the different standards to represent cross-chain token on Ethereum and EVM blockchain, notably ERC-7281(xERC20) & ERC-7802
 image: /assets/article/blockchain/ethereum/cross-chain-token/2025-05-07-cross-chain-token-overview-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 This article presents the different standards to represent cross-chain token on Ethereum and EVM blockchain.
@@ -281,13 +282,39 @@ interface IERC7905 {
 
 ## Conclusion
 
-The three standards address cross-chain token representation at different levels of scope. ERC-7281 (xERC20) gives the token issuer sovereignty over which bridges can mint or burn, with per-bridge rate limits and an optional Lockbox to wrap an existing ERC-20. ERC-7802 reduces the surface to a minimal `crosschainMint` / `crosschainBurn` interface intended as a common entry point for bridge logic, and is the basis for Optimism's `SuperchainERC20`. ERC-7905 keeps the xERC20 limit model but drops the Lockbox and configuration functions for a smaller footprint. All three are still at Draft status.
+The three standards address cross-chain token representation at different levels of scope.
 
-![Cross-chain token standards mindmap]({{site.url_complet}}/assets/article/blockchain/ethereum/cross-chain-token/2025-05-07-cross-chain-token-overview-mindmap.png)
+- **ERC-7281 (xERC20)** gives the token issuer sovereignty over which bridges can mint or burn, with per-bridge rate limits and an optional Lockbox to wrap an existing ERC-20.
+- **ERC-7802** reduces the surface to a minimal `crosschainMint` / `crosschainBurn` interface intended as a common entry point for bridge logic, with limits, fees or bridge-specific access control left to be layered on top. It is the basis for Optimism's `SuperchainERC20`, which needs the `SuperchainTokenBridge` to be allowed to mint and burn, and the token to be deployed at the same address on every chain.
+- **ERC-7905** keeps the xERC20 limit model but drops the Lockbox and configuration functions for a smaller footprint.
+- **Status.** All three are still at Draft status.
+
+The diagram summarises what each standard defines and what it leaves out; solid arrows lead to what a standard contains, dashed arrows to its status.
+
+```mermaid
+flowchart TD
+    Q["Token moved between chains by burn and mint"] --> A["ERC-7281 xERC20"]
+    Q --> B["ERC-7802 crosschain token interface"]
+    Q --> C["ERC-7905 minimal xERC20"]
+    A --> A1["Issuer allowlists bridges, each with mint and burn limits"]
+    A --> A2["Lockbox wraps an existing ERC-20"]
+    B --> B1["Only crosschainMint, crosschainBurn and two events"]
+    B --> B2["Limits, fees and access control layered on top"]
+    B --> B3["Optimism SuperchainERC20: bridge permission, same address on every chain"]
+    C --> C1["mint, burn and the limit views of xERC20"]
+    C --> C2["No Lockbox, no configuration functions"]
+    A -.-> S["Draft status"]
+    B -.-> S
+    C -.-> S
+```
+
+![Mindmap of the cross-chain token standards covering ERC-7281 with its bridge limits and Lockbox, ERC-7802 with its two functions, events and SuperchainERC20, and the minimal ERC-7905]({{site.url_complet}}/assets/article/blockchain/ethereum/cross-chain-token/2025-05-07-cross-chain-token-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the three standards and their interfaces use.
 
 | Term | Definition |
 |------|------------|
@@ -327,15 +354,45 @@ First, grant the `SuperchainTokenBridge` (at `0x42000000000000000000000000000000
 
 ERC-7281 carries Lockbox wrappers, structs, and extensive configuration functions that exceed the minimum needed for core interoperability. ERC-7905 keeps only the xERC20-native functions: mint, burn and the limit views. Tokens that do not need the rest of ERC-7281 get a smaller interface.
 
+**Q: A bridge that a token trusts is compromised. How much can it mint under ERC-7802 alone, and under ERC-7281?**
+
+ERC-7802 itself sets no limit: the interface lets authorized bridges call `crosschainMint`, and leaves mint and burn limits to features layered on top of it.
+
+Under ERC-7281, each allowlisted bridge has a minting limit and a burning limit set by the issuer with `setLimits`, and a mint beyond the bridge's current limit reverts with `IXERC20_NotHighEnoughLimits`. The compromised bridge can therefore mint at most its current limit, which refills over time up to the max limit. ERC-7905 keeps the same limit views and error, so it gives the same cap.
+
+## Gaps
+
+The points below are left open by the article and its sources.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The Draft status of the three standards is the one shown when the article was written, and ERC-7281 is cited from a closed pull request. | A standard may since have moved to Review, been withdrawn, or changed its interface. | The current entries on eips.ethereum.org, starting with [ERC-7802](https://eips.ethereum.org/EIPS/eip-7802), and the [ERC-7281 pull request](https://github.com/ethereum/ERCs/pull/89) and [ERC-7905 pull request](https://github.com/ethereum/ERCs/pull/961/). |
+| The refill rule of an ERC-7281 limit is only implied by the `BridgeParameters` fields (`timestamp`, `ratePerSecond`, `maxLimit`, `currentLimit`); the article gives no formula. | The time to recover from a drained limit, and the cap on a compromised bridge, depend on it. | The limit logic in the [ERC-7281 specification](https://github.com/ethereum/ERCs/blob/052a0c89d98d6042617874caef323f415327f1ee/ERCS/erc-7281.md) and in the [defi-wonderland crosschainERC20](https://github.com/defi-wonderland/crosschainERC20) code. |
+| The Lockbox is described but its interface and its deposit and withdrawal flow are not shown. | The Lockbox holds the home-chain liquidity, so it is the contract whose failure affects every chain. | The Lockbox section of the [ERC-7281 specification](https://github.com/ethereum/ERCs/blob/052a0c89d98d6042617874caef323f415327f1ee/ERCS/erc-7281.md). |
+| ERC-7905 drops the configuration functions, and the article does not say how limits are then set. | Without `setLimits`, who configures a bridge's limit is an implementation choice that a reviewer has to check. | The [ERC-7905 pull request](https://github.com/ethereum/ERCs/pull/961/). |
+| The `SuperchainERC20` source is linked on the `develop` branch, not at a commit, and the Superchain interop it relies on was described as not yet available. | The contract, the bridge address and the interop status may have changed since. | [SuperchainERC20.sol](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/L2/SuperchainERC20.sol) at a pinned commit, and [Optimism Docs, SuperchainERC20](https://docs.optimism.io/interop/superchain-erc20). |
+| The defi-wonderland crosschainERC20 implementation is listed for both ERC-7281 and ERC-7802 but is not analysed. | How one token combines the xERC20 limits with the ERC-7802 entry points is left to the reader. | The [defi-wonderland crosschainERC20](https://github.com/defi-wonderland/crosschainERC20) repository. |
+| The prerequisites (lock-and-mint and burn-and-mint bridges, ERC-165, OP Stack predeploys, `CREATE2` same-address deployment) are recalled from general knowledge. | They frame the standards and should match the cited specifications. | [ERC-7802](https://eips.ethereum.org/EIPS/eip-7802) for its ERC-165 use, and the Optimism documentation for predeploys. |
+
 ## References
 
+### Specifications and discussions
+
+- [ERC-7281 specification, draft in the closed pull request](https://github.com/ethereum/ERCs/blob/052a0c89d98d6042617874caef323f415327f1ee/ERCS/erc-7281.md), pinned at commit `052a0c8`, and its [pull request #89](https://github.com/ethereum/ERCs/pull/89)
+- [ERC-7802: Crosschain Token Interface](https://eips.ethereum.org/EIPS/eip-7802)
 - [ERC-7281: Sovereign Bridged Tokens (Ethereum Magicians)](https://ethereum-magicians.org/t/erc-7281-sovereign-bridged-tokens/14979)
 - [ERC-7802: Crosschain Token Interface (Ethereum Magicians)](https://ethereum-magicians.org/t/erc-7802-crosschain-token-interface/21508)
 - [ERC-7905: minimal xERC20 (Ethereum ERCs PR #961)](https://github.com/ethereum/ERCs/pull/961/)
+
+### Implementations
+
 - [defi-wonderland — crosschainERC20 implementation](https://github.com/defi-wonderland/crosschainERC20)
+- [Optimism, `SuperchainERC20.sol`](https://github.com/ethereum-optimism/optimism/blob/develop/packages/contracts-bedrock/src/L2/SuperchainERC20.sol) (`develop` branch)
 - [Optimism Docs — SuperchainERC20](https://docs.optimism.io/interop/superchain-erc20)
 
 ### Related articles
 
 - [USD₮0 - Omnichain Fungible Token]({{site.url_complet}}/2025/11/07/usdt0-Omnichain-fungible-token/)
 - [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
+- [Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
+- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)

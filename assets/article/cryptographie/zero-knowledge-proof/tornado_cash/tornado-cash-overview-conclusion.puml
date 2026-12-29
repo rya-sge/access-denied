@@ -1,0 +1,37 @@
+@startuml
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  FontColor #222222
+}
+skinparam ArrowColor #7A5BB5
+title Tornado Cash: deposit, withdrawal proof and contract checks
+
+rectangle "Deposit (no proof generated)" as DEP {
+  rectangle "nullifier + secret\ntwo 31-byte random values" as S
+  rectangle "Pedersen commitment\n(Baby Jubjub)" as C
+  rectangle "leaf of the MiMC Merkle tree" as L
+}
+
+rectangle "Withdrawal: Groth16 proof (Circom, snarkjs)" as WD {
+  rectangle "private inputs\nnullifier, secret, Merkle path" as PRIV
+  rectangle "public inputs\nroot, nullifier hash,\nrecipient, relayer, fee, refund" as PUB
+  rectangle "circuit proves\n1. nullifier hash matches the commitment\n2. commitment is a leaf under the root\n3. recipient, relayer, fee, refund bound" as PROVE
+}
+
+rectangle "withdraw() checks\nfee <= denomination\nnullifier hash not spent\nroot among the recent roots\nverifier.verifyProof" as CHK
+rectangle "funds released\nnullifier hash saved" as OUT
+
+rectangle "Limits\none trusted setup per circuit\namount and timing can still link\na deposit to a withdrawal" as LIM
+
+S -down-> C
+C -down-> L
+L -right-> PROVE : "path to\na known root"
+PRIV -down-> PROVE
+PUB -down-> PROVE
+PROVE -down-> CHK : "proof"
+CHK -down-> OUT : "all checks pass"
+OUT -[dashed]right-> LIM
+@enduml

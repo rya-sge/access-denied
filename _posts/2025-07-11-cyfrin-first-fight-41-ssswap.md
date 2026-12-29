@@ -2,7 +2,7 @@
 layout: post
 title: "Cyfrin First Fight 41 - SSSwap"
 date: 2025-07-11
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: solidity blockchain
@@ -11,6 +11,7 @@ series: cyfrin-first-fight
 description: "Cyfrin First Fight 41, SSSwap: a minimal AMM on Solana built with Anchor, with my submission on vault reloads and the high-severity findings I missed."
 image: /assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-41-ssswap-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 The protocol is aimed to be a minimalistic AMM on Solana. A template, if you want to call it that way. Users can fork upon the project and integrate additional own logic, that's why I kept it simple. This article describes the [First Fight 41](https://codehawks.cyfrin.io/c/2025-05-ssswap) from Cyfrin.
@@ -23,13 +24,13 @@ The code is available on [GitHub](https://github.com/CodeHawks-Contests/2025-05-
 
 The findings below rely on a few AMM and Solana mechanisms that the submissions use without explaining.
 
-- **Constant-product AMM and LP tokens**: an [automated market maker]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/) holds two token reserves and prices swaps from their ratio. Liquidity providers receive LP tokens for their share; in the Uniswap V2 design, the first deposit mints `sqrt(amountA × amountB)` and later deposits mint in proportion to the existing LP supply, which is the rule H-01 says SSSwap breaks.
+- **Constant-product AMM and LP tokens**: an [automated market maker]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/) holds two token reserves and prices swaps from their ratio. Liquidity providers receive LP tokens for their share; in the Uniswap V2 design, the first deposit mints `sqrt(amountA × amountB)` and later deposits mint in proportion to the existing LP supply, which is the rule the LP-calculation finding (H-01) says SSSwap breaks.
 - **Solana accounts and SPL token accounts**: on [Solana]({{site.url_complet}}/2024/09/19/solana-core-concept/), programs hold no state of their own; data and balances live in separate accounts passed to each instruction. The pool's `vault_a` and `vault_b` are SPL token accounts, and their `amount` field is the reserve every calculation reads.
 - **Anchor account deserialization and `.reload()`**: in [Anchor]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/), an `Account<'info, T>` is deserialized into memory when the instruction starts. If a cross-program invocation later changes the account's data, the in-memory copy keeps the old values until the program calls `.reload()`, which is the subject of the H4 submission.
-- **CPIs and PDA signers**: token transfers and LP mints are cross-program invocations (CPIs) to the SPL Token program. When the authority is the pool's program-derived address (PDA), the program signs for it by passing the PDA seeds to `CpiContext::new_with_signer`, as in the H-05 mitigation.
-- **Slippage and front-running**: the state of a pool can change between the moment a user signs a transaction and the moment it executes, for instance when an attacker's swap lands first. Swap instructions bound this with `min_out` or `max_in`; H-02 points out that `provide_liquidity` has no such bound on `amount_b`.
+- **CPIs and PDA signers**: token transfers and LP mints are cross-program invocations (CPIs) to the SPL Token program. When the authority is the pool's program-derived address (PDA), the program signs for it by passing the PDA seeds to `CpiContext::new_with_signer`, as in the mitigation of the minimum-liquidity finding (H-05).
+- **Slippage and front-running**: the state of a pool can change between the moment a user signs a transaction and the moment it executes, for instance when an attacker's swap lands first. Swap instructions bound this with `min_out` or `max_in`; the deposit-slippage finding (H-02) points out that `provide_liquidity` has no such bound on `amount_b`.
 - **Checked integer arithmetic in Rust**: amounts are `u64` integers, and `checked_mul` or `checked_div` return `None` on overflow or division by zero instead of producing a wrapped value. The code widens to `u128` before multiplying so that the product of two `u64` amounts fits.
-- **Token decimals**: an SPL mint stores a `decimals` field, and every balance is an integer count of the smallest unit. A pool that pairs tokens with very different decimals compares raw integers of very different scales, which H-03 flags.
+- **Token decimals**: an SPL mint stores a `decimals` field, and every balance is an integer count of the smallest unit. A pool that pairs tokens with very different decimals compares raw integers of very different scales, which the decimals finding (H-03) flags.
 
 ## Description
 
@@ -71,7 +72,7 @@ pub fn provide_liquidity(context: Context<ModifyLiquidity>,
         &mut context.accounts.vault_b,
         amount_a
     )?;
-​
+
     transfer_tokens(
         &context.accounts.liquidity_provider_token_a, 
         &mut context.accounts.vault_a,
@@ -107,7 +108,7 @@ Then provides liquidity based on stale vault_a reserve
 vault_a balance appears lower than reality during calculation, but includes added tokens during transfer
 // This creates misalignment between expected and actual pool state
 
-## Recommended Mitigation
+#### Recommended Mitigation
 
 Always reload token accounts before using them in reserve-sensitive calculations to prevent stale state from impacting logi
 
@@ -324,7 +325,6 @@ fn calculate_lp_tokens_to_mint(
 
 ### H-05. No Minimum Liquidity Lock in the `liquidity_operations::remove_liquidity` function
 
-H-05. No Minimum Liquidity Lock in the `liquidity_operations::remove_liquidity` function
 
 **Description**: The AMM doesn't permanently lock a minimum amount of liquidity, allowing complete drainage of pools and potential numerical precision issues. The AMM allows liquidity providers to remove 100% of their liquidity from the pool. This creates scenarios where pools can be completely drained, leading to division by zero errors or extremely small reserves that cause precision issues. Most AMM protocols (like Uniswap) permanently lock a small amount of liquidity to prevent these edge cases.
 
@@ -390,9 +390,41 @@ H-05. No Minimum Liquidity Lock in the `liquidity_operations::remove_liquidity` 
     }
 ```
 
+## Conclusion
+
+SSSwap is a small program; the four missed findings concern its liquidity and pool-creation rules, while the one submitted here concerned Anchor's account handling and rested on a wrong model of it:
+
+- **The protocol.** SSSwap is a barebones AMM on Solana built with Anchor: pool creation, liquidity operations, exact-in and exact-out swaps with slippage protection, and LP fees, with no preview or price functions by design.
+- **My submission does not hold.** H4 claimed that `provide_liquidity` reads stale vault balances because it never calls `.reload()`. Anchor deserializes `vault_a` and `vault_b` when the instruction starts, and the calculation runs before the transfers, so the balances it reads are current; `.reload()` is needed only after a CPI inside the same instruction changes an account.
+- **H-01, the LP formula.** `provide_liquidity` mints `sqrt(amountA × amountB)` LP tokens on every deposit, a formula that is only right for the first one. Later deposits must mint the smaller of `amountA × totalSupply / reserveA` and `amountB × totalSupply / reserveB`.
+- **H-02, no bound on `amount_b`.** The swaps take `min_out` or `max_in`, but `provide_liquidity` does not; a front-run swap that moves the pool from 1000 A and 500 B to 800 A and 625 B makes a 100 A deposit cost about 78 B instead of 50 B. The fix is a `max_amount_b` parameter.
+- **H-03, token decimals.** `initialize_pool` accepts any pair of decimals; the proposed fix requires 1 to 18 decimals and a difference of at most 12.
+- **H-05, no minimum liquidity.** A holder of every LP token can withdraw both reserves in full; the proposed fix mints `MINIMUM_LIQUIDITY` (1000) LP tokens at pool creation to an account that can never spend them.
+
+The diagram summarises the submission, why it fails, and the four missed findings with their fixes:
+
+```mermaid
+flowchart TD
+    P["SSSwap: minimal AMM on Solana, built with Anchor"] --> S["Submitted H4: vaults not reloaded in provide_liquidity"]
+    S --> SX["Does not hold: vaults are read at instruction start and the calculation runs before the transfers"]
+    P --> M["Missed high-severity findings"]
+    M --> H1["H-01: every deposit mints sqrt(amountA * amountB)"]
+    H1 --> F1["Fix: mint the smaller of the two proportional amounts"]
+    M --> H2["H-02: no bound on amount_b in provide_liquidity"]
+    H2 --> F2["Fix: max_amount_b parameter"]
+    M --> H3["H-03: no check on token decimals"]
+    H3 --> F3["Fix: 1 to 18 decimals, difference at most 12"]
+    M --> H5["H-05: no minimum liquidity lock"]
+    H5 --> F5["Fix: lock 1000 LP tokens in an account that cannot spend them"]
+```
+
+![Mindmap of Cyfrin First Fight 41 SSSwap covering the project, my vault-reload submission and its mitigation, the four missed findings H-01 to H-05, and the themes of vault state, AMM invariants and input validation]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-41-ssswap-mindmap.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the AMM, Solana and Anchor terms the findings rely on, from the pool and its vaults to the Rust arithmetic the fixes use.
 
 | Term | Definition |
 |------|------------|
@@ -412,8 +444,62 @@ H-05. No Minimum Liquidity Lock in the `liquidity_operations::remove_liquidity` 
 | **`.reload()`** | The Anchor method that re-reads an account's data from the runtime, replacing a copy deserialized earlier in the instruction. |
 | **Checked arithmetic** | Rust methods such as `checked_mul` and `checked_div` that return an error value on overflow or division by zero, which the code maps to `AmmError` variants. |
 
-## Mindmap
+## Frequently Asked Questions
 
-The mindmap below summarizes the article.
+**Q: What does SSSwap provide, and what does it leave out on purpose?**
 
-![First Fight 41 SSSwap mindmap]({{site.url_complet}}/assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-41-ssswap-mindmap.png)
+It provides pool creation, liquidity operations, exact-in and exact-out swaps with slippage protection, and LP fee collection. Functions such as "preview swap" and "get price" are missing by design: the author presents SSSwap as a template that users fork and extend with their own logic.
+
+**Q: Why does the submitted finding on `.reload()` not hold?**
+
+Anchor deserializes `vault_a` and `vault_b` when `provide_liquidity` starts, so a transfer made before the instruction runs, even in an earlier instruction of the same transaction, is already in the values it reads. The calculation of `amount_b` happens before the instruction's own transfers. `.reload()` matters only when a CPI inside the same instruction changes an account after it was deserialized, and the program then reads that account again.
+
+**Q: What goes wrong when `sqrt(amountA × amountB)` is used for every deposit?**
+
+The formula ignores the LP tokens already issued and the reserves already in the pool, so the LP tokens a later depositor receives do not match the share of the pool their deposit represents. Depending on the pool's state, the depositor gets too many or too few, and a depositor who gets too many dilutes the existing providers. The fix mints the minimum of `amountA × totalSupply / reserveA` and `amountB × totalSupply / reserveB`.
+
+**Q: How does a front-runner make a liquidity provider overpay in token B?**
+
+The provider sets only `amount_a`, and the program derives `amount_b` from the pool ratio at execution time:
+
+- With 1000 A and 500 B in the pool, a deposit of 100 A expects `100 × 500 / 1000 = 50` B.
+- An attacker's swap executes first and moves the pool to 800 A and 625 B.
+- The same deposit now needs `100 × 625 / 800 = 78.125` B, about 28 B more than the provider expected.
+
+A `max_amount_b` parameter, checked with `require!(amount_b <= max_amount_b, …)`, makes the instruction fail instead.
+
+**Q: How would the minimum liquidity lock work on Solana, given that the pool's authority is a PDA?**
+
+At pool creation, the program computes the LP amount, requires it to exceed `MINIMUM_LIQUIDITY`, mints the difference to the creator, and mints `MINIMUM_LIQUIDITY` to an account that can never spend it. Both mints are CPIs to the SPL Token program signed by the pool's PDA through `CpiContext::new_with_signer` and its seeds. Because those LP tokens can never be redeemed, no provider can hold the whole supply, and `remove_liquidity` can never empty both vaults.
+
+**Q: Why is the missing decimals check (H-03) a risk in a pool that only compares integers?**
+
+Every balance is an integer count of the token's smallest unit, and the `decimals` field of the mint sets how large that unit is. A pool that pairs, for example, a 0-decimal token with a 30-decimal one compares raw integers of very different scales, which the finding says can produce calculation errors, unfair pricing and precision loss.
+
+## Gaps
+
+The points below are open in the article or its sources and are worth checking before reusing the findings or their fixes.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The code excerpts are not pinned to a commit of the contest repository. | The quoted lines cannot be matched to an exact version of `lib.rs` and its modules. | The [CodeHawks-Contests/2025-05-ssswap repository](https://github.com/CodeHawks-Contests/2025-05-ssswap), at the commit used for the contest. |
+| The missed findings jump from H-03 to H-05, and the article gives neither H-04 nor the medium and low findings, nor how many participants found each one. | The list of what was missed is incomplete. | The results on the [First Fight 41 contest page](https://codehawks.cyfrin.io/c/2025-05-ssswap). |
+| The proposed fixes are sketches that do not compile as shown: the H-05 fix uses `cpi_context`, `signer_seeds` and `dead_address_account` without defining them, and the error variants `InvalidTokenDecimals`, `IncompatibleTokenDecimals` and `InsufficientInitialLiquidity` are not shown to exist in `AmmError`. | A reader may copy them as working code. | The `AmmError` enum and `initialize_pool` in the [contest repository](https://github.com/CodeHawks-Contests/2025-05-ssswap). |
+| The H-01 fix returns `AmmError::DivideByZero`, while the H-05 proof of concept quotes `AmmError::DivisionByZero`. | At most one of the two names matches the program's enum. | The `AmmError` enum in the [contest repository](https://github.com/CodeHawks-Contests/2025-05-ssswap). |
+| The H-01 fix does not say where `total_lp_supply` and the reserves are read from, or whether they are read before or after the transfers. | Reading them after the deposit would give a different LP amount. | `provide_liquidity` and the `ModifyLiquidity` accounts in the [contest repository](https://github.com/CodeHawks-Contests/2025-05-ssswap). |
+| The bounds in the H-03 fix (1 to 18 decimals, a difference of at most 12) and the value 1000 for `MINIMUM_LIQUIDITY` in H-05 are given without a justification. | Other bounds would reject or accept different pools. | The judged findings on the [contest page](https://codehawks.cyfrin.io/c/2025-05-ssswap). |
+| The H-05 finding is titled after `remove_liquidity`, its fix changes `initialize_pool`, and the article does not show which later operation fails once a pool is drained. | The impact ("division by zero errors", "temporary DoS") is stated, not demonstrated. | `remove_liquidity` and the swap functions in the [contest repository](https://github.com/CodeHawks-Contests/2025-05-ssswap). |
+| The note on H4 explains Anchor's deserialization of `Account` and the role of `.reload()` without citing Anchor's documentation. | It is the reason the submission is withdrawn. | Anchor's documentation of `Account` and `reload` (no URL checked), or the site's [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/). |
+| The prerequisites (the Uniswap V2 first-mint rule, Anchor deserialization, CPIs and PDA signers, slippage, checked arithmetic, token decimals) were written from general knowledge, not from the contest sources. | Background stated without a source should still be checked. | The Uniswap V2 whitepaper and the Anchor and SPL Token documentation (no URLs checked). |
+
+## References
+
+- [Cyfrin CodeHawks - First Fight 41, SSSwap (contest page)](https://codehawks.cyfrin.io/c/2025-05-ssswap)
+- [CodeHawks-Contests/2025-05-ssswap - contest code on GitHub](https://github.com/CodeHawks-Contests/2025-05-ssswap)
+
+### Related articles
+
+- [Automated Market Makers (AMMs) - Overview]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/)
+- [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)
+- [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)
+- [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)

@@ -2,7 +2,7 @@
 layout: post
 title: "Merkle DAGs(IPFS, GIT) - Overview"
 date: 2025-04-09
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain programmation
@@ -10,6 +10,7 @@ tags: ipfs merkle-tree merkle-dag dag graph git
 description: "What a Merkle DAG is and how Git and IPFS use it: content addressing, object hashing, deduplication and the DAG-PB node format, with benefits and limits."
 image: /assets/article/cryptographie/merkle-tree/merkle-dag-deduplication.png
 isMath: false
+isMermaid: true
 ---
 
 A Merkle Directed Acyclic Graph (Merkle DAG) is a data structure that combines the principles of a **Merkle tree** and a **Directed Acyclic Graph (DAG)**. It is used in distributed systems, version control,  and content-addressable storage systems.
@@ -239,9 +240,44 @@ While Merkle DAGs are powerful, they are not without challenges:
 1. **Complexity**: The implementation and management of Merkle DAGs can be more complex compared to simpler data structures or a traditional Merkle Tree.
 2. **Storage Overhead**: Storing a hash (CID) for every node and every link adds overhead compared to storing the raw data alone; a classic Merkle tree pays a similar cost for its node hashes.
 
+## Conclusion
+
+A Merkle DAG keeps the hash links of a Merkle tree and drops its shape constraints, and Git and IPFS both build on the content addressing that follows from it.
+
+- **Structure.** Nodes are data blocks and edges are hashes; unlike a Merkle tree there is no balance requirement, every node can carry a payload, and a node can have several parents.
+- **Content addressing.** A node is named by the hash of its content. Identical content therefore gets one identifier, which gives deduplication, and a change to a node alters the hashes of its whole lineage, which gives integrity.
+- **Git.** An object's name is the SHA-1 of a header (type, size, null byte) followed by the content; the type keeps a blob, a tree and a commit with the same bytes apart, and a commit's name covers its root tree and every file below it.
+- **IPFS.** A CID hashes a node's payload and its children's CIDs, so the DAG is built from the leaves up; DAG-PB sorts links by `Name` bytes so that the same directory always gives the same CID, and a new version of a directory reuses every unchanged node.
+- **Synchronization.** Dynamo compares replicas with Merkle trees rather than DAGs: equal roots mean no synchronization, different roots lead to a descent until the keys that differ are found.
+- **Costs.** A Merkle DAG is more complex to implement than a plain Merkle tree, and it stores a hash for every node and every link.
+
+The diagram summarises these points: what content addressing gives and costs, and how Git, IPFS and Dynamo use hash links.
+
+```mermaid
+flowchart LR
+    A["Merkle DAG: hash links on a DAG, no balance rule, payload on every node"] --> B["Content addressing: a node is named by its hash"]
+    B --> G1["Gives: deduplication, same content means same node"]
+    B --> G2["Gives: integrity, a change re-hashes the lineage"]
+    B --> C1["Costs: a hash per node and per link"]
+    B --> C2["Costs: more complex than a Merkle tree"]
+    B --> GIT["Git: SHA-1 over type, size, null byte and content"]
+    B --> IPFS["IPFS: CID over payload and child CIDs, DAG-PB links sorted by Name"]
+    T["Merkle tree, not a DAG"] --> DYN["Dynamo: equal roots skip sync, otherwise descend to the differing keys"]
+    classDef gives fill:#E8F4FB,stroke:#0072B2,stroke-width:2px
+    classDef costs fill:#FDF0E6,stroke:#D55E00,stroke-width:2px,stroke-dasharray:5 3
+    class G1,G2 gives
+    class C1,C2 costs
+```
+
+Solid blue borders mark what content addressing gives, dashed orange borders what it costs. The proto.school figure from the IPFS section, repeated below, shows the deduplication property on a directory that changes between two versions.
+
+![Two versions of the pics directory DAG sharing the unchanged cats nodes: orange nodes only in the old DAG, green nodes shared, blue nodes only in the new one]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/merkle-dag-deduplication.png)
+
 ## Annex
 
 ### Key Terms
+
+The table defines the vocabulary of the article, from the hash and graph basics to the Git and IPFS object types.
 
 | Term | Definition |
 |------|------------|
@@ -259,6 +295,51 @@ While Merkle DAGs are powerful, they are not without challenges:
 | **Merkle-CRDT** | A replicated data type synced through a Merkle DAG, where equal CIDs let two replicas skip the parts they already share. |
 | **IPFS** | The InterPlanetary File System, a peer-to-peer content delivery network that splits files into chunks linked in a Merkle DAG. |
 
+## Frequently Asked Questions
+
+**Q: What separates a Merkle DAG from a Merkle tree?**
+
+Both link nodes by hashes. A Merkle DAG has no balance requirement, lets every node carry a payload, and allows a node to have several parents, so branches can re-converge. A Merkle tree keeps data in its leaves and gives each node one parent.
+
+**Q: Why does Git hash a header together with the content instead of the content alone?**
+
+The header holds the object type, the size in bytes and a null byte. Because the type is part of the hashed bytes, a blob, a tree and a commit with identical content still get different names. This is the same role that the `0x00` leaf prefix and the `0x01` inner-node prefix play in Certificate Transparency.
+
+**Q: Why must an IPFS Merkle DAG be built from the leaves up?**
+
+A node's CID hashes its payload and the CIDs of its children. A parent cannot be encoded until every child's CID is known, so children are created first and parents are added afterwards.
+
+**Q: Why does the DAG-PB specification fix the order of a node's links?**
+
+The links must be sorted in ascending order by their `Name`, compared as bytes. With a fixed order, the same directory always serialises to the same bytes and therefore to the same CID, which is what content addressing and deduplication rely on.
+
+**Q: In the proto.school example, the `fish` directory is replaced by `dogs`. Which nodes does the new DAG create, and which does it reuse?**
+
+The `cats` directory and its files are unchanged, so their nodes keep the same CIDs and both versions share them. The new version adds the `dogs` nodes and a new root for `pics`, whose content changed because one of its links changed. The `fish` nodes remain only in the original DAG.
+
+**Q: Does Dynamo synchronize its replicas with a Merkle DAG?**
+
+No. The Dynamo paper uses Merkle trees for anti-entropy. Two replicas compare their roots: equal roots mean the leaves are equal and no synchronization is needed; otherwise they exchange the children's hashes and descend until they find the keys that are out of sync.
+
+**Q: What does a Merkle DAG cost compared with storing the raw data?**
+
+Every node and every link stores a hash (a CID in IPFS), which adds storage compared with the raw data; a classic Merkle tree pays a similar cost for its node hashes. A Merkle DAG is also more complex to implement and manage than a plain Merkle tree.
+
+## Gaps
+
+The points below rest on general knowledge or on sources the article does not develop, and are worth checking before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The prerequisites state that Git still uses SHA-1 by default, that SHA-1 collision resistance was broken in 2017 and that Git added a SHA-256 object format, without a cited source. | Content addressing in Git depends on that collision resistance. | Git's own documentation on the hash function transition (no URL opened for this article) and the 2017 SHA-1 collision publication. |
+| The introduction says Git uses its Merkle DAG for detecting conflicts between branches, which no cited source covers. | [Pro Git, section 10.2](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects) describes object storage, not merging. | The merge chapters of Pro Git. |
+| The "Efficient Verification" property says that verifying a node needs only the hashes along its path to the root. | A Merkle proof usually needs the sibling hashes as well, and in a DAG a node can have several paths to the root. | The [IPFS Merkle DAG page](https://docs.ipfs.tech/concepts/merkle-dag/) and the [Merkle-DAGs meet CRDTs](https://hector.link/presentations/merkle-crdts/merkle-crdts.pdf) slides. |
+| The "Data Synchronization" application says distributed databases use Merkle DAGs, while its only worked example, [Dynamo](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf), uses Merkle trees. | A reader may take Dynamo as an example of a Merkle DAG. | Name a system that syncs with a Merkle DAG, for example from the [Merkle-DAGs meet CRDTs](https://hector.link/presentations/merkle-crdts/merkle-crdts.pdf) slides. |
+| The "Scalability" and "Decentralization" advantages are stated without a source or a measurement. | They read as properties rather than design goals. | The [IPFS Merkle DAG page](https://docs.ipfs.tech/concepts/merkle-dag/) for what IPFS itself claims. |
+| The CID is described as a hash of the node's contents with a function such as SHA-256; its other parts (version, codec, multihash prefix) are not described. | Two CIDs of the same bytes can differ when the codec or hash function differs, which affects deduplication. | [proto.school, Anatomy of a CID](https://proto.school/anatomy-of-a-cid/01). |
+| The IPFS section says DAG-PB is the node format behind most IPFS file data, without a source for the share. | Other IPLD codecs exist and change the node layout. | The [DAG-PB codec specification](https://ipld.io/specs/codecs/dag-pb/spec/) and the IPLD codec list. |
+| The UNIX inode analogy, the CRDT definition and the location-versus-content addressing bullet in the prerequisites come from general knowledge. | They frame how the reader understands Git trees and IPFS. | A filesystem reference for inodes and the [Merkle-DAGs meet CRDTs](https://hector.link/presentations/merkle-crdts/merkle-crdts.pdf) slides for CRDTs. |
+
 ## References
 
 ### Papers and specifications
@@ -270,7 +351,7 @@ While Merkle DAGs are powerful, they are not without challenges:
 ### IPFS
 
 - [Merkle-DAGs meet CRDTs](https://hector.link/presentations/merkle-crdts/merkle-crdts.pdf)
-- [IPFS Merkle Directed Acyclic Graphs](https://docs.ipfs.tech/concepts/merkle-dag/), [proto.school - Anatomy of a CID](https://proto.school/anatomy-of-a-cid/01)
+- [IPFS Merkle Directed Acyclic Graphs](https://docs.ipfs.tech/concepts/merkle-dag/)
 - [IPFS - Lesson: Turn a File into a Tree of Hashes](https://dweb-primer.ipfs.io/ipfs-dag/files-as-dags)
 - [proto.school/merkle-dags/07](https://proto.school/merkle-dags/07)
 - [proto.school - Anatomy of a CID](https://proto.school/anatomy-of-a-cid/01)

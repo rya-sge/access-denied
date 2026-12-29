@@ -1,0 +1,39 @@
+@startuml
+title Which security model fits which property
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+  RoundCorner 8
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "Which property\nmust the policy protect?" as Q #FFFFFF
+
+rectangle "**Bell-LaPadula**\nconfidentiality" as BLP
+rectangle "**Biba**\nintegrity of labelled data" as BIBA
+rectangle "**Clark-Wilson**\nintegrity of business workflows" as CW
+
+rectangle "No read-up, no write-down\n(write up, read down)\n+ access matrix" as BLPR
+rectangle "No read-down, no write-up\n(read up, write down)" as BIBAR
+rectangle "Subject reaches a CDI only\nthrough a TP (access triple)\nIVPs check the CDIs" as CWR
+
+rectangle "Separation of duties\nAudit log of every action" as CWD
+
+rectangle "Limit: not designed\nfor file-sharing" as BLPL
+rectangle "Limit: does not handle\ninsider threats" as BIBAL
+rectangle "Use: commercial systems\nsuch as banking" as CWU
+
+Q --> BLP : secrets must not\nflow down
+Q --> BIBA : untrusted data must\nnot flow up
+Q --> CW : changes must follow\nauthorised procedures
+
+BLP --> BLPR
+BIBA --> BIBAR
+CW --> CWR
+BLPR --> BLPL
+BIBAR --> BIBAL
+CWR --> CWD
+CWD --> CWU
+@enduml

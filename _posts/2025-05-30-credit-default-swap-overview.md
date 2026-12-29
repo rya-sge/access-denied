@@ -2,7 +2,7 @@
 layout: post
 title: "Credit Default Swaps - Overview"
 date: 2025-05-30
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance blockchain
@@ -10,6 +10,7 @@ tags: CDS credit-default-swap derivative
 description: A Credit Default Swap (CDS) is a financial derivative that functions as a form of insurance against the default of a borrower. 
 image: /assets/article/finance/credit-default-swap-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 A **Credit Default Swap (CDS)** is a financial derivative that functions as a form of insurance against the default of a borrower. It allows one party to transfer the credit risk of a fixed income product to another party in exchange for a premium. 
@@ -40,7 +41,7 @@ In a CDS agreement, there are typically two parties:
 
 - **Protection buyer**: Pays periodic fees (premiums) to the seller.
 
-The buyer of a CDS obtain the right to sell the bonds issue by the reference entity for their face value, when there is a credit event, that is a default.
+The buyer of a CDS obtains the right to sell the bonds issued by the reference entity for their face value, when there is a credit event, that is a default.
 
 - **Protection seller**: Promises to compensate the buyer if a credit event occurs, such as a default, a bankruptcy or a restructuring of the reference entity.
 
@@ -53,7 +54,7 @@ For example, if Company X issues bonds and an investor fears that X may default,
 ### Key terms
 
 - The company subject to default is known as reference entity
-- THe default is called credit event
+- The default is called a credit event
 
 Reference: [TW3421x - Week 7 - Credit Default Swaps](https://www.youtube.com/watch?v=F5ojp6Kzxes)
 
@@ -94,7 +95,7 @@ Suppose that a 5-year CDS spread (CS) for a given company (the reference entity)
 
 $$
 \begin{aligned}
-\frac{0.024}{1-0.4} = 0.04 = 4%
+\frac{0.024}{1-0.4} = 0.04 = 4\%
 \end{aligned}
 $$
 
@@ -110,11 +111,11 @@ Suppose that, for the same reference entity, the 3-year CDS spread is 50 bps whi
 The average PD between year 3 and year 5 is:
 $$
 \begin{aligned}
-\frac {5 * 0.015 - 3 * 0.0125}2 = 0.01875 = 1.875%
+\frac {5 * 0.015 - 3 * 0.0125}2 = 0.01875 = 1.875\%
 \end{aligned}
 $$
 
-- The general formula for inferring the intermediate average PD between an y-ear CDS and x-year CDS, with y > x, is
+- The general formula for inferring the intermediate average PD between a y-year CDS and x-year CDS, with y > x, is
 
 $$
 \begin{aligned}
@@ -126,11 +127,11 @@ Where PDx is the average PD for the x-year CDS.
 
 ### Example
 
-On June 20, 2014, tow parties agree to enter into a 5-year CDS with respect to a specific reference entitiy
+On June 20, 2014, two parties agree to enter into a 5-year CDS with respect to a specific reference entity
 
 - The notional principal is $100 million.
 
-- The buyer agrees to pay 90 basis points per year, in quartlerly arrears for protection against default by the reference entity
+- The buyer agrees to pay 90 basis points per year, in quarterly arrears for protection against default by the reference entity
 - The CDS spread is 90 bps, that is 0.9%.
 
 #### No default
@@ -142,7 +143,7 @@ Then 900'000 / 4 = 225'000
 
 #### Default
 
-Now image that there is a credit event, i.e a default.
+Now imagine that there is a credit event, i.e a default.
 
 This default happens in month 5 of year 3, that is around November 20 2016.
 
@@ -150,7 +151,7 @@ In that case, the buyer stops paying the seller and claims the notional principa
 
 The seller is obliged to pay the notional principal (or any other arrangement) to the buyer, by buying all the bonds involved in the CDS.
 
-Since the buyer's payments are in arrears, and the default event happens in November, a final accrual payment is requires.
+Since the buyer's payments are in arrears, and the default event happens in November, a final accrual payment is required.
 
 In particular, the buyer must pay his/her insurance for October and November 2016, until the credit event. That is:
 
@@ -170,14 +171,14 @@ A **covered CDS** is when you own the underlying bond **and** buy a CDS to prote
 
 #### Naked CDS
 
-A **naked CDS** is when you buy the CDS **without owning the bond**. You're not protecting against a loss — you're speculating.
+A **naked CDS** is when you buy the CDS **without owning the bond**. You're not protecting against a loss: you're speculating.
 
 - This means the investor does not hold the bond but buys the CDS betting that the **issuer’s creditworthiness will worsen** (i.e., default risk increases).
 - If the market thinks the issuer is more likely to default, the **value of the CDS increases**, and the buyer can potentially sell it at a profit.
 
 ##### Why it's like short selling
 
-- In **short selling a bond**, you're betting its price will fall — which happens when the issuer is at greater risk of default.
+- In **short selling a bond**, you're betting its price will fall, which happens when the issuer is at greater risk of default.
 - Similarly, a **naked CDS buyer** profits when the issuer looks more likely to default.
 - Both strategies **benefit from worsening credit conditions** for the bond issuer.
 
@@ -241,7 +242,7 @@ The application of **blockchain technology** to credit default swaps is increasi
 
 ------
 
-## Difference between US and UE
+## Difference between US and EU
 
 There **are key differences** between how **Credit Default Swaps (CDS)** operate in the **United States (US)** and the **European Union (EU)**, though the instruments are fundamentally similar. The distinctions mainly arise from **regulation**, **market structure**, and **legal definitions of credit events**.
 
@@ -274,7 +275,7 @@ One of the most **important differences** lies in how the **EU treats sovereign 
 
 - In the **EU**, under the **Short Selling Regulation**, it is **prohibited to buy sovereign CDS without holding an insurable interest** (i.e., no "naked" positions).
   - This rule was introduced after the Eurozone debt crisis, as policymakers believed speculation via CDS was exacerbating the stress on countries like Greece, Portugal, and Spain.
-  - Reference: [ESMEA - Short Selling](https://www.esma.europa.eu/esmas-activities/markets-and-infrastructure/short-selling)
+  - Reference: [ESMA - Short Selling](https://www.esma.europa.eu/esmas-activities/markets-and-infrastructure/short-selling)
 - In contrast, the **US does not prohibit naked CDS** positions, whether on corporate or sovereign debt.
 
 ------
@@ -297,6 +298,8 @@ Both regions use the **ISDA (International Swaps and Derivatives Association)** 
 ------
 
 ### Summary of Key Differences
+
+The table puts the two regimes side by side; the rows on naked sovereign CDS and on governing law are where they differ most.
 
 | Aspect                 | United States                                                | European Union                               |
 | ---------------------- | ------------------------------------------------------------ | -------------------------------------------- |
@@ -321,17 +324,45 @@ While CDS contracts in the US and EU share the same core mechanics, their **regu
 
 These differences impact **how investors hedge, speculate, and manage risk** across jurisdictions.
 
-### Mindmap
+## Conclusion
 
-Made with the help of ChatGPT
+A credit default swap moves the credit risk of a reference entity from one party to another, and the rest of the article follows from that transfer:
 
-![credit-default-swap-mindmap]({{site.url_complet}}/assets/article/finance/credit-default-swap-mindmap.png)
+- **The contract.** The protection buyer pays a yearly spread on the notional principal, quarterly in arrears; after a credit event the protection seller buys the bonds at face value. In the five-year example, a notional of USD 100 million at 90 bps costs the buyer USD 225,000 a quarter, and a default in November 2016 ends the payments with a final accrual of USD 150,000.
+- **The spread as a default estimate.** Dividing the spread by one minus the recovery rate gives a quick, assumption-heavy estimate of the average yearly probability of default: 240 bps with a 40% recovery rate gives 4% a year. Spreads at two maturities give the average probability between them, 1.875% between year 3 and year 5 in the second example.
+- **Covered and naked CDS.** A buyer who holds the bond is insuring it; a buyer who does not gains when the issuer's credit worsens, which works like short selling the bond.
+- **The risks.** A seller that cannot pay, opaque over-the-counter trading and speculative leverage are the three risks the 2008 crisis exposed. AIG had sold protection on mortgage securities with little capital behind it, could not meet the collateral calls when those securities were downgraded, and received more than USD 180 billion in government support.
+- **On a blockchain.** A public ledger, coded payouts and posted collateral address the transparency and counterparty problems, but a smart contract still depends on an oracle to learn of a credit event, and credit events can need legal judgement that code cannot supply.
+- **US and EU.** Both regions require central clearing of standardized CDS and use the ISDA definitions of a credit event. The EU's Short Selling Regulation prohibits naked sovereign CDS, which the US allows, and contracts usually fall under English law in the EU and New York law in the US.
 
+The diagram summarises the contract, the two ways to hold it, the spread-based default estimate, and the risks with the answers the article reviews:
 
+```mermaid
+flowchart TD
+    B["Protection buyer"] -- "spread on the notional, quarterly in arrears" --> S["Protection seller"]
+    S -- "face value of the bonds after a credit event" --> B
+    B --> Q{"Does the buyer hold the bond?"}
+    Q -- "yes" --> COV["Covered CDS: insurance on the bond"]
+    Q -- "no" --> NAK["Naked CDS: works like a short sale of the bond"]
+    SPR["Spread CS and recovery rate R"] --> PD["PD = CS / (1 - R), a rough yearly estimate"]
+    S --> RISK["Risks: seller default, opaque OTC trading, speculation and leverage"]
+    RISK --> AIG["AIG 2008: unmet collateral calls, over USD 180 billion of government support"]
+    RISK --> CHAIN["Blockchain CDS: public ledger, coded payouts, posted collateral"]
+    CHAIN --> LIM["Limits: oracles, legal credit events, regulation, liquidity"]
+    RISK --> REG["Post-2008 rules: central clearing of standardized CDS, ISDA credit events"]
+    REG --> US["US: SEC and CFTC, naked sovereign CDS allowed, New York law"]
+    REG --> EU["EU: EMIR, MiFID II and SSR, naked sovereign CDS prohibited, English law"]
+```
+
+The mindmap below was made with the help of ChatGPT.
+
+![Mindmap of credit default swaps covering the definition, the three risks, the AIG case, US and EU rules, and the benefits and challenges of a blockchain CDS]({{site.url_complet}}/assets/article/finance/credit-default-swap-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the CDS vocabulary used in the article, from the two parties of the contract to the regulations that govern it.
 
 | Term | Definition |
 |------|------------|
@@ -351,19 +382,90 @@ Made with the help of ChatGPT
 | **ISDA** | The International Swaps and Derivatives Association, whose framework defines credit events in US and EU CDS contracts. |
 | **Short Selling Regulation (SSR)** | The EU regulation that prohibits naked positions in sovereign CDS. |
 
-## Reference
+## Frequently Asked Questions
 
-- ChatGPT with the input "Write me an article about credit default swap. Talk also about the risk and if it is possible to put it on the blockchain"
+**Q: What does each party to a CDS give and receive?**
+
+The protection buyer pays a yearly premium, the CDS spread, expressed as a percentage of the notional principal and paid quarterly in arrears. The protection seller receives those premiums and, if the reference entity suffers a credit event, buys the bonds from the buyer at their face value. If no credit event occurs before maturity, the seller keeps the premiums and pays nothing.
+
+**Q: How can a CDS spread be turned into a probability of default, and how reliable is the result?**
+
+Divide the spread by one minus the recovery rate: $$PD = CS / (1 - R)$$. A 5-year spread of 240 bps with a 40% recovery rate gives $$0.024 / 0.6 = 4\%$$ a year, the average yearly probability of default over the five years, conditional on no earlier default. The article calls this a quick first look at a counterparty's creditworthiness, not a precise figure, because it rests on strong probabilistic assumptions.
+
+**Q: Given a 3-year and a 5-year spread on the same entity, how do you get the default probability between year 3 and year 5?**
+
+Compute the average probability for each maturity, then take the difference of the cumulated values over the extra years: $$(y \cdot PD_y - x \cdot PD_x) / (y - x)$$. With spreads of 50 and 60 bps and a 60% recovery rate, the averages are 1.25% and 1.5%, and the average between year 3 and year 5 is $$(5 \cdot 0.015 - 3 \cdot 0.0125) / 2 = 1.875\%$$.
+
+**Q: Why is buying a naked CDS compared to short selling the bond?**
+
+Both positions gain when the issuer's credit worsens. A short seller profits when the bond's price falls, which happens when default becomes more likely; a naked CDS buyer, who does not hold the bond, sees the value of the CDS rise in the same situation and can sell it at a profit. A covered CDS, bought by a holder of the bond, is insurance instead.
+
+**Q: What did the AIG case show about the risks of CDS?**
+
+It showed two of the three risks at once:
+
+- **Counterparty risk.** AIG had sold protection on mortgage-backed securities without enough capital or collateral behind it. When the securities were downgraded, its counterparties called for collateral that it could not post, and the protection they had bought depended on a seller that was close to failing.
+- **Lack of transparency.** The contracts were traded over the counter, which hides the extent of each party's exposures. AIG's reached over USD 400 billion at its peak, and because many major banks held CDS contracts with it, the government stepped in with more than USD 180 billion.
+
+**Q: Could a smart contract pay out a CDS on its own?**
+
+Only in part. A smart contract can hold the seller's collateral and pay automatically once it is told a credit event has happened, which addresses counterparty risk and makes positions visible on a public ledger.
+
+It still needs an oracle to report the event, and a manipulated or wrong oracle causes a wrong payout. Credit events such as a restructuring can also need subjective judgement or a court ruling, and the 2012 Greek restructuring shows that whether an event counts can be disputed; that judgement cannot be written as code in advance.
+
+**Q: Why can an EU investor not buy a sovereign CDS as a bet, when a US investor can?**
+
+The EU's Short Selling Regulation prohibits buying sovereign CDS without an insurable interest, that is a naked position on government debt. The rule was introduced after the Eurozone debt crisis, when policymakers believed CDS speculation was adding to the stress on countries such as Greece, Portugal and Spain. The US has no equivalent ban, for corporate or for sovereign debt.
+
+## Gaps
+
+The points below are open in the article's sources, or were written without one, and are the first things to verify before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The mindmap lists only the CFTC as US regulator and a "shift toward French/Irish law post-Brexit" for the EU, while the body names the SEC and the CFTC and does not mention the post-Brexit shift. | The cover image contradicts the body on one point and adds a claim the body does not support; no PlantUML source for it is in the repository, so it cannot be corrected by re-rendering. | Redraw the mindmap from the body, or source the post-Brexit claim; check the US split against the [SEC fact sheet on swaps-related terms](https://www.sec.gov/opa/press-release-2012-67-related-materials). |
+| The article does not say which assumptions the estimate $$PD = CS / (1 - R)$$ rests on, only that they are "rather strong". | A reader cannot tell when the estimate breaks down, for example for a distressed name or an uncertain recovery rate. | The derivation in [TW3421x - Week 7 - Credit Default Swaps](https://www.youtube.com/watch?v=F5ojp6Kzxes), or a derivatives textbook's chapter on credit default swaps (no specific edition checked). |
+| The naked CDS section, the AIG case, the blockchain section and the US and EU comparison were drafted with the help of ChatGPT, and some of their statements have no cited source: the US market being larger and more liquid, European banks being more cautious because of public perception. | Text generated by a language model can be wrong or out of date without showing it. | Check each uncited statement against a primary source, such as BIS or ESMA statistics for market size. |
+| The AIG figures (over USD 400 billion of CDS exposure, more than USD 180 billion of support) are cited to a Treasury status page and to Wikipedia; the article does not say which of the two gives each figure. | Both are large, precise numbers that readers may quote. | [U.S. Department of the Treasury - AIG](https://home.treasury.gov/data/troubled-assets-relief-program/aig/status) and [Wikipedia - American International Group](https://en.wikipedia.org/wiki/American_International_Group), then the primary reports they cite. |
+| The 2012 Greek restructuring is given as a controversial credit event with no source. | It is the article's only concrete example of a disputed credit event, and the blockchain section leans on it. | The ISDA Determinations Committee decision on Greece (no URL checked). |
+| The EU ban on naked sovereign CDS is cited to ESMA's short-selling page, not to the regulation, and the conditions that make a position covered are not given. | Whether a given position counts as naked depends on those conditions. | The European Commission's [Regulation on Short Selling and Credit Default Swaps - Frequently asked questions](https://ec.europa.eu/commission/presscorner/detail/en/memo_11_713), and Regulation (EU) No 236/2012 itself (no URL checked). |
+| The Dodd-Frank mandates listed (position limits, registration of major swap participants) are not tied to a section of Title VII. | A reader cannot check which provisions apply to CDS and which agency enforces each one. | The CFTC's [Dodd-Frank Act page](https://www.cftc.gov/LawRegulation/DoddFrankAct/index.htm) and the [CFTC clearing determination for certain CDS and interest rate swaps](https://www.cftc.gov/PressRoom/PressReleases/6429-12). |
+| The seller's obligation after a credit event is described as buying the bonds "or any other arrangement", without describing the other settlement methods. | Without them, a reader cannot tell what the buyer receives under a contract that is not settled by delivering the bonds. | The [Wikipedia - Credit default swap](https://en.wikipedia.org/wiki/Credit_default_swap) article and the ISDA documentation it cites. |
+| The blockchain section names no on-chain CDS project and analyses no implementation. | The benefits and challenges it lists are general and untested against a deployed design. | A survey of existing on-chain credit protection protocols, if the section is extended. |
+| The prerequisites (face value and recovery rate, basis points, credit spread, payment in arrears, short selling, OTC trading and central clearing, collateral and margin calls) were written from general knowledge, not from the cited sources. | Background stated without a source should still be checked. | Any fixed income or derivatives textbook, or the Khan Academy videos in the references. |
+
+## References
+
+### Courses and introductions
 
 - [TW3421x - Week 7 - Credit Default Swaps](https://www.youtube.com/watch?v=F5ojp6Kzxes)
 - [Credit default swaps  - Finance & Capital Markets - Khan Academy](https://www.youtube.com/watch?v=a1lVOO9Y080)
 - [Credit default swaps 2 - Finance & Capital Markets - Khan Academy](https://www.youtube.com/watch?v=neAFEvNsiqw)
-- [Wikipedia - Credit default swap](https://en.wikipedia.org/wiki/Credit_default_swap)
 - [CFI - Naked Credit Default Swaps](https://corporatefinanceinstitute.com/resources/derivatives/naked-credit-default-swaps/)
-- [SEC - SEC Adopts Rule Defining Swaps-Related Terms for Regulating Derivatives, Fact Sheet (2012)](https://www.sec.gov/opa/press-release-2012-67-related-materials)
+- [Wikipedia - Credit default swap](https://en.wikipedia.org/wiki/Credit_default_swap)
 
+### Regulators and official sources
+
+- [SEC - SEC Adopts Rule Defining Swaps-Related Terms for Regulating Derivatives, Fact Sheet (2012)](https://www.sec.gov/opa/press-release-2012-67-related-materials)
+- [CFTC - Dodd-Frank Act](https://www.cftc.gov/LawRegulation/DoddFrankAct/index.htm)
+- [CFTC Issues Clearing Determination for Certain Credit Default Swaps and Interest Rate Swaps](https://www.cftc.gov/PressRoom/PressReleases/6429-12)
+- [European Commission - Regulation on Short Selling and Credit Default Swaps - Frequently asked questions](https://ec.europa.eu/commission/presscorner/detail/en/memo_11_713)
+- [ESMA finalises MiFID II's derivatives trading obligation](https://www.esma.europa.eu/press-news/esma-news/esma-finalises-mifid-ii’s-derivatives-trading-obligation) (2017)
+- [ESMA - Short Selling](https://www.esma.europa.eu/esmas-activities/markets-and-infrastructure/short-selling)
+
+### The AIG case
+
+- [U.S Department of the Treasury - AIG](https://home.treasury.gov/data/troubled-assets-relief-program/aig/status)
+- [Wikipedia - American International Group](https://en.wikipedia.org/wiki/American_International_Group)
+
+### Drafting aid
+
+- ChatGPT with the input "Write me an article about credit default swap. Talk also about the risk and if it is possible to put it on the blockchain"
 
 ### Related articles
 
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
+- [How to build a blockchain oracle]({{site.url_complet}}/2024/04/16/build-blockchain-oracle/)
 - [Building a Compliant EU Money Market Fund Portfolio — Eligible Assets, Diversification Limits, Credit Assessment and WAM/WAL]({{site.url_complet}}/2026/10/01/eu-money-market-fund-portfolio-construction-limits/)
 - [QuantLib - Architecture of the Open-Source Quantitative Finance Library, with Python and C++ Examples]({{site.url_complet}}/2026/11/18/quantlib-architecture-pricing-library/)
+- [Insuring Composable DeFi - First-Loss Capital Along the Attack Graph]({{site.url_complet}}/2026/07/02/defi-composable-first-loss-capital-insurance/)

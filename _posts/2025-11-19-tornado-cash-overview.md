@@ -2,12 +2,12 @@
 layout: post
 title: Tornado Cash Circuits - Overview
 date:   2025-11-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 locale: en-GB
 lang: en
 categories: blockchain ZKP solidity
 tags: solidity ethereum smart-contract
-description: Tornado Cash is one of Ethereum’s pioneering privacy protocols build on zk-SNARK and Circom zero-knowledge circuits.
+description: "How Tornado Cash's Circom circuits prove a deposit without revealing it: Pedersen commitments, a MiMC Merkle tree, nullifier hashes and Groth16."
 isMath: false
 image: /assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_deposit.drawio.png
 ---
@@ -45,7 +45,7 @@ Tornado Cash uses a set of **Circom ZK-SNARK circuits** to prove several essenti
 - The prover knows the secret values that created the deposit commitment
 - (Optionally) In anonymity mining, the circuit can also prove how long a note remained in the pool
 
-These capabilities let users obscure the link between their deposit and withdrawal — without trusting an intermediary.
+These capabilities let users obscure the link between their deposit and withdrawal without trusting an intermediary.
 
 ------
 
@@ -70,7 +70,7 @@ To build the circuits, Tornado Cash uses two essential tools:
 
 ### R1CS: The mathematical backbone
 
-Circom compiles circuits into an **R1CS (Rank-1 Constraint System)** — a set of polynomial-like equations that the prover must satisfy. Each user input must generate a solution vector that satisfies every constraint.
+Circom compiles circuits into an **R1CS (Rank-1 Constraint System)**, a set of polynomial-like equations that the prover must satisfy. Each user input must generate a solution vector that satisfies every constraint.
 
 ### QAP: Polynomial transformation
 
@@ -79,7 +79,7 @@ The R1CS is converted into a **Quadratic Arithmetic Program**, allowing all cons
 ### Witness generation
 
 A **witness** is the complete set of intermediate values the circuit computes internally.
- The prover generates a witness from their private and public inputs — but only a tiny part of this becomes public.
+ The prover generates a witness from their private and public inputs, but only a tiny part of this becomes public.
 
 This makes the proof both valid and private.
 
@@ -95,7 +95,7 @@ Handles the privacy-preserving deposit system:
 
 - Users generate a **Pedersen commitment** from two secrets (a nullifier and a secret).
 - This commitment is inserted into a special **MiMC-based Merkle tree**.
-- No proof is generated at deposit time — only during withdrawal.
+- No proof is generated at deposit time, only during withdrawal.
 
 ### Anonymity Mining Circuits
 
@@ -105,7 +105,7 @@ Extend the core logic by proving how many blocks a note stayed deposited, reward
 
 ## Deposit Mechanics: Commitments and Merkle Trees
 
-![tornado_cash_deposit.drawio]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_deposit.drawio.png)
+![Deposit flow: the nullifier and the secret, computed locally, form a Pedersen commitment that the deposit function hashes with MiMC and inserts into the Merkle tree]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_deposit.drawio.png)
 
 ### Pedersen Commitments
 
@@ -114,12 +114,12 @@ A deposit commitment is created from two 31-byte random values:
 1. **Nullifier** – later used to prevent double withdrawals
 2. **Secret** – protects the user’s anonymity
 
-These are concatenated and **Pedersen hashed** into a point on the Baby Jubjub elliptic curve — chosen because it is efficient inside SNARK circuits.
+These are concatenated and **Pedersen hashed** into a point on the Baby Jubjub elliptic curve, chosen because it is efficient inside SNARK circuits.
 
 ### MiMC Merkle Tree
 
 All commitments live inside a Merkle tree whose nodes are hashed using **MiMC**, a ZK-friendly hash.
- The contract stores a rolling history of **100 recent roots**, used later for withdrawal proofs.
+ According to the documentation, the contract stores a rolling history of **100 recent roots**, used later for withdrawal proofs (the `tornado-core` contract code gives a different value, see [Gaps](#gaps)).
 
 Here are the circuits:
 
@@ -142,13 +142,12 @@ template HashLeftRight() {
 }
 ```
 
-Takes **two inputs**: `left` and `right`
+The template:
 
-Feeds them into a **MiMC sponge hasher** as a 2-element input array
-
-Sets the MiMC key `k` to **0**, because Tornado Cash uses MiMC with a zero key
-
-Returns the resulting hash
+- takes **two inputs**, `left` and `right`;
+- feeds them into a **MiMC sponge hasher** as a 2-element input array;
+- sets the MiMC key `k` to **0**, because Tornado Cash uses MiMC with a zero key;
+- returns the resulting hash.
 
 #### DualMux
 
@@ -266,7 +265,7 @@ This recomputes the Merkle parent node.
 
 
 
-3. fiinal check: does computed root = provided root?
+3. Final check: does the computed root equal the provided root?
 
 ```
 root === hashers[levels - 1].hash;
@@ -372,9 +371,11 @@ Source: [github.com/tornadocash - withdraw.circom](https://github.com/tornadocas
 
 ### Summary tab
 
-Here’s a compact summary table of all **signals and variables** in the Circom code you provided:
+The two tables below summarise the **signals and variables** of the Circom code above, template by template.
 
 #### CommitmentHasher
+
+The first table lists the signals and components of the template that turns the two secrets into the commitment and the nullifier hash.
 
 | **Signal / Variable** | **Type**  | **Scope**        | **Description / Purpose**                            |
 | --------------------- | --------- | ---------------- | ---------------------------------------------------- |
@@ -390,6 +391,8 @@ Here’s a compact summary table of all **signals and variables** in the Circom 
 ------
 
 #### Withdraw
+
+The second table lists the signals of the main template; the `Type` column shows which values stay private and which are public inputs of the proof.
 
 | **Signal / Variable** | **Type**      | **Scope** | **Description / Purpose**                                    |
 | --------------------- | ------------- | --------- | ------------------------------------------------------------ |
@@ -432,7 +435,7 @@ Confirms the nullifier is valid and matches the user’s original commitment.
 
 #### 2. Merkle Path Validity
 
-Proves the user’s commitment exists *somewhere* in the Merkle tree whose root is publicly known — without showing where.
+Proves the user’s commitment exists *somewhere* in the Merkle tree whose root is publicly known, without showing where.
 
 #### 3. Integrity of Withdrawal Parameters
 
@@ -452,7 +455,7 @@ If all checks pass, the withdrawal succeeds.
 
 ------
 
-## Why These Circuits Matter
+## Properties the Circuits Provide
 
 Tornado Cash’s circuits enable:
 
@@ -469,19 +472,35 @@ This combination makes Tornado Cash a foundational example of privacy engineerin
 
 ## Conclusion
 
-Tornado Cash’s circuit architecture transforms zero-knowledge cryptography into a practical, permissionless privacy tool. By combining Circom circuits, Pedersen commitments, MiMC hashing, and Groth16 proofs, it creates a system where users can prove they deposited funds — without ever revealing which deposit belongs to them.
+Tornado Cash turns zero-knowledge proofs into a non-custodial privacy tool on Ethereum: by combining Circom circuits, Pedersen commitments, MiMC hashing and Groth16 proofs, it lets a user prove that they deposited funds without revealing which deposit is theirs.
 
-The result is one of the most influential and technically sophisticated privacy protocols in the blockchain ecosystem.
+- **Deposit.** The user picks two 31-byte random values, a nullifier and a secret, and their Pedersen hash becomes a leaf of a MiMC Merkle tree; no proof is generated at deposit time.
+- **Withdrawal proof.** The `Withdraw` circuit proves three things: the public nullifier hash matches the nullifier inside the commitment, the commitment is a leaf under a known root, and the recipient, relayer, fee and refund are bound to the proof by squared signals.
+- **Contract checks.** The `withdraw` function checks that the fee does not exceed the denomination, that the nullifier hash was never spent and that the root is a recent one, then lets the Groth16 verifier check the proof against the public inputs.
+- **Proof system.** Circom compiles the circuit to R1CS, which becomes a QAP, and Groth16 gives small proofs that are cheap to verify on-chain, at the cost of a trusted setup per circuit.
+- **Limits.** The circuits hide which leaf is spent, but deposits and withdrawals of the same amount close in time can still be matched by an observer.
+
+These properties make Tornado Cash a common reference point for privacy engineering on Ethereum.
 
 ### Summary schema
 
-Here is a summary from the documentation:
+The diagram summarises the conclusion: the deposit that creates a leaf, the inputs and the three statements of the withdrawal proof, the checks the contract runs before releasing funds, and the limits that remain.
 
-![tornado_cash_diagram]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_diagram.png)
+![Summary of Tornado Cash: a Pedersen commitment of the nullifier and secret becomes a Merkle leaf, the withdrawal proof binds root, nullifier hash and relayer parameters, and the contract checks fee, nullifier, root and proof]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado-cash-overview-conclusion.png)
+
+The documentation gives its own summary of the deposit and withdrawal steps:
+
+![Tornado Cash documentation summary: a MiMC Merkle tree of Pedersen(nullifier, secret) leaves with a history of the last N roots, labelled 16 levels, next to the deposit and withdrawal steps]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_diagram.png)
+
+The deposit flow, shown earlier in the article, is also the article's cover image:
+
+![Deposit flow: the nullifier and the secret, computed locally, form a Pedersen commitment that the deposit function hashes with MiMC and inserts into the Merkle tree]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado_cash_deposit.drawio.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the proof-system vocabulary to the names of the Tornado Cash circuit components.
 
 | Term | Definition |
 |------|------------|
@@ -500,13 +519,68 @@ Here is a summary from the documentation:
 | **MiMC** | The ZK-friendly hash used for the nodes of the deposit Merkle tree, here as a sponge with a zero key. |
 | **Merkle path** | The sibling nodes (`pathElements`) and the left/right selectors (`pathIndices`) that link a leaf to the root. |
 | **DualMux** | The circuit template that swaps two inputs when its selector bit is 1, so each level is hashed in the right order. |
-| **Root history** | The rolling list of the 100 most recent Merkle roots kept by the contract, any of which a withdrawal proof may use. |
+| **Root history** | The rolling list of recent Merkle roots kept by the contract (100 according to the documentation), any of which a withdrawal proof may use. |
 | **Nullifier** | One of the two secret values of a deposit note, whose hash is revealed at withdrawal to prevent a second withdrawal. |
 | **Nullifier hash** | The public Pedersen hash of the nullifier; the contract rejects a withdrawal whose nullifier hash was already spent. |
 | **Relayer** | The party that submits a withdrawal for the user; its address, fee and refund are public inputs bound to the proof. |
 | **Anonymity mining** | An extension of the circuits that proves how many blocks a note stayed deposited, to reward users who keep funds locked longer. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: Why is no proof generated when a user deposits?**
+
+A deposit only adds the user's commitment, the Pedersen hash of the nullifier and the secret, as a new leaf of the Merkle tree. There is nothing to prove at that point: the deposit transaction is public and its sender is known. The proof is needed only at withdrawal, when the user must show that one of the leaves is theirs without saying which one.
+
+**Q: What prevents the same deposit from being withdrawn twice?**
+
+The nullifier hash. Two mechanisms work together:
+
+- The circuit recomputes the Pedersen hash of the private nullifier and constrains it to equal the public `nullifierHash`, so the proof is tied to the nullifier inside the commitment.
+- The contract records every nullifier hash it has accepted in its `nullifierHashes` mapping and rejects a withdrawal whose nullifier hash is already there.
+
+A second withdrawal of the same note would have to reveal the same nullifier hash, and the contract would refuse it.
+
+**Q: The recipient, relayer, fee and refund take part in no computation. Why does the circuit square them?**
+
+They are public inputs, and the circuit adds the constraints `recipientSquare <== recipient * recipient` and the like so that each of them appears in at least one constraint. The proof is then valid only for those exact values: a relayer who changed the recipient or raised the fee would invalidate the proof. The code comment explains that squares are used so the optimizer does not remove the constraints.
+
+**Q: What does the constraint `s * (1 - s) === 0` in `DualMux` guarantee?**
+
+It forces the selector `s` to be 0 or 1, because the product is zero only for those two values. With a boolean selector, the two output formulas give either `[in[0], in[1]]` or `[in[1], in[0]]`, which is the left or right ordering the next hash of the Merkle path needs. Without the constraint, `s` could take any field value and the outputs would in general be neither ordering.
+
+**Q: Why does Tornado Cash hash with MiMC and Pedersen rather than SHA-256?**
+
+Inside a circuit, the cost of a hash is its number of constraints. SHA-256 works on bits and needs many constraints, while MiMC and Pedersen are built from field operations and stay cheap to prove. Pedersen hashes the 496 bits of the nullifier and the secret into a point of the Baby Jubjub curve, and MiMC hashes each pair of nodes of the Merkle tree.
+
+**Q: How does the Circom code of the `Withdraw` circuit end up being checked by a smart contract?**
+
+The path has four steps:
+
+- Circom compiles the circuit into an R1CS and a witness generator.
+- The R1CS is turned into a QAP, so that all constraints can be checked at once.
+- The trusted setup, run with snarkjs, produces the proving key and the verifying key, and the verification side is generated as Solidity code in the contract `Verifier.sol`.
+- At withdrawal, the user computes the witness and a Groth16 proof off-chain, and the `withdraw` function passes the proof and the public inputs to `verifier.verifyProof`.
+
+**Q: Does Tornado Cash make a deposit impossible to link to its withdrawal?**
+
+No. The circuits hide which leaf a withdrawal spends, but the amounts and times of deposits and withdrawals stay public. If one address deposits 100 ether and another withdraws the same amount the next day, an observer can guess that the same person is behind both; the SlowMist article cited above describes how funds laundered through Tornado Cash are tracked this way.
+
+## Gaps
+
+The article summarises the Tornado Cash documentation and was not checked line by line against the deployed contracts; the points below are left open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The body gives a history of 100 recent roots from the documentation, while `MerkleTreeWithHistory.sol` in the cited repository defines `ROOT_HISTORY_SIZE = 30`. Both are right for different versions: the constant was 100 until commit [3ad6345](https://github.com/tornadocash/tornado-core/commit/3ad6345) ("optimize sloads", 2021-03-11, accessed 2026-12-29) lowered it to 30, and the documentation describes the earlier code. Which value a given deployed pool uses was not checked. | The size sets how old a root a withdrawal proof may still use: with 30 roots, a proof built against a root goes stale after 30 further deposits. | `ROOT_HISTORY_SIZE` on the verified source of the deployed pool in question. |
+| The documentation's summary diagram labels the tree with 16 levels, while `withdraw.circom` instantiates `Withdraw(20)`. The diagram reflects an earlier version: commit [1515959](https://github.com/tornadocash/tornado-core/commit/1515959a01c47fcc9243e411899c3facb81d7b52) ("change tree depth to 20", 2019-12-11, accessed 2026-12-29) changed `Withdraw(16)` to `Withdraw(20)` and `MERKLE_TREE_HEIGHT` from 16 to 20, and the text of the [Tornado Cash documentation](https://github.com/tornadocash/docs/blob/en/circuits/core-deposit-circuit.md) (undated, accessed 2026-12-29) says the deposit contracts are deployed with 20 levels. | The depth fixes the number of deposits a pool can hold ($$2^{20}$$, or 1,048,576, at 20 levels) and the length of every Merkle path. | The `levels` constructor argument of the deployed pool in question. |
+| A code comment in `withdraw.circom` says the binding of the relayer parameters "only takes 2 constraints", but the code adds four squared signals. The comment dates from commit [1498c3a](https://github.com/tornadocash/tornado-core/commit/1498c3a) (2019-08-02), when only `receiver` and `fee` were squared; commit [a533ad9](https://github.com/tornadocash/tornado-core/commit/a533ad9) (2020-04-28, both accessed 2026-12-29) added the `relayer` and `refund` squares without updating it, so the code's four constraints are the current count. | A reader counting constraints from the comment gets the wrong number. | The current [withdraw.circom](https://github.com/tornadocash/tornado-core/blob/1ef6a26/circuits/withdraw.circom). |
+| The anonymity mining circuits are described in one sentence and their code is not shown. | The claim that they prove how long a note stayed deposited is not traced to a circuit. | The `tornado-anonymity-mining` repository of the tornadocash GitHub organisation (not cited in the article; no URL checked). |
+| The article states that Groth16 needs a trusted setup but does not say who ran the Tornado Cash ceremony or how. | The soundness of every withdrawal proof rests on that setup. | The ceremony section of the [Tornado Cash Whitepaper](https://berkeley-defi.github.io/assets/material/Tornado%20Cash%20Whitepaper.pdf) and the [Tornado Cash documentation](https://github.com/tornadocash/docs/blob/en/circuits/core-deposit-circuit.md). |
+| The list of checks in the `withdraw` function is summarised from the documentation, not read from the code in full. | The order of the checks and the handling of the refund are not described. | `withdraw` in [Tornado.sol](https://github.com/tornadocash/tornado-core/blob/master/contracts/Tornado.sol). |
+| The prerequisites (Circom's `<==` and `===` operators, the destruction of the setup randomness, the role of the relayer) are general background, not taken from a cited source. | A wrong prerequisite misleads the reader before the body starts. | The Circom language documentation and the [Tornado Cash documentation](https://github.com/tornadocash/docs/blob/en/circuits/core-deposit-circuit.md). |
+| The article does not quantify how often deposits and withdrawals can be linked by amount and timing. | The unlinkability property depends on the size of each pool's anonymity set. | [SlowMist AML: Tracking funds laundered by Tornado Cash](https://slowmist.medium.com/slowmist-aml-tracking-funds-laundered-by-tornado-cash-3a0e1f637054). |
+
+## References
 
 - [Tornado cash github](https://github.com/tornadocash/tornado-core/)
 - [github.com/tornadocash - Tornado.sol](https://github.com/tornadocash/tornado-core/blob/master/contracts/Tornado.sol)
@@ -520,3 +594,6 @@ Here is a summary from the documentation:
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
 - [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)
 - [RAILGUN: Privacy Infrastructure for DeFi]({{site.url_complet}}/2025/10/28/railgun-overview/)
+- [Pedersen Hash Function Overview]({{site.url_complet}}/2024/05/07/pedersen-hash-function/)
+- [Solidity Verifier Contract - Security Checklist]({{site.url_complet}}/2025/11/28/solidity-verifier-contract-security-checklist/)
+- [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)

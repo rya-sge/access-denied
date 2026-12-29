@@ -2,7 +2,7 @@
 layout: post
 title: "Ethereum Upgrade Pectra - Overview"
 date:  2025-05-02
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum
@@ -33,7 +33,9 @@ The article relies on the following mechanisms without developing them:
 - **System contract.** A contract at a fixed address that the protocol itself calls at the start or end of each block, with no user transaction. Dencun introduced the first one (the beacon block roots of [EIP-4788](https://eips.ethereum.org/EIPS/eip-4788)); Pectra adds three.
 - **Calldata token.** The unit in which calldata is priced: one token per zero byte, four per non-zero byte.
 
-## Pectra at a glance
+## The ten core EIPs
+
+The table lists the ten core EIPs of EIP-7600 with the layer each one changes; "Both" marks an EIP that needs a change in the execution and the consensus clients.
 
 | EIP | Title | Layer | In one sentence |
 |---|---|---|---|
@@ -170,11 +172,36 @@ Pectra, activated on mainnet on 2025-05-07, changed three things:
 
 EIP-2537 and EIP-2935 add BLS12-381 precompiles and an 8,191-block hash history to the EVM. The next upgrade, [Ethereum Upgrade Fusaka - Overview]({{site.url_complet}}/2026/10/23/ethereum-fusaka-upgrade-overview/), continued the capacity work with PeerDAS and a per-transaction gas cap.
 
+The diagram summarises the three groups of changes, the EIPs in each and the effect the body attributes to them:
+
+```mermaid
+flowchart LR
+    P["Pectra, mainnet 2025-05-07"] --> A["Accounts"]
+    P --> V["Validators"]
+    P --> C["Capacity"]
+    P --> E["EVM additions"]
+    A --> A1["EIP-7702: EOA delegates to contract code,<br/>25,000 gas per authorization"]
+    A1 --> A2["Batching and sponsorship;<br/>an EOA may now have code"]
+    V --> V1["EIP-7251: up to 2,048 ETH, consolidation"]
+    V --> V2["EIP-7002: exits from the withdrawal address"]
+    V --> V3["EIP-6110: deposits read on chain"]
+    V1 --> R["EIP-7685 request channel"]
+    V2 --> R
+    V3 --> R
+    V --> V4["EIP-7549: aggregation across committees"]
+    C --> C1["EIP-7691: blob target 6, maximum 9"]
+    C --> C2["EIP-7623: calldata floor of 10 or 40 gas per byte"]
+    C2 --> C3["Maximum execution payload<br/>about 7.15 MB to about 0.72 MB"]
+    E --> E1["EIP-2537: BLS12-381 precompiles<br/>EIP-2935: 8,191-block hash history"]
+```
+
 ![Mindmap of the Pectra upgrade covering EIP-7702 account delegation, the staking EIPs 6110, 7002, 7251 and 7549 with EIP-7685 requests, blob and calldata capacity, the BLS12-381 precompiles and block hash history]({{site.url_complet}}/assets/article/blockchain/ethereum/2025-05-02-ethereum-pectra-upgrade-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the upgrade's names to the constants of each EIP.
 
 | Term | Definition |
 |------|------------|

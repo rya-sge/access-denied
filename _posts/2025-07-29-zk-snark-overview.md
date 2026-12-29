@@ -2,7 +2,7 @@
 layout: post
 title: "Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs"
 date:   2025-07-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography blockchain ZKP
@@ -10,6 +10,7 @@ tags: zeroknowledge zkp zk-snark
 description: This article explains the cryptography behind zk-SNARKs and compares them to other zero-knowledge proofs like STARKs and Bulletproofs.
 image: /assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark.drawio.png
 isMath: true
+isMermaid: true
 ---
 
 zk-SNARK stands for **Zero-Knowledge Succinct Non-Interactive Argument of Knowledge**. 
@@ -18,7 +19,7 @@ They were introduced in a [2012 paper](https://dl.acm.org/doi/10.1145/2090236.20
 
 It is a cryptographic technique that allows one party, the prover, to prove to another party, the verifier, that they know a piece of information, such as a secret key, without revealing the information itself. 
 
-Zero-Knowledge  Proof are widely used in blockchain technology to enhance privacy and/or scalability.
+Zero-knowledge proofs are widely used in blockchain technology to enhance privacy and/or scalability.
 
 **Core properties:**
 
@@ -42,7 +43,7 @@ The article assumes the following notions, which it uses without developing them
 
 
 
-![zk-snark.drawio]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark.drawio.png)
+![zk-SNARK pipeline: a computation is compiled into a circuit, then R1CS constraints, then a QAP, which the zk-SNARK algorithm turns into a proof]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark.drawio.png)
 
 ------
 
@@ -52,7 +53,7 @@ The article assumes the following notions, which it uses without developing them
 
 ZK-SNARK is the result of several different innovation in the field of ZK, notably:
 
-- Zero-knowledge interactive proof systems ("The Knowledge Complexity of Interactive Proof Systems”, 1989).)
+- Zero-knowledge interactive proof systems ("The Knowledge Complexity of Interactive Proof Systems", 1989)
 - Non-interactive zero-knowledge (NIZK) proofs (NONINTERACTIVE ZERO-KNOWLEDGE (1991, pp. 1084–1118))
 - reducing the size of the proof sent.
 - make proofs constant size
@@ -73,29 +74,29 @@ zk-SNARKs work by transforming computations into arithmetic circuits. Each compu
 
 A function `f(x)` is represented as a sequence of arithmetic operations (additions and multiplications). Each gate has constraints on its inputs and output.
 
-An arithemetic circuit is:
+An arithmetic circuit is:
 
 - Direct acyclic graph (DAG) where 
   - internal nodes are labeled +,-, or x
   - Inputs are labeled 1,x1, ....,xn
-- Defines an n-variate polynomial with an evualation recipe
+- Defines an n-variate polynomial with an evaluation recipe
 - Fix a finite Field 
 
 $$
 \begin{aligned}
-F = {0,..., p-1} ~for~some~prime~p >2
+F = \{0, \dots, p-1\} ~for~some~prime~p >2
 \end{aligned}
 $$
 
 
 $$
 \begin{aligned}
-C: F^n - >F
+C: F^n \to F
 \end{aligned}
 $$
 Example:
 
-![zk-snark-arithmetic-circuit.drawio]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-arithmetic-circuit.drawio.png)
+![Arithmetic circuit for x1(x1 + x2 + 1)/(x2 - 1): inputs x1, x2 and 1 feed an addition gate and a subtraction gate, whose outputs feed a final gate]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-arithmetic-circuit.drawio.png)
 
 Reference: [rdi.berkeley.edu - Lecture2-2023.pdf](https://rdi.berkeley.edu/zk-learning/assets/Lecture2-2023.pdf), page 18
 
@@ -104,7 +105,7 @@ Reference: [rdi.berkeley.edu - Lecture2-2023.pdf](https://rdi.berkeley.edu/zk-le
 - An unstructured circuit: a circuit with arbitrary wires 
 - A structured circuit
 
-![zk-snark-structured-circuit.drawio]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-structured-circuit.drawio.png)
+![Structured circuit: the input passes through a chain of identical steps M, like steps of a virtual machine, before reaching the output]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-structured-circuit.drawio.png)
 
 M is often called virtual Machine (VM) -- one step of a processor
 
@@ -126,7 +127,7 @@ where
 
 - w is a secret witness in `F^m`
 
-![zk-snark-NARK.drawio]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-NARK.drawio.png)
+![Preprocessing NARK: the prover takes pp, the public statement x and the secret witness w and sends a proof that C(x, w) = 0 to the verifier, who uses vp and x to accept or reject]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-NARK.drawio.png)
 
 Reference: [rdi.berkeley.edu - Lecture2-2023.pdf](https://rdi.berkeley.edu/zk-learning/assets/Lecture2-2023.pdf), page 21
 
@@ -141,7 +142,7 @@ A succinct preprocessing NARK is a triple (S, P, V):
 
 $$
 \begin{aligned}
-len(PI) = sublinear(|w|)
+len(\pi) = sublinear(|w|)
 \end{aligned}
 $$
 
@@ -151,14 +152,14 @@ $$
 
 $$
 \begin{aligned}
-time(V) = O_\lambda(|x|), sublinera(|C|)
+time(V) = O_\lambda(|x|, sublinear(|C|))
 \end{aligned}
 $$
 
-Example sublinera function
+Example of a sublinear function:
 $$
 \begin{aligned}
-f(n) = \sqrt(n)
+f(n) = \sqrt{n}
 \end{aligned}
 $$
 
@@ -183,7 +184,7 @@ $$
 
 $$
 \begin{aligned}
-time(V) = O_\lambda(|x|), log(|C|)
+time(V) = O_\lambda(|x|, log(|C|))
 \end{aligned}
 $$
 
@@ -197,13 +198,13 @@ The Trusted Setup is the step where the parameters are generated. These paramete
 
 Recall setup for circuit C: S(C) -> public parameters (Sp, Sv)
 
-![zk-snark-preprocessing-setup]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-preprocessing-setup.png)
+![Three types of setup ranked from worst to best: trusted setup per circuit, trusted but universal (updatable) setup split into S_init and S_index, and transparent setup with no secret data]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark-preprocessing-setup.png)
 
 #### Trusted setup per circuit
 
-S(C) uses data that must be kept secrets
+S(C) uses data that must be kept secret.
 
-If the trusted setup is compromises => can prove false statements
+If the trusted setup is compromised, the prover can prove false statements.
 
 
 
@@ -213,7 +214,7 @@ If the trusted setup is compromises => can prove false statements
 
 $$
 \begin{aligned}
-S = (S_{init}, S_{pre})
+S = (S_{init}, S_{index})
 \end{aligned}
 $$
 
@@ -324,11 +325,13 @@ Enables proving identity attributes (e.g., age or citizenship) without revealing
 
 --> To do 
 
-### Atzec - Plonk
+### Aztec - Plonk
 
 ------
 
 ## Comparison with Other Zero-Knowledge Systems
+
+The table compares zk-SNARKs with zk-STARKs and Bulletproofs on proof size, verification speed, setup, scalability and resistance to quantum attacks.
 
 | **Feature**            | **zk-SNARK**                         | **zk-STARK**                      | **Bulletproofs**                  |
 | ---------------------- | ------------------------------------ | --------------------------------- | --------------------------------- |
@@ -378,7 +381,7 @@ Reference: [zokrates.github.io - proving_schemes.html](https://zokrates.github.i
 - A general approach to constructing a trusted setup SNARK: [Succinct Non-Interactive Arguments via Linear Interactive Proofs](https://eprint.iacr.org/2012/718)
 - [The Groth’16 SNARK](https://eprint.iacr.org/2016/260)
 - The [Plonk](https://eprint.iacr.org/2019/953) preprocessing universal SNARK. See also [this writeup](https://vitalik.ca/general/2019/09/22/plonk.html).
-- The [Marlin](https://eprint.iacr.org/2019/1047)preprocessing universal SNARK.
+- The [Marlin](https://eprint.iacr.org/2019/1047) preprocessing universal SNARK.
 - The [Spartan SNARK](https://eprint.iacr.org/2019/550) using multilinear polynomials. So also [this improvement](https://eprint.iacr.org/2020/1275).
 - [STARK](https://aszepieniec.github.io/stark-anatomy/): a post-quantum transparent proof system, a tutorial.
 - https://drive.google.com/file/d/123zkBhJqti2rQeqKGobxYD3UPQwAD_46/view
@@ -403,14 +406,6 @@ Reference: [zkplabs - Introduce PLONK: Revolutionizing ZK-SNARK Technology for E
 
 ------
 
-#### Conclusion
-
-zk-SNARKs enables privacy-preserving, efficient, and scalable solutions across various domains. 
-
-However, the reliance on trusted setups and their vulnerability to quantum computers are notable challenges. zk-STARKs and Bulletproofs offer alternatives with distinct trade-offs.
-
-Future advancements in quantum-resistant algorithms and decentralized trusted setups will likely be the main point for the evolution of zk-SNARKs.
-
 ## Library
 
 See my article for more details: [Overview of Zero-Knowledge development framework](https://rya-sge.github.io/access-denied/2024/06/10/zero-knowledge-development-framework/)
@@ -419,13 +414,48 @@ See my article for more details: [Overview of Zero-Knowledge development framewo
 | --------------------------------------------------- | ------------ | -------- | ------------------------------------------------------------ |
 | [zokrates](https://zokrates.github.io/)             |              | Rust     | ZoKrates is a toolbox for zkSNARKs on Ethereum. It helps you use verifiable computation in your DApp, from the specification of your program in a high level language to generating proofs of computation to verifying those proofs in Solidity. |
 | [Gnark](https://github.com/ConsenSys/gnark)         | Consensys    | Go       | `gnark` is a fast [zk-SNARK](https://docs.gnark.consensys.io/Concepts/zkp) library that offers a [high-level API](https://docs.gnark.consensys.io/HowTo/write/circuit_api) to design [circuits](https://docs.gnark.consensys.io/Concepts/circuits). |
-| [rapidsnark](https://github.com/iden3/rapidsnark))  | iden3        | C++      | Rapidsnark is a fast zkSNARK prover, that generates proofs for circuits created with circom and snarkjs. |
+| [rapidsnark](https://github.com/iden3/rapidsnark)  | iden3        | C++      | Rapidsnark is a fast zkSNARK prover, that generates proofs for circuits created with circom and snarkjs. |
 | [Nova](https://github.com/microsoft/Nova)           | Microsoft    | Rust     | Nova is a high-speed recursive SNARK , and a recursive SNARK enables producing proofs that prove statements about prior proofs). |
 | [Plonky2](https://github.com/0xPolygonZero/plonky2) | Polygon Zero | Rust     | SNARK implementation based on techniques from PLONK and FRI. |
+
+## Conclusion
+
+A zk-SNARK lets a prover convince a verifier with one short message, and the article has shown which steps produce that proof and what each choice of setup costs:
+
+- **From computation to polynomials.** The computation is written as an arithmetic circuit over a finite field, then encoded as a QAP, where a valid computation is exactly one for which $$A(x) \cdot B(x) - C(x)$$ is a multiple of the vanishing polynomial $$Z(x)$$. Pairings, with $$e(aP, bQ) = e(P, Q)^{ab}$$, check this relation on hidden values.
+- **Succinctness has a precise meaning.** The proof is sublinear in the witness size and verification is sublinear in the circuit size; a strongly succinct scheme brings both down to logarithmic in the circuit size.
+- **The setup decides whom one must trust.** With a setup per circuit (Groth16), whoever learns the setup's secret can prove false statements. A universal and updatable setup (PLONK, Marlin) runs one ceremony for every circuit up to a maximum size and stays secure if one participant is honest. A transparent setup (zk-STARK, Bulletproofs) uses no secret at all.
+- **Not every application needs zero knowledge.** zkRollups and zkBridge use the proof only to outsource verification to the layer-1 chain, while Zcash (Orchard with Halo 2), Tornado Cash and Aleo use it to hide transaction data. Mina's Pickles shows that recursion keeps a chain's proof at a fixed size.
+- **The comparison is a trade between size and assumptions.** zk-SNARK proofs are the smallest and fastest to verify, while zk-STARKs have larger proofs, need no trusted setup and rest on hash functions; Bulletproofs need no trusted setup either, but their verification time grows linearly.
+- **Pairing-based SNARKs are exposed to quantum computers.** Their security rests on elliptic-curve discrete logarithms, which Shor's algorithm breaks, so systems built on them will have to move to a quantum-secure proof system such as a hash-based zk-STARK.
+
+The diagram summarises these claims: the path from a computation to a proof, then the three kinds of setup with what each one costs, and the quantum exposure that separates pairing-based SNARKs from hash-based STARKs.
+
+```mermaid
+flowchart TD
+    A["Computation"] --> B["Arithmetic circuit over a finite field"]
+    B --> C["QAP: A·B − C = h·Z"]
+    C --> D["Pairing check on hidden values"]
+    D --> E["Short proof, one message"]
+    E --> F{"Which setup?"}
+    F --> G["Trusted per circuit: Groth16"]
+    F --> H["Universal and updatable: PLONK, Marlin"]
+    F --> I["Transparent: zk-STARK, Bulletproofs"]
+    G --> G1["Leaked secret means false proofs"]
+    H --> H1["One ceremony, one honest participant suffices"]
+    I --> I1["No secret, larger proofs or linear verification"]
+    G1 --> Q["Pairing-based: broken by Shor's algorithm"]
+    H1 --> Q
+    I --> R["zk-STARK: hash-based, quantum-resistant"]
+```
+
+![zk-SNARK pipeline: a computation is compiled into a circuit, then R1CS constraints, then a QAP, which the zk-SNARK algorithm turns into a proof]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zk-snark/zk-snark.drawio.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the zero-knowledge vocabulary to the setup types and the proof systems it compares.
 
 | Term | Definition |
 |------|------------|
@@ -450,7 +480,58 @@ See my article for more details: [Overview of Zero-Knowledge development framewo
 | **zk-STARK** | A transparent proof system based on hash functions, believed resistant to quantum attacks, with larger proofs than zk-SNARKs. |
 | **Recursive SNARK** | A SNARK that proves statements about earlier proofs, as in Mina's Pickles or Microsoft's Nova, so the final proof stays small. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: What does each letter of zk-SNARK guarantee?**
+
+*Zero-knowledge*: the proof reveals nothing beyond the validity of the statement. *Succinct*: the proof is short and quick to verify, sublinear in the witness size for the proof and sublinear in the circuit size for verification. *Non-interactive*: the prover sends a single message, with no back-and-forth with the verifier. *Argument of knowledge*: a prover who convinces the verifier must know a valid witness, which is the knowledge soundness property.
+
+**Q: What is the difference between a SNARK and a zk-SNARK, and when is the "zk" not needed?**
+
+A SNARK is a NARK (complete and knowledge sound) whose proofs are succinct; a zk-SNARK is a SNARK that is also zero-knowledge. Outsourcing computation does not need the zero-knowledge part: in a zkRollup or a zkBridge, the layer-1 chain only needs to check that a batch was processed correctly or that a consensus was reached. Private transactions on a public blockchain, as in Zcash or Tornado Cash, need it.
+
+**Q: In a QAP, why does the quotient polynomial $$h(x)$$ prove that the computation is correct?**
+
+The vanishing polynomial $$Z(x)$$ is zero at every point that encodes a constraint of the circuit. The polynomial $$A(x) \cdot B(x) - C(x)$$ is also zero at all those points exactly when every constraint is satisfied, and in that case $$Z(x)$$ divides it. The quotient $$h(x)$$ then exists, and the identity $$A(x) \cdot B(x) - C(x) = h(x) \cdot Z(x)$$ holds. A prover with an invalid computation cannot produce such an $$h(x)$$.
+
+**Q: What are the three kinds of setup, and which schemes use each?**
+
+The article distinguishes three:
+
+- **Trusted setup per circuit**: the setup $$S(C)$$ uses secret data, and anyone who learns it can prove false statements. Groth16 (G16) uses one.
+- **Trusted but universal (updatable) setup**: the secret does not depend on the circuit, so one ceremony serves every circuit up to a maximum size, and it stays secure if at least one participant is honest. PLONK and Marlin use one.
+- **Transparent setup**: $$S(C)$$ uses no secret data. zk-STARKs and Bulletproofs are transparent.
+
+**Q: Why are zk-SNARKs considered vulnerable to quantum computers while zk-STARKs are not?**
+
+Pairing-based zk-SNARKs rely on elliptic-curve pairings and on the hardness of the discrete logarithm, which Shor's algorithm solves on a large quantum computer. zk-STARKs are built from hash functions, for which no such attack is known, so they are considered quantum-resistant. The cost is a larger proof, $$O(\log^2 n)$$ in the comparison table instead of $$O(1)$$.
+
+**Q: How can Mina keep its blockchain small if every block adds history?**
+
+Mina uses Pickles, a recursive zk-SNARK: each new proof verifies the previous proof, which itself verified the one before it. Recursion does not increase the size of the proof, however many earlier proofs it covers, so a node checks one small proof instead of the whole history. Microsoft's Nova, listed in the libraries, is another recursive SNARK.
+
+**Q: A project needs short proofs for an Ethereum contract but cannot organise a ceremony for every circuit. What does the article suggest?**
+
+A universal and updatable setup, as in PLONK, fits that case: one ceremony is run once and reused for every circuit up to its maximum size, and the proofs stay those of a pairing-based SNARK.
+
+If no trusted setup is acceptable at all, a transparent system (a zk-STARK or Bulletproofs) removes it, at the cost of larger proofs or slower verification. PLONK can also swap its KZG commitment for FRI or DARK, which changes the trade-off between proof size and security assumptions.
+
+## Gaps
+
+The points below are not settled by the sources the article cites, or rest on a source that should be checked before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The comparison table and the quantum section were drafted with ChatGPT (see References) and their complexity figures carry no source. | $$O(1)$$, $$O(\log^2 n)$$, $$O(\log n)$$ and $$O(n)$$ are the numbers a reader is most likely to reuse. | Check each cell against [Chainlink, "zk-SNARKs vs zk-STARKs"](https://chain.link/education-hub/zk-snarks-vs-zk-starks) and [A Review of zk-SNARKs](https://arxiv.org/pdf/2202.06877). |
+| The comparison table rates Bulletproofs "partially resistant" to quantum attacks, while the scheme table rates them "no". The Bulletproofs paper settles what each word can mean: the proofs are only computationally binding under the discrete logarithm assumption, which a quantum adversary breaks, so such an adversary could prove a value outside the range; the commitments are perfectly hiding and the proofs perfect zero-knowledge, so committed values stay private even then (section 4.6). | For soundness the right answer is "no", as in the scheme table; "partially" holds only for privacy, which the comparison table does not say. | [Bünz et al., Bulletproofs, IEEE S&P 2018, ePrint 2017/1066](https://eprint.iacr.org/2017/1066) (accessed 2026-12-29), section 4.6, and the [Bulletproofs article on this site]({{site.url_complet}}/2024/08/13/bulletproof-zero-knowledge-proof/). |
+| The comparison table's Bulletproofs verification cell says both "Comparable" and "Slower O(n)". The Bulletproofs paper states that proof generation and verification times are linear in the bit length $$n$$ of the range (abstract), so "Slower O(n)" is the sourced value and "Comparable" is not. | The cell contradicts itself. | [Bünz et al., Bulletproofs, IEEE S&P 2018, ePrint 2017/1066](https://eprint.iacr.org/2017/1066) (accessed 2026-12-29), abstract and section 6. |
+| The scheme table gives GM17 the setup "No universal", and the text says ZoKrates gives G16, GM17 and Marlin a circuit-specific `setup`, while the same table calls Marlin universal. The ZoKrates page resolves this: its Universal column reads No for G16 and GM17 and Yes for Marlin, every scheme has a circuit-specific `setup`, and only universal schemes add a circuit-agnostic `universal-setup`, which is the only step that needs trust. Marlin's per-circuit `setup` therefore needs no new ceremony, while GM17's is a trusted setup per circuit. | Read alone, "No universal" and "circuit-specific setup" make Marlin look like it needs a ceremony per circuit. | [ZoKrates, Proving schemes](https://zokrates.github.io/toolbox/proving_schemes.html) (undated documentation page, accessed 2026-12-29). |
+| The two founding papers of the History list (1989 and 1991) are named without authors or links. | A reader cannot find them from the article. | Take the full citations from [A Review of zk-SNARKs](https://arxiv.org/pdf/2202.06877). |
+| The section "Who Use snark" is a placeholder ("To do") with an empty "Aztec - Plonk" subsection. | It is published as an unfinished section. | Write it or remove it; the PLONK paper is [eprint 2019/953](https://eprint.iacr.org/2019/953). |
+| PLONK's ability to swap KZG for FRI or DARK is sourced only to a vendor blog post. | It is the basis of the trade-off described in the PLONK section and the FAQ. | Check it in the [PLONK paper](https://eprint.iacr.org/2019/953). |
+| One entry of the Variant list is an unnamed Google Drive file. | A reader does not know what the document is before opening it, and the link may disappear. | Name the document or replace it with a public, stable source. |
+
+## References
 
 - Video
   - [ZK Whiteboard Sessions - Module One: What is a SNARK? by Dan Boneh](https://www.youtube.com/watch?v=h-94UhJLeck)
@@ -473,3 +554,6 @@ See my article for more details: [Overview of Zero-Knowledge development framewo
 - [The GKR Protocol — Delegating Computation with Interactive Proofs]({{site.url_complet}}/2026/06/19/gkr-protocol/)
 - [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)
 - [FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/)
+- [Poseidon Hash Function - Overview]({{site.url_complet}}/2025/05/27/poseidon-hash-function-overview/)
+- [Zero-Knowledge Proof Hacks — A Documented Record of Exploits and Vulnerabilities (2023–2026)]({{site.url_complet}}/2026/06/19/zkp-hacks-history/)
+- [Zero-Knowledge Proof Failures in Cross-Chain Bridges — Exploits, Vulnerabilities, and Bug Bounties]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/)

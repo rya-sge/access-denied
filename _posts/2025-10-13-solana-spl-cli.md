@@ -2,14 +2,15 @@
 layout: post
 title: Solana SPL token - Command
 date:   2025-10-13
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solana
 tags: solana spl-token token-2022 token
-description: Solana CLI and the spl-token tool allows to create tokens, configure authorities, manage accounts, and use advanced extensions introduced with Token-2022.
+description: "Reference of the spl-token command line on Solana: mint and token accounts, every command, the create-token flags and the Token-2022 extensions they enable."
 image: /assets/article/blockchain/solana/2025-10-13-solana-spl-cli-mindmap.png
 isMath: 
+isMermaid: true
 ---
 
 The Solana blockchain supports the **SPL Token standard**, which defines how fungible and non-fungible tokens are created, transferred, and managed on the network. 
@@ -19,7 +20,7 @@ The Solana blockchain supports the **SPL Token standard**, which defines how fun
 
 You can find more details and steps in my article: [Introduction to Solana and the spl-token command line](https://rya-sge.github.io/access-denied/2022/08/06/solana-spl-token/) as well as more details about Solana here [Solana Core Concept](https://rya-sge.github.io/access-denied/2024/09/19/solana-core-concept/)
 
-This article contains the list of available command with the Solana CLI.
+This article lists the commands available in the `spl-token` command line.
 
 [TOC]
 
@@ -112,6 +113,8 @@ pub struct Account {
 
 
 ## Global command
+
+The table lists every `spl-token` subcommand with a one-line description, and the Target column says whether it acts on a token mint or a token account.
 
 | Command                                   | Target<br />[Token Account, Token Mint, -] | Description                                                  |
 | ----------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
@@ -413,12 +416,44 @@ Command Reference
 | **ARGS**    | `<TOKEN_KEYPAIR>`                          | Token keypair (file or ASK keyword, defaults to randomly generated) |
 
 
+## Conclusion
 
+The command reference comes down to a few points about how `spl-token` maps onto the Token Program's accounts.
 
+- A token is identified by its mint account, which stores the supply, the decimals, the mint authority and the freeze authority; balances live in token accounts, one per owner and mint, and an Associated Token Account has an address derived from the owner and the mint.
+- Each command acts either on a mint, as `mint` or `pause` do, or on a token account, as `burn` or `close` do. The Target column of the command table records which one where it is known.
+- Authorities are managed from the command line: `authorize` changes a signing authority on a mint or a token account, `freeze` and `thaw` use the freeze authority, and `approve` and `revoke` add and remove a delegate.
+- Most Token-2022 extensions are chosen when the mint is created, through flags of `create-token`: closing the mint, freezing accounts, non-transferable units, a permanent delegate, a transfer fee, a transfer hook, an interest rate, confidential transfers, metadata and groups. The Token-2022 program itself is selected with `--program-id`.
+- Once the mint exists, dedicated commands adjust the extensions that were enabled: `set-transfer-fee`, `set-transfer-hook`, `set-interest-rate`, `update-metadata`, `update-default-account-state` and the `update-*-address` pointer commands.
+- Native SOL goes through a token account of the native mint: `wrap`, `unwrap` and `sync-native` move lamports in and out of it.
+
+The diagram summarises the life of a token with the CLI: the choices fixed at `create-token`, the accounts it creates, and the commands that act on each of them afterwards.
+
+```mermaid
+flowchart TD
+    CT["create-token (flags fix the extensions)"] --> M["Mint account: supply, decimals, authorities"]
+    PID["--program-id selects Token-2022"] --> CT
+    M --> CA["create-account"]
+    CA --> TA["Token account: owner, amount, delegate"]
+    M --> MINT["mint: new units"]
+    MINT --> TA
+    TA --> MOVE["transfer, burn, close"]
+    M --> AUTH["authorize: change an authority"]
+    M --> FRZ["freeze / thaw a token account"]
+    FRZ --> TA
+    TA --> DEL["approve / revoke a delegate"]
+    M --> EXT["set-transfer-fee, set-transfer-hook, set-interest-rate, update-metadata"]
+    M --> PAUSE["pause / resume mint, burn, transfer"]
+    SOL["wrap / unwrap / sync-native"] --> TA
+```
+
+![Mindmap of the spl-token command line covering Solana account concepts, global commands, token creation, mint and freeze authorities, and Token-2022 extensions]({{site.url_complet}}/assets/article/blockchain/solana/2025-10-13-solana-spl-cli-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the token vocabulary the command descriptions rely on, from the account types to the Token-2022 extensions.
 
 | Term | Definition |
 |------|------------|
@@ -440,12 +475,57 @@ Command Reference
 | **Non-transferable token** | A token created with `--enable-non-transferable`, whose units can never be transferred but can still be burned. |
 | **Wrapped SOL** | Native SOL held in a token account so that it can be used like an SPL token. |
 
+## Frequently Asked Questions
+
+**Q: What is the difference between a mint account and a token account?**
+
+The mint account identifies the token and stores its global data: supply, decimals, mint authority and freeze authority. A token account records how many units of one mint a single owner holds, together with an optional delegate, a state (for example frozen) and an optional close authority.
+
+**Q: Which command creates the account that receives tokens, and which one fills it?**
+
+`create-account <TOKEN_MINT_ADDRESS>` creates the token account for the mint, and `mint <TOKEN_MINT_ADDRESS> <TOKEN_AMOUNT> [RECIPIENT_TOKEN_ACCOUNT_ADDRESS]` issues new units into it. Only the mint authority can sign the `mint` command.
+
+**Q: Why are most Token-2022 options flags of `create-token` rather than separate commands?**
+
+Most mint extensions have to be enabled when the mint is created, so the choice is made once, through flags of `create-token` such as the transfer fee or the non-transferable option. The separate commands that exist afterwards (`set-transfer-fee`, `set-transfer-hook`, `set-interest-rate`, `update-metadata`) only change the parameters of an extension that is already there.
+
+**Q: What does freezing a token account do, and who can do it?**
+
+`freeze` sets the account so that its tokens can no longer be transferred or burned, and `thaw` reverses it. Both need the mint's freeze authority, which `create-token` can grant with `--enable-freeze`; a mint can also make every new account start frozen with `--default-account-state frozen`.
+
+**Q: An issuer wants a token that holders cannot move, but that the issuer can still take back. Which options combine to do that?**
+
+Two `create-token` flags cover it:
+
+- `--enable-non-transferable` makes the units permanently non-transferable, although they can still be burned;
+- `--enable-permanent-delegate` lets the mint authority act as a delegate on every token account of the mint.
+
+Both have to be set when the mint is created, and `--program-id` has to point at the Token-2022 program, since these are Token-2022 extensions.
+
+**Q: How is native SOL used with the token commands?**
+
+SOL is not an SPL token itself, so `wrap` moves it into a token account of the native mint, `unwrap` turns that account back into SOL, and `sync-native` aligns the token balance of that account with the lamports it holds.
+
+## Gaps
+
+The command list comes from the CLI's help output, and a few points about it are not settled by the sources this article cites.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The `spl-token` version whose help output the tables reproduce is not recorded. | Without it, a reader cannot tell whether a command such as `pause` or `close-mint`, or a default such as 9 decimals, applies to the release they run. | Run `spl-token --version` and `spl-token <command> --help` on the release in use, and record the version in References. |
+| The References entry "SPL command line - help section" has no URL or date. | A reader cannot check the text against a public source. | The public spl-token documentation of the Solana Program Library; its current URL was not opened for this article. |
+| The Target column of the command table is empty for about twenty commands (for example `wrap` is marked `-`, `sync-native` and the confidential-transfer commands are blank). | A reader cannot tell from the table whether those commands act on a mint or a token account. | The argument names in `spl-token <command> --help` for each blank row. |
+| The `--interest-rate` row says the option "defaults to mint authority", which describes an authority, not a rate. | The row likely merges the rate with the rate-authority default and can mislead. | The `create-token --help` text for `--interest-rate` and the rate-authority option. |
+| `enable-cpi-guard` and `enable-required-transfer-memos` appear in the Details list without a description or a syntax line. | The two entries give the reader nothing beyond the command name. | `spl-token enable-cpi-guard --help` and `spl-token enable-required-transfer-memos --help`. |
+| The prerequisites recall general background not taken from a cited source: 1 SOL = 1,000,000,000 lamports, a recent blockhash expiring after about 150 slots, and most mint extensions having to be enabled at creation. | These points were added from general knowledge and should be checked before being relied on. | [Solana documentation, Tokens](https://solana.com/docs/tokens) and the Solana documentation on transactions and durable nonces. |
+| The `Mint` and `Account` structs are quoted from the original Token Program at a pinned commit; the Token-2022 account layout with its extensions is not shown. | A reader inspecting a Token-2022 mint or account needs that layout as well as the base struct. | The [solana-program/token](https://github.com/solana-program/token/blob/6d18ff73b1dd30703a30b1ca941cb0f1d18c2b2a/program/src/state.rs#L16-L30) state file at the cited commit, and the Token-2022 repository of the same organisation. |
+| The mindmap names branches ("Config & cluster", "Keypair management", "Revoking authority") that the body does not develop. | The cover image promises sections the article does not contain. | Either add short sections on those topics or redraw the mindmap from the current headings. |
+
 ## References
 
 - SPL command line - help section
 
-## Mindmap
+### Related articles
 
-The mindmap below summarizes the article.
-
-![Solana spl-token CLI mindmap]({{site.url_complet}}/assets/article/blockchain/solana/2025-10-13-solana-spl-cli-mindmap.png)
+- [Introduction to Solana and the spl-token command line]({{site.url_complet}}/2022/08/06/solana-spl-token/)
+- [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/)

@@ -2,14 +2,15 @@
 layout: post
 title: "Poseidon Hash Function - Overview"
 date: 2025-05-27
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
 tags: poseidon hash 
 description: The Poseidon hash function is a cryptographic hash function specifically designed for use in zero-knowledge proof systems like SNARKs and STARKs.
-image: /assets/article/cryptographie/hash/poseidon/poseidon-sponge.png
+image: /assets/article/cryptographie/hash/poseidon/2025-05-27-poseidon-hash-function-overview-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 The Poseidon hash function is a cryptographic hash function specifically designed for use in **zero-knowledge proof systems** like SNARKs and STARKs. Unlike general-purpose hashes like SHA-2 or SHA-3, Poseidon is optimized for **efficient arithmetic circuits**, particularly over finite fields, which makes it highly suitable for zk-SNARK-friendly applications.
@@ -71,10 +72,6 @@ A Poseidon hash function is instantiated by a parameter triple (*p*,*M*,*t*) whi
 - **Security**: Cryptographically strong against preimage, collision, and other standard attacks.
 - **Flexibility**: Parameterizable for different field sizes, security levels, and performance needs.
 
-[TOC]
-
-
-
 ------
 
 ## Structure of Poseidon
@@ -87,7 +84,7 @@ Poseidon is a **sponge construction**, composed of a **permutation-based design*
 2. **Linear layer (MDS matrix multiplication)**
 3. **Addition of round constants**
 
-![poseidon-sponge]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-sponge.png)
+![Sponge hash: message chunks m1 to m4 are added into the state before each call to the permutation P, then outputs h1 and h2 are read between further permutation calls]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-sponge.png)
 
 
 
@@ -111,7 +108,7 @@ The permutation is the core of Poseidon. It consists of:
 
 #### The HADES Design Strategy for Hashing
 
-![poseidon-hash-hades]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-hash-hades.png)
+![HADES permutation: Rf full rounds of round-constant addition, an S-box on every element and the matrix M, then RP partial rounds with a single S-box, then Rf full rounds again]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-hash-hades.png)
 
 Reference: [official paper](https://eprint.iacr.org/2019/458.pdf), page 6
 
@@ -243,8 +240,6 @@ $$
 
 
 This S-Box is suitable for the most popular prime fields in ZK applications,concretely the prime subfields of the scalar field of the BLS12-381 and BN254 or Ed25519.
-
-or more generally:
 
 This step provides the round's **non-linearity**.
 
@@ -401,7 +396,7 @@ According to [MariusVanDerWijden](https://x.com/vdWijden), a hash collision was 
 
 A padding was incorrectly applied in their scheme: the input will be padded to the next 32 bytes with 0's instead of the industry standard of a 1 followed by 0's. This leads to the following hash collisions:
 
-![poseidon-hash-collision]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-hash-collision.png)
+![Bug report screenshot: hashing FFASDF and FFASDF followed by zeros with the iden3-based polycli poseidon command prints the same digest]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/poseidon-hash-collision.png)
 
 Reference: [MariusVanDerWijden - X](https://x.com/vdWijden/status/1877046148386451732)
 
@@ -453,7 +448,7 @@ We define poseidon (a1,...., an) to be the first coordinate of H(a1,...,an;0,0,0
 
 
 
-![starknet-poseidon.png]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/starknet-poseidon.png)
+![Recursive definition of Starknet array hashing: H absorbs two elements per Hades call, and pads with 1 when one or zero elements remain]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/starknet-poseidon.png)
 
 
 
@@ -485,13 +480,43 @@ Neptune is a Rust implementation of the [Poseidon hash function](https://www.pos
 - Filecoin's Poseidon specification is published in the Filecoin specification document [here](https://spec.filecoin.io/#section-algorithms.crypto.poseidon). 
 - [github.com - urk-lab/neptune](https://github.com/lurk-lab/neptune)
 
-## Mindmap
+## Conclusion
 
-![poseidon-hash-function-minmap]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon-hash-function-minmap.png)
+The sections above lead to the following points about Poseidon and its use:
+
+- **Construction.** Poseidon is a sponge over a prime field $$\mathbb{F}_p$$: input chunks of `r` elements are added into the state, the permutation is applied after each chunk, and the output is read from the rate part of the state.
+- **Permutation.** Each round adds round constants, applies the S-box $$x \mapsto x^\alpha$$ and mixes the state with an MDS matrix. The HADES strategy places `Rf` full rounds at the start and at the end, which carry the argument against statistical attacks, and `RP` partial rounds with a single S-box in the middle, which raise the degree at a lower cost against algebraic attacks.
+- **Parameters.** A Poseidon instance is fixed by the triple $$(p, M, t)$$, from which the S-box exponent, the round numbers, the round constants and the MDS matrix are derived. On the scalar fields of BLS12-381, BN254 and Ed25519 the S-box is $$x^5$$, and the MDS matrix must be chosen so that it does not allow invariant subspace trails.
+- **Choosing an instance.** The capacity takes enough elements to hold $$2M$$ bits or more, and for short fixed-length messages the width is $$w = c + l$$. The paper recommends Merkle trees of arity 4 (width 5) with POSEIDON-128.
+- **Cost.** According to the paper, Poseidon uses up to 8x fewer constraints per message bit than the Pedersen hash. Filecoin, Dusk Network and Starknet use it, and the draft EIP-5988 proposes it as an EVM precompile.
+- **Implementations.** The design's security does not cover the code around the permutation. The arkworks sponge applied a permutation on `squeeze(0)`, and the iden3 Go library padded variable-length input with zeros, which gave two inputs the same hash.
+
+The diagram summarises how the parameters are chosen, what the permutation is made of, and where the implementation checks sit.
+
+```mermaid
+flowchart TD
+    A["Proof system fixes the field p<br/>(scalar field of BLS12-381, BN254)"] --> B["S-box x^5<br/>gcd(alpha, p-1) = 1"]
+    S["Security level M"] --> C["Capacity c: 2M bits or more"]
+    L["Fixed message length l"] --> W["Width t = c + l"]
+    C --> W
+    B --> P["Triple (p, M, t) gives alpha, RF, RP,<br/>round constants, MDS matrix"]
+    W --> P
+    P --> H["HADES permutation"]
+    H --> F["Rf full rounds at start and end:<br/>statistical attacks"]
+    H --> R["RP partial rounds, one S-box:<br/>algebraic attacks"]
+    F --> SP["Sponge: absorb r elements, squeeze output"]
+    R --> SP
+    SP --> G["Up to 8x fewer constraints per bit than Pedersen"]
+    SP --> X["Implementation checks:<br/>padding (iden3), squeeze(0) (arkworks)"]
+```
+
+![Mindmap of the Poseidon hash function covering its purpose, the sponge and HADES structure, round components, parameters, applications, implementations and implementation bugs]({{site.url_complet}}/assets/article/cryptographie/hash/poseidon/2025-05-27-poseidon-hash-function-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article relies on, from the proof-system background to the parts of the Poseidon permutation.
 
 | Term | Definition |
 |------|------------|
@@ -514,7 +539,64 @@ Neptune is a Rust implementation of the [Poseidon hash function](https://www.pos
 | **Merkle tree arity** | The number of children per node of a Merkle tree; the paper recommends arity 4, which uses a Poseidon width of 5. |
 | **Pedersen hash** | An elliptic-curve based hash used in circuits, which Poseidon outperforms with up to 8x fewer constraints per message bit according to the paper. |
 
-## Reference
+## Frequently Asked Questions
+
+**Q: Why is Poseidon preferred to SHA-256 or SHA-3 inside a zero-knowledge circuit?**
+
+A proof system expresses a computation as additions and multiplications over a prime field, and the prover's cost grows with the number of constraints. SHA-2 and SHA-3 are general-purpose hashes, while Poseidon's state, S-box and matrix operate directly on field elements, so that hashing needs few constraints. The paper reports up to 8x fewer constraints per message bit than the Pedersen hash, the earlier circuit-oriented baseline.
+
+**Q: What is the difference between a full round and a partial round?**
+
+In a full round the S-box $$x \mapsto x^\alpha$$ is applied to every element of the state. In a partial round it is applied to a single element and the other elements pass through unchanged. Both kinds of round still add the round constants and multiply the state by the MDS matrix.
+
+**Q: Why does HADES put the full rounds at both ends and the partial rounds in the middle?**
+
+The two kinds of round answer two families of attacks:
+
+- The `Rf` full rounds at the start and `Rf` at the end, together with the wide trail strategy also used in AES, give the argument against statistical attacks such as differential and linear cryptanalysis.
+- The `RP` partial rounds raise the degree of the overall function at a lower cost, which is what the argument against algebraic attacks (interpolation, Gröbner bases) relies on.
+
+Full rounds are expensive in a circuit, so using them only where the statistical argument needs them keeps the total constraint count low.
+
+**Q: Why is the S-box $$x^5$$ for BLS12-381 and BN254, and not $$x^3$$?**
+
+The power map $$x \mapsto x^\alpha$$ is only a permutation of $$\mathbb{F}_p$$ when $$\gcd(\alpha, p-1) = 1$$, and section 2.3 of the updated paper takes the smallest $$\alpha \geq 3$$ that satisfies this condition:
+
+- $$\alpha = 3$$ when $$p \not\equiv 1 \pmod 3$$;
+- $$\alpha = 5$$ when $$p \equiv 1 \pmod 3$$ and $$p \not\equiv 1 \pmod 5$$.
+
+The scalar fields of BLS12-381, BN254 and Ed25519 all have $$p \equiv 1 \pmod 3$$. This can be checked from their published group orders: [EIP-197](https://eips.ethereum.org/EIPS/eip-197) for BN254, [draft-irtf-cfrg-pairing-friendly-curves-16](https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/) for BLS12-381 and [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) for Ed25519. On these fields $$\gcd(3, p-1) = 3$$, so $$x^3$$ is not a permutation, while $$\gcd(5, p-1) = 1$$.
+
+**Q: An application hashes two field elements per Merkle tree node at 128-bit security. How is the Poseidon width chosen?**
+
+Following the poseidon-hash.info procedure, the capacity $$c$$ is the number of field elements needed to hold $$2M = 256$$ bits or more. For a fixed message length $$l = 2$$, the width is then $$w = c + 2$$. The paper also notes that arity-4 trees (width 5) with POSEIDON-128 are the most performant choice when the tree design is free.
+
+**Q: The iden3 and arkworks issues did not break the Poseidon permutation. What did they break?**
+
+Both were in the code around the permutation:
+
+- In iden3's Go implementation, variable-length input was padded with zeros instead of a 1 followed by zeros, so an input and the same input with trailing zeros gave the same hash.
+- In arkworks, calling `squeeze` on zero elements right after an `absorb` applied a permutation to the state, where it should have changed nothing.
+
+The lesson for an integrator is to check the padding rule and the edge cases of the sponge API, since the cryptanalysis of the permutation says nothing about them.
+
+## Gaps
+
+The following points are not settled by the article or its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The global overview says Poseidon outputs the second element of the state, while the Starknet definition takes the first coordinate, and no source is cited for the "second element" rule. | A reader implementing from the overview can pick the wrong output element for a given specification. | The output convention in the [Filecoin Poseidon specification](https://spec.filecoin.io/#section-algorithms.crypto.poseidon) and in [eprint 2019/458](https://eprint.iacr.org/2019/458.pdf). |
+| The Security section lists resistance to collision, preimage, differential, linear and Gröbner basis attacks without citing an analysis. | The References list two cryptanalysis sources whose findings the article does not summarise, so the claim reads as stronger than any cited source states. | [Zellic, Algebraic Attacks on ZK-Friendly Hash Functions](https://www.zellic.io/blog/algebraic-attacks-on-zk-hash-functions/) and [Mind the Middle Layer: The HADES Design Strategy Revisited](https://dl.acm.org/doi/10.1007/978-3-030-77886-6_2), both listed in References but not summarised. |
+| Poseidon2 is listed as a specification version but its changes are not described. | Newer systems may use Poseidon2, whose round structure differs from what this article describes. | [Poseidon2: A Faster Version of the Poseidon Hash Function, eprint 2023/323](https://eprint.iacr.org/2023/323). |
+| The "up to 8x fewer constraints per message bit" figure is given without the instance, field and Pedersen variant it was measured on. | The ratio depends on the width, the field and the proof system, so it cannot be reused as a general factor. | The constraint-count comparison in [eprint 2019/458](https://eprint.iacr.org/2019/458.pdf). |
+| The arkworks write-up reports two bugs, and the article describes only the `squeeze(0)` one. | The second bug may also affect integrators of the arkworks sponge. | [FuzzingLabs, Poseidon sponge bugs in arkworks](https://fuzzinglabs.com/poseidon-sponge-bugs-arkworks-cryptography-zkp/). |
+| The iden3 entry is dated 01/2025, while the screenshot of the report shows December 9, 2024, and no fix or advisory is cited. | The date of disclosure and whether the library changed its padding are needed to tell whether a given version is affected. | The [go-iden3-crypto repository](https://github.com/iden3/go-iden3-crypto) history and the [X post by Marius van der Wijden](https://x.com/vdWijden/status/1877046148386451732). |
+| EIP-5988 is described as a draft that is not yet implemented, with no date for that status. | The status of an EIP changes, and the statement may be out of date. | [EIP-5988](https://eips.ethereum.org/EIPS/eip-5988). |
+| The 80, 128 and 256-bit security levels come from the Filecoin documentation, not from the paper. | Other implementations may support a different set of levels or parameters. | [Filecoin specification, Poseidon symbols](https://spec.filecoin.io/#section-algorithms.crypto.poseidon.poseidon-specific-symbols) against the parameter tables of [eprint 2019/458](https://eprint.iacr.org/2019/458.pdf). |
+| The S-box condition is now sourced: section 2.3 of [eprint 2019/458](https://eprint.iacr.org/2019/458.pdf) gives the rule for $$\alpha$$, and the same paper gives the 254-bit BN254 prime. The 255-bit size of the BLS12-381 scalar field and the divisibility of $$p-1$$ by 3 on the three fields were computed for this review from the group orders in [EIP-197](https://eips.ethereum.org/EIPS/eip-197) (2017-02-06, accessed 2026-12-29), [draft-irtf-cfrg-pairing-friendly-curves-16](https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/) (2026-11-16, accessed 2026-12-29) and [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032) (January 2017, accessed 2026-12-29), and are not stated as such in a cited source. | A reader using another field must redo the check, since a field with $$p \not\equiv 1 \pmod 3$$ takes $$x^3$$ and one with $$p \equiv 1 \pmod 5$$ as well cannot take $$x^5$$. | Compute $$\gcd(\alpha, p-1)$$ for the target field before picking an instance, as the paper's parameter scripts do. |
+
+## References
 
 - Specification: 
   - First version: [Usenix -Poseidon: A New Hash Function for Zero-Knowledge Proof Systems](https://www.usenix.org/system/files/sec21-grassi.pdf) (2021)
@@ -534,3 +616,6 @@ Neptune is a Rust implementation of the [Poseidon hash function](https://www.pos
 
 - [Pedersen Hash Function Overview]({{site.url_complet}}/2024/05/07/pedersen-hash-function/)
 - [RAILGUN: Privacy Infrastructure for DeFi]({{site.url_complet}}/2025/10/28/railgun-overview/)
+- [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
+- [The SHA-3 Standard (FIPS 202) — A Second Family of Hash Functions]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/)
+- [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)

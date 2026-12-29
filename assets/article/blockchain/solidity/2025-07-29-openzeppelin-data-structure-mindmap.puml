@@ -32,4 +32,10 @@ mindmapDiagram {
 ** Heap
 *** Priority queue
 *** Ordered extraction
+** MerkleTree
+*** On-chain leaves,\nroot returned
+*** Proofs checked\nwith MerkleProof
+** Accumulators
+*** In-memory bytes\nconcatenation
+*** Single allocation\nin flatten
 @endmindmap
