@@ -94,3 +94,7 @@ dependabot:
 jenkins:
   title: "Jenkins Architecture and Security"
   ordered: false
+
+c-cpp-foundations:
+  title: "C and C++ Foundations Revisited"
+  ordered: false

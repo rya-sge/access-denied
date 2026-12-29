@@ -1,0 +1,43 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* C from C11 to C23\nTypes, pointers, memory
+** Language
+*** C17: corrections only
+*** C23: ISO/IEC 9899:2024
+*** GCC 15 uses C23 by default
+*** f() means f(void)
+** Preprocessor
+*** Double evaluation in macros
+*** static inline functions
+*** _Generic
+** Types
+*** bool is a keyword
+*** Two's complement only
+*** Checked arithmetic
+*** constexpr objects
+left side
+** Pointers
+*** Test before the first use
+*** nullptr
+*** Incompatible types are errors
+** Dynamic memory
+*** realloc through a temporary
+*** realloc(p, 0) undefined
+*** alloca lasts until return
+*** AddressSanitizer
+** Compound types
+*** Padding follows alignment
+*** Tagged unions
+*** An enum restricts nothing
+@endmindmap

@@ -1,0 +1,39 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* C++ since C++14\nClasses, templates, exceptions
+** Classes
+*** Default member initialisers
+*** explicit constructors
+*** inline static members (C++17)
+*** Defaulted comparisons (C++20)
+*** Rule of zero, rule of five
+** Templates
+*** Instantiated on use
+*** Class argument deduction (C++17)
+*** Concepts (C++20)
+*** constexpr functions
+left side
+** Exceptions
+*** Throw by value, catch by reference
+*** noexcept
+*** throw(A, B) removed (C++17)
+*** Four safety guarantees
+*** std::expected (C++23)
+** Corrected statements
+*** Static members start at zero
+*** Operators share one candidate set
+*** += may be a non-member
+*** A handler reference makes no copy
+*** std::exit skips local objects
+@endmindmap

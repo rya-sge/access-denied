@@ -1,0 +1,19 @@
+gcc|c17|scanf_uint8.c|-Wall||ok
+gcc|c17|scanf_uint8_asan.c|-fsanitize=address -g||ok
+gcc|c17|scanf_uint8_fixed.c|-Wall||ok
+gcc|c17|scanf_eof.c|||ok
+gcc|c17|literal_type.c|||ok
+g++|c++20|char_literal.cpp|-pedantic-errors||fail
+gcc|c17|strncpy_noterm.c|-Wall||ok
+gcc|c17|exact_init.c|-Wextra||ok
+gcc|c17|drain_eof.c|||ok
+gcc|c17|read_line.c|-Wall -Wextra||ok
+gcc|c90|strtol_c90.c|-pedantic-errors||ok
+gcc|c90|strtoll_c90.c|-pedantic-errors -Werror=implicit-function-declaration||fail
+gcc|c17|parse_int.c|-Wall -Wextra||ok
+gcc|c17|int_binary.c|||ok
+gcc|c17|feof_loop.c|||ok
+gcc|c17|tmpnam.c|||ok
+gcc|c17|fopen_x.c||@|ok
+gcc|c17|copy_file.c|-Wall -Wextra|@|ok
+gcc|c17|feof_no_space.c|-Wall||ok

@@ -1,0 +1,41 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* C strings and files\nReading input safely
+** Strings
+*** Null terminator
+*** Literals are not modifiable
+*** strncpy may not terminate
+*** snprintf reports truncation
+*** strlcpy (POSIX.1-2024)
+** Reading input
+*** fgets with the array size
+*** Stop at newline or EOF
+*** gets removed in C11
+*** scanf: type matches format
+** Conversions
+*** strtol rather than atoi
+*** End pointer, errno, range
+left side
+** Files
+*** Mode x: exclusive creation
+*** Text and binary modes
+*** feof reports a past read
+*** Test fwrite and fclose
+** Buffers
+*** fflush for output streams
+*** Undefined on input in ISO C
+** Temporary files
+*** tmpnam obsolete
+*** tmpfile, mkstemp
+@endmindmap

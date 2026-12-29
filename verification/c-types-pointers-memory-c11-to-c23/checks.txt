@@ -1,0 +1,28 @@
+gcc|c11|stdc_version.c|||ok
+gcc|c17|stdc_version.c|||ok
+gcc|c23|stdc_version.c|||ok
+gcc|gnu17|alloca_scope.c|||ok
+gcc|c17|const_case.c|-pedantic-errors||fail
+gcc|c23|constexpr_case.c|||ok
+gcc|c17|incompatible_array_pointer.c|||fail
+gcc|c17|vla_param.c|||ok
+gcc|c17|padding.c|||ok
+gcc|c17|macro_min.c|||ok
+gcc|c17|generic_min.c|||ok
+gcc|c17|inline_vs_macro.c|-O2 -c||ok
+gcc|c17|empty_params.c|||ok
+gcc|c23|empty_params.c|||fail
+gcc|c17|realloc_zero.c|||ok
+gcc|c17|realloc_grow.c|-Wall -Wextra||ok
+gcc|c17|enum_range.c|-Wall -Wextra||ok
+gcc|c23|checked_mul.c|||ok
+gcc|c17|seqpoint.c|-Wall||ok
+g++|c++17|seqpoint.cpp|-Wall||ok
+gcc|c17|tagged_union.c|-Wall -Wextra||ok
+gcc|c17|null_deref.c|-O2 -c||ok
+gcc|c17|dangling_local.c|-Wall||ok
+g++|c++20|designated_order.cpp|||fail
+gcc|c17|member_order.c|-Wall||ok
+gcc|c23|enum_type.c|-Wall||ok
+gcc|c17|short_padding.c|-Wall||ok
+gcc|c17|const_case.c|-O2 -c||ok

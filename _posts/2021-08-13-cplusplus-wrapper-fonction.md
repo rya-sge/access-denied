@@ -242,6 +242,10 @@ A noter que l'utilisation de *binary_search* et *lower_bound* est conditionné a
 - [www.cplusplus.com - std::function](https://www.cplusplus.com/reference/functional/function/)
 - Code disponible sur mon github : [github.com/rya-sge/AD-cplusplus/template](https://github.com/rya-sge/AD-ressources/tree/master/programmation/cplusplus/template)
 
+### Related articles
+
+- [C++ Classes, Templates and Exceptions - What Changed Since C++14]({{site.url_complet}}/2026/12/29/cpp-classes-templates-exceptions-since-cpp14/)
+
 ## Mindmap
 
 La carte heuristique ci-dessous résume l'article.
