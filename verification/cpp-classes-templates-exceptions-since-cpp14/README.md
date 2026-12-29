@@ -19,5 +19,5 @@ against the article by hand.
 
 ## Environment
 
-GCC and G++ 15.2.0 on x86-64 Linux with glibc, on 2026-12-29. Several programs contain a
+GCC and G++ 15.2.0, and Clang 21.1.8 for the `clang` lines, on x86-64 Linux with glibc, on 2026-12-29. Several programs contain a
 deliberate error and must not be reused.

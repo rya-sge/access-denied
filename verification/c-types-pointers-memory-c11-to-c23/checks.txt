@@ -26,3 +26,8 @@ gcc|c17|member_order.c|-Wall||ok
 gcc|c23|enum_type.c|-Wall||ok
 gcc|c17|short_padding.c|-Wall||ok
 gcc|c17|const_case.c|-O2 -c||ok
+# differences between GCC and Clang
+clang|c17|incompatible_array_pointer.c|||ok
+clang|c17|incompatible_array_pointer.c|-pedantic-errors||fail
+clang++|c++20|designated_order.cpp|||ok
+clang++|c++20|designated_order.cpp|-pedantic-errors||fail

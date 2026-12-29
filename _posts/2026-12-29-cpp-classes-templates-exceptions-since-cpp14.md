@@ -287,11 +287,11 @@ A function used to be able to list the exceptions it may throw. The slides call 
 | `std::unexpected()` handler | Deprecated | Removed | Removed; name reused in C++23 |
 | `void f() noexcept;` | Valid | Valid, part of the type | Valid, part of the type |
 
-GCC 15 rejects `throw(A)` in C++17 mode. It still accepts `throw()` in C++20 mode, even with `-pedantic-errors`, so a successful build does not prove that the code follows the standard.
+GCC 15 rejects `throw(A)` in C++17 mode. It still accepts `throw()` in C++20 mode, even with `-pedantic-errors`, and Clang 21 does the same, so a successful build does not prove that the code follows the standard.
 
 The rules for `noexcept` are **current**. A `noexcept` function that lets an exception escape ends the program through `std::terminate`. Destructors have been `noexcept` by default since C++11, and move operations should be `noexcept` as well: when `std::vector` reallocates, it copies the elements if their move could throw and a copy is possible. A move that failed halfway would leave the old array already modified, and the strong guarantee described below would be lost.
 
-Being "part of the type" means that a pointer to a `noexcept` function cannot be assigned from a function that may throw.
+Being "part of the type" means that `void (*)()` and `void (*)() noexcept` are two distinct types since C++17, which templates and `std::is_same` can tell apart. Assigning a function that may throw to a pointer to a `noexcept` function was already forbidden in C++14 ([N4140](https://github.com/cplusplus/draft/blob/250b53ff805d8dcce6873dcef244c402c1bdd85c/papers/n4140.pdf), section 15.4). GCC 15 only rejects it from C++17 on, while Clang 21 rejects it in C++14 mode too.
 
 ### Exception safety guarantees
 
@@ -471,7 +471,7 @@ These points rest on general knowledge, or could not be confirmed from the sourc
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
 | The version that deprecated the implicit copy, and those given for `inline static`, `consteval`, `[[nodiscard]]`, `std::numbers` and `export` for modules come from general knowledge. | A wrong version would mislead a reader who has to support an older compiler. | The language and library pages of [cppreference](https://en.cppreference.com/w/cpp). |
-| Only GCC was used. | Clang and MSVC can accept or reject the non-standard forms differently, `throw()` in C++20 in particular. | A run of the same programs with Clang and MSVC. |
+| MSVC was not used. | It can accept or reject the non-standard forms differently. GCC 15.2 and Clang 21.1 already differ on two of the programs: the `noexcept` pointer in C++14, and the missing `typename` in C++17, which Clang accepts with a warning. | A run of the same programs with MSVC. |
 | `std::abort` was not executed. | The table compares it with cases that were. | The section on [start and termination](https://eel.is/c++draft/support.start.term) in the C++ draft. |
 | The C++ references point to the current working draft. Since 2026 it is the draft of C++29 (N5070), so it contains changes made after C++23. | A section can differ from the published C++23 text. | ISO/IEC 14882:2024. |
 
@@ -499,6 +499,7 @@ These points rest on general knowledge, or could not be confirmed from the sourc
 
 - [C++26 is done! Trip report: March 2026 ISO C++ standards meeting](https://herbsutter.com/2026/03/29/c26-is-done-trip-report-march-2026-iso-c-standards-meeting-london-croydon-uk/), Herb Sutter — 2026-03-29, accessed 2026-12-29
 - [C++26 is done (again)! Trip report: November 2026 ISO C++ standards meeting](https://herbsutter.com/2026/11/21/c26-is-done-again-trip-report-november-2026-iso-c-standards-meeting-buzios-brazil/), Herb Sutter — 2026-11-21, accessed 2026-12-29
+- [N4140, working draft of C++14](https://github.com/cplusplus/draft/blob/250b53ff805d8dcce6873dcef244c402c1bdd85c/papers/n4140.pdf), WG21 — 2014-10-07, accessed 2026-12-29
 - [N5071, Editors' Report](https://github.com/cplusplus/draft/blob/250b53ff805d8dcce6873dcef244c402c1bdd85c/papers/n5071.md), WG21 — 2026-12-15, accessed 2026-12-29
 - [C++26 Rejected: Why Is the Standard Blocked?](https://www.margo.com/en/blog-en/cpp26-rejected-iso-standard/), MARGO — 2026-11-06, accessed 2026-12-29
 - [C++23](https://en.wikipedia.org/wiki/C%2B%2B23), Wikipedia — 2026-10-29, accessed 2026-12-29

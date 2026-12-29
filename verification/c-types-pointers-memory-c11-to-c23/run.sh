@@ -28,7 +28,7 @@ while IFS='|' read -r cc std src flags arg want; do
   check "$id" "$cc" "$std" "$src" "$flags" "$arg" "$want" > "$B/$id.log" 2>&1 &
 done < checks.txt
 wait
-gcc --version | head -n 1
+gcc --version | head -n 1; clang --version | head -n 1
 cat "$B"/*.log
 bad=$(cat "$B"/*.log | grep -c MISMATCH)
 printf '\n%d checks, %d mismatches\n' "$n" "$bad"

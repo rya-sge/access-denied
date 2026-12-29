@@ -41,3 +41,14 @@ g++|c++17|implicit_conversion.cpp|-DEXPLICIT||fail
 g++|c++17|deduction_conflict.cpp|||fail
 g++|c++14|noexcept_type.cpp|||ok
 g++|c++17|noexcept_type.cpp|||fail
+# noexcept and the function type; differences between GCC and Clang
+g++|c++14|noexcept_distinct.cpp|||fail
+g++|c++17|noexcept_distinct.cpp|||ok
+clang++|c++14|noexcept_distinct.cpp|||fail
+clang++|c++17|noexcept_distinct.cpp|||ok
+clang++|c++14|noexcept_type.cpp|||fail
+clang++|c++17|noexcept_type.cpp|||fail
+clang++|c++17|dependent_typename.cpp|||ok
+clang++|c++17|dependent_typename.cpp|-pedantic-errors||fail
+g++|c++20|throw_empty_spec.cpp|-pedantic-errors||ok
+clang++|c++20|throw_empty_spec.cpp|-pedantic-errors||ok

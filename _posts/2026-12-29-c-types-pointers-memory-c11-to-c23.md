@@ -53,7 +53,7 @@ The table below gives the verdict for each point, with the section that explains
 | [Empty parameter list](#functions-without-parameters) | `f()` says nothing about parameters | Outdated | Same as `f(void)` |
 | [`const` and constants](#constants) | A `const` variable is not a constant expression | Current | `constexpr` added in C23 |
 | [Null pointer](#null-pointers) | Dereferencing it always crashes | Incorrect | Undefined behaviour |
-| [Incompatible pointers](#incompatible-pointers) | The code compiles | Outdated | Error since GCC 14 |
+| [Incompatible pointers](#incompatible-pointers) | The code compiles | Outdated | Error since GCC 14, warning in Clang 21 |
 | [`realloc(p, 0)`](#allocate-resize-and-free) | Equivalent to `free(p)` | Outdated | Undefined in C23 |
 | [`alloca`](#allocation-on-the-stack) | Freed at the end of the block | Incorrect | Freed when the function returns |
 | [Padding](#structures-and-padding) | Follows the processor word | Incorrect | Follows member alignment |
@@ -179,7 +179,7 @@ One example assigns an array to a pointer whose dimension does not match, `int a
 - the call of a function that was never declared;
 - a declaration without a type, taken as `int`.
 
-These constructs were already invalid in C99 or before. The compiler accepted them for compatibility with old programs.
+These constructs were already invalid in C99 or before. The compiler accepted them for compatibility with old programs. Clang 21 is more tolerant on the first point: an incompatible pointer is a warning unless `-pedantic-errors` is used. It rejects the integer conversion and the undeclared function, as GCC does.
 
 ### Two-dimensional arrays
 
@@ -247,7 +247,7 @@ Returning the address of a local variable is an error in every version, as the l
 
 ### Structures and padding
 
-The rules on `struct` are **current**: assignment copies all members, `==` is not available, and a structure is passed by value unless a pointer is used. Designated initialisers (`{.day = 1}`) date from C99. C++ accepts them since C++20 with a restriction: they have to follow the declaration order, and GCC rejects the C++ version otherwise.
+The rules on `struct` are **current**: assignment copies all members, `==` is not available, and a structure is passed by value unless a pointer is used. Designated initialisers (`{.day = 1}`) date from C99. C++ accepts them since C++20 with a restriction: they have to follow the declaration order, and GCC rejects the C++ version otherwise. Clang 21 only warns by default.
 
 The explanation of padding needs a correction. The slides link it to the size of the processor word. In fact the compiler aligns each member according to the member's own type, then pads the end so that the next element of an array is aligned as well.
 
@@ -288,7 +288,7 @@ In C++, `enum class` prevents implicit conversions and keeps the names inside th
 Most of a C11 course is still valid for C23. The corrections concern a few statements that were too strong, and the updates concern constructs that the standard or the compilers no longer tolerate.
 
 - **Current.** The macro rules, pointer arithmetic, the allocation sequence, structures and tagged unions have not changed.
-- **Outdated.** C11 is no longer the latest version, `bool` is a keyword, `f()` takes no parameter, `realloc(p, 0)` is undefined and incompatible pointers stop the build.
+- **Outdated.** C11 is no longer the latest version, `bool` is a keyword, `f()` takes no parameter, `realloc(p, 0)` is undefined and incompatible pointers stop the build with GCC.
 - **Incorrect.** A null dereference is not a guaranteed crash, `alloca` lasts until the function returns, padding does not depend on the processor word, and an enumeration restricts nothing.
 - **In practice.** Fix the version with `-std=`, compile with `-Wall -Wextra`, and run the tests with AddressSanitizer.
 
@@ -301,7 +301,7 @@ flowchart TD
     course --> inc["Incorrect"]
     cur --> c1["Macro rules,<br/>pointer arithmetic,<br/>tagged unions"]
     out --> o1["Language: bool keyword,<br/>empty parameter list,<br/>zero-size realloc"]
-    out --> o2["Compiler: incompatible<br/>pointers are errors"]
+    out --> o2["GCC 14 and later:<br/>incompatible pointers<br/>are errors"]
     inc --> i1["Null dereference<br/>always crashes"]
     inc --> i2["alloca freed<br/>at the end of the block"]
     inc --> i3["enum restricts<br/>the values"]
@@ -376,7 +376,7 @@ These points rest on general knowledge, or could not be confirmed from the sourc
 |-----|----------------|------------------------|
 | The published C standards are sold by ISO and were not read. | The clauses come from drafts, which can differ in details from the final text. | ISO/IEC 9899:2024, compared with N3220. |
 | The history of `realloc(p, 0)` before C11 was not read. | The label "outdated" assumes that an earlier version defined the call as a release. | ISO/IEC 9899:1990. |
-| Valgrind and Clang were not installed on the test machine. | The advice on Valgrind was not tested, and the errors quoted are those of GCC only. | A run of the test programs with both tools. |
+| Valgrind was not installed on the test machine. | The advice on Valgrind was not tested. | A run of the test programs with Valgrind. |
 | The sizes and the `alloca` figure were measured on x86-64 Linux only. | Alignment rules differ between platforms. | The ABI document of the target platform. |
 
 ## References
