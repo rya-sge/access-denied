@@ -2,12 +2,12 @@
 layout: post
 title: "SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)"
 date:   2026-06-29
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
 tags: cryptography post-quantum hash-based slh-dsa sphincs fips-205 digital-signature
-description: How SLH-DSA (FIPS 205) builds a stateless post-quantum signature from hash functions alone, layering WOTS+, XMSS, a hypertree, and FORS, with the twelve parameter sets and the small/fast trade-off.
+description: SLH-DSA (FIPS 205) builds a stateless post-quantum signature from hash functions alone, layering WOTS+, XMSS, a hypertree and FORS over twelve parameter sets.
 image: /assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ SLH-DSA is the stateless hash-based digital signature scheme standardized by NIS
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the following background, which it uses without deriving it:
+
+- **One-time signatures.** A Lamport-style one-time signature publishes hashes of secret values and signs by revealing some of those secrets, so a key that signs two messages reveals enough to forge. The [Winternitz article]({{site.url_complet}}/2024/05/30/winternitz-signature-scheme/) covers the hash-chain variant that WOTS+ refines.
+- **Merkle trees and authentication paths.** A binary hash tree commits to all its leaves through one root, and a leaf is proven by the sibling hashes on its path to that root. XMSS, the hypertree and FORS are all built from such trees; the [Merkle tree variants article]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/) compares the designs.
+- **EUF-CMA.** Existential unforgeability under chosen-message attack: an attacker who obtains signatures on messages of its choice must still be unable to produce a valid signature on any new message. It is the security goal FIPS 205 states for SLH-DSA.
+- **Pseudorandom functions and seed expansion.** A pseudorandom function (PRF) keyed with a short secret seed produces outputs that look random to anyone without the seed. SLH-DSA uses this to regenerate every secret of its huge key structure from one seed instead of storing it.
+- **Grover's algorithm and NIST security categories.** Grover's quantum search finds a preimage of an $$n$$-byte hash with about $$2^{4n}$$ evaluations instead of $$2^{8n}$$, which is why the parameter sets size $$n$$ against it. NIST rates post-quantum schemes in categories tied to the cost of breaking a reference primitive, here AES key search; the [Grover article]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/) discusses that cost.
+- **SHA-2 and SHAKE.** Each parameter set exists in a SHA2 and a SHAKE version; SHAKE128 and SHAKE256 are the extendable-output functions of the [SHA-3 standard (FIPS 202)]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/), which return an output of any requested length.
 
 ## From SPHINCS+ to a Stateless Standard
 
@@ -36,7 +47,7 @@ The three security parameters $n = 16, 24, 32$ bytes map directly to NIST catego
 
 SLH-DSA is a tower of four constructions. From the bottom up: WOTS+ signs one hash value once; XMSS turns many WOTS+ keys into one reusable key via a Merkle tree; the hypertree chains XMSS trees so one short root can certify an enormous number of lower keys; FORS is a few-time signature, and the only layer that signs the message digest itself.
 
-![SLH-DSA hypertree and FORS structure]({{site.url_complet}}/assets/article/cryptographie/hash-based/slh-dsa-hypertree-structure.png)
+![SLH-DSA structure: d layers of XMSS trees under PK.root, each layer's WOTS+ key signing the root below, the bottom layer certifying the FORS public key that signs the message digest]({{site.url_complet}}/assets/article/cryptographie/hash-based/slh-dsa-hypertree-structure.png)
 
 ### WOTS+ — A One-Time Signature
 
@@ -44,7 +55,7 @@ WOTS+ (Winternitz One-Time Signature Plus) signs a single message by walking has
 
 A checksum prevents forgery by incrementing digits. Without it, an attacker who saw a signature could advance any chain (hash forward) to forge a larger digit. The checksum is constructed so that increasing any message digit necessarily decreases the checksum, which an attacker cannot produce because advancing a checksum chain would itself require inverting $F$. The number of chains is $len = len_1 + len_2$, with $len_2 = 3$ for every standardized set.
 
-![WOTS+ hash chain concept]({{site.url_complet}}/assets/article/cryptographie/hash-based/wots-plus-hash-chain-concept.png)
+![WOTS+ hash chain for one base-16 digit: the secret start is hashed with F as many times as the digit to give the signature, then forward to the public chain end]({{site.url_complet}}/assets/article/cryptographie/hash-based/wots-plus-hash-chain-concept.png)
 
 The public key compresses all chain endpoints with the function $T_\ell$. WOTS+ is strictly one-time: signing two different messages under the same key leaks enough chain elements to forge.
 
@@ -120,7 +131,7 @@ $$
 
 The output is $\mathsf{SIG} = (R \,\|\, \mathsf{SIG_{FORS}} \,\|\, \mathsf{SIG_{HT}})$. There is no rejection loop and no retry: signing is a single deterministic pass over a very large pseudorandom structure, which is what makes it slow rather than variable-time.
 
-![SLH-DSA signing flow]({{site.url_complet}}/assets/article/cryptographie/hash-based/slh-dsa-signing-flow.png)
+![SLH-DSA signing flow: compute R and the digest, split it into the FORS message and the tree and leaf indices, sign with FORS, then certify the FORS key with ht_sign]({{site.url_complet}}/assets/article/cryptographie/hash-based/slh-dsa-signing-flow.png)
 
 ## Verification
 
@@ -140,7 +151,7 @@ The hypertree verification walks up all $d$ layers: it reconstructs each candida
 
 The danger in any hash-based scheme is reusing a one-time key. SLH-DSA never tracks state, so how does it avoid reuse? Two mechanisms combine:
 
-1. **FORS is few-time, not one-time.** A handful of signatures under the same FORS key does not break it, because each reveals only one secret per tree. The parameters bound the forgery advantage even after the worst-case number of collisions across $2^{64}$ signatures.
+1. **FORS tolerates a few reuses.** A handful of signatures under the same FORS key does not break it, because each reveals only one secret per tree. The parameters bound the forgery advantage even after the worst-case number of collisions across $2^{64}$ signatures.
 2. **The index is pseudorandom over a vast space.** $idx_{tree}$ and $idx_{leaf}$ come from hashing the message with a fresh randomizer $R$. With a hypertree of height $h$ up to 68, the chance that two of the $2^{64}$ signatures land on the same FORS key often enough to matter is negligible.
 
 The $2^{64}$ ceiling is generous: at ten billion signatures per second it would take over 58 years to reach it.
@@ -183,6 +194,8 @@ The leading byte (0 vs 1) keeps pure and pre-hash signatures from being reinterp
 
 ## SLH-DSA vs ML-DSA: When to Use Which
 
+The table sets the two NIST signature standards side by side; the rows on key and signature size and on the security basis carry most of the decision.
+
 | | ML-DSA (FIPS 204) | SLH-DSA (FIPS 205) |
 |--|-------------------|--------------------|
 | Family | Lattice (Fiat-Shamir with Aborts) | Hash-based (stateless) |
@@ -201,11 +214,17 @@ SLH-DSA turns a hash function into a stateless signature by layering four constr
 
 The security argument depends only on the hash function, which is its defining advantage and the reason NIST standardized it alongside the lattice-based ML-DSA. The cost is size and signing time: signatures of 8 to 50 KB and slow signing, against a public key of only 32 to 64 bytes. The twelve parameter sets let an implementer pick a hash family, a security category, and a point on the small/fast curve.
 
-![SLH-DSA FIPS 205 mindmap]({{site.url_complet}}/assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures.png)
+The diagram summarises how the four constructions fit together, the two mechanisms that remove the signer's state, and the trade-off between hash-only security and signature size.
+
+![SLH-DSA summary: WOTS+ keys are XMSS leaves, XMSS trees stack into a hypertree that certifies the FORS key and reduces to PK.root; pseudorandom key choice and FORS tolerance remove state; hash-only security costs 8 to 50 KB signatures]({{site.url_complet}}/assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures-conclusion.png)
+
+![Mindmap of SLH-DSA covering its context, hash-only security, the WOTS+, XMSS, hypertree and FORS building blocks, keys, signing, verification, parameter sets and variants]({{site.url_complet}}/assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the hash-based basics to the FIPS 205 specifics.
 
 | Term | Definition |
 |------|------------|
@@ -263,6 +282,22 @@ That candidate becomes the payload certified up the hypertree: for each of the $
 Both costs come from the tower of hash trees. A signature must carry a FORS signature plus $d$ XMSS signatures, each made of a WOTS+ signature and an authentication path, which adds up to thousands of $n$-byte hashes, hence 8–50 KB. Signing must build large Merkle trees from seeds, which is many thousands of hash calls. ML-DSA, by contrast, does a few NTT-based polynomial operations.
 
 The trade-off pays off when the application values the minimal-assumption security and the tiny public key over signature size and signing speed, and where signatures are produced rarely but must remain trustworthy for decades, such as firmware or root-certificate signing.
+
+## Gaps
+
+These points are stated in the article without a full derivation or source, or were added as background, and are worth checking before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article names preimage and collision resistance as the hash properties SLH-DSA needs, while FIPS 205 says its security relies on preimage resistance "as well as several related properties of the same hash functions". Section 10.2 of FIPS 205 adds that collisions on the internal functions are believed to have no adverse effect on the security of SLH-DSA. Collision resistance matters for the digest of a pre-hashed message, and Section 11 warns that collisions on $$\mathsf{H_{msg}}$$ can affect applications that need message-bound signatures. | The exact properties decide which hash weaknesses would matter for SLH-DSA. Calling collision resistance a requirement of the scheme itself, as the introduction, the security section, the comparison table and the FAQ do, overstates what the standard asks. | Read Sections 1, 10.2 and 11 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) and the security analysis in the [SPHINCS+ specification](https://sphincs.org/). |
+| The WOTS+ paragraph says a smaller checksum cannot be produced "because advancing a checksum chain would itself require inverting $$F$$". The direction is reversed, since advancing a chain is the easy direction. Algorithm 7 of FIPS 205 sums $$w - 1 - msg[i]$$ over the message digits, so raising a message digit lowers the checksum and at least one of its digits, and signing a lower digit means moving backward along that chain, which requires inverting $$F$$. | The sentence states the security argument of the checksum the wrong way round. | Section 5.2 and Algorithm 7 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205). |
+| The claim that the parameters bound FORS forgery across $$2^{64}$$ signatures, including repeated FORS keys, is given without a number. | It is the argument that makes statelessness safe, and the article states it qualitatively only. | Check the security level computation for each parameter set in the [SPHINCS+ specification](https://sphincs.org/). |
+| The section on security says SLH-DSA signatures are "one to two orders of magnitude larger than ML-DSA". The standards give a smaller gap. At the lowest categories the ratio is about 3, with 7 856 bytes for 128s against 2 420 for ML-DSA-44, and at the highest about 11, with 49 856 bytes for 256f against 4 627 for ML-DSA-87. Even the extreme pair, 256f against ML-DSA-44, gives about 20, so the gap is at most one order of magnitude. | The body sentence and the comparison table do not match, and the table is the one that agrees with the standards. | Table 2 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) and Table 2 of [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204). |
+| The pre-hash paragraph lists SHA-256, SHA-512, SHAKE128 and SHAKE256; FIPS 205 Section 10.2.2 gives OIDs for these four, allows other approved hash functions or XOFs, and limits SHA-256 and SHAKE128 to category 1 parameter sets. | A reader could take the list as complete and pair a short digest with a category 3 or 5 key. | Read Section 10.2.2 and Algorithm 23 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205). |
+| The speed statements (signing slow for `s` and moderate for `f`, verification much faster than signing) come with no benchmark. | Choosing between `s` and `f` sets in practice depends on measured times on the target platform. | Check the performance tables of the [SPHINCS+ submission](https://sphincs.org/) or benchmark an implementation. |
+| The article recommends hedged signing "where side-channel or fault attacks matter"; FIPS 205 Section 9.2 says the hedged variant "should be used on platforms where side-channel attacks are a concern" and does not name fault attacks in that sentence. | The fault-attack part of the recommendation rests on a source the article does not cite. | Read Section 9.2 and the side-channel and fault attack paragraph of Section 3.2 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), and the fault-attack papers it cites. |
+| The figure of 82 submissions to the 2016 NIST process is given without a citation. FIPS 205 confirms it in Section 1.2: "A total of 82 candidate algorithms were submitted to NIST for consideration." | A historical number should point to the record that gives it. | Section 1.2 of [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), or the [NIST Post-Quantum Cryptography project page](https://csrc.nist.gov/projects/post-quantum-cryptography). |
+| The prerequisites (Lamport one-time signatures, EUF-CMA, PRF seed expansion, Grover's quadratic speedup, SHAKE as an extendable-output function) were added from general knowledge, not from the article's sources. | Background that is wrong would mislead the reader before the body starts. | Verify against [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205), [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) and a textbook definition of EUF-CMA. |
 
 ## References
 

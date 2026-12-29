@@ -2,12 +2,12 @@
 layout: post
 title: "The GKR Protocol — Delegating Computation with Interactive Proofs"
 date:   2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
 tags: zkp interactive-proof gkr sum-check multilinear-extension arithmetic-circuit
-description: A technical introduction to the GKR protocol by Goldwasser, Kalai and Rothblum. Covers layered arithmetic circuits, the sum-check protocol, multilinear extensions, and the recursive reduction used to build efficient interactive proofs.
+description: "The GKR interactive proof by Goldwasser, Kalai and Rothblum: layered arithmetic circuits, sum-check, multilinear extensions and the layer-by-layer reduction."
 image: /assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ The GKR protocol is an interactive proof system that allows a computationally we
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the basics of hashing and public-key cryptography; the points below are the mathematical and complexity background it uses without deriving it.
+
+- **Finite fields.** All arithmetic in GKR takes place in a finite field $$\mathbb{F}$$, typically the integers modulo a large prime. The field size $$\lvert\mathbb{F}\rvert$$ sits in the denominator of every soundness bound in the article: the larger the field, the smaller the chance that a random challenge lands on a point where a false claim passes.
+- **Multivariate polynomials and their degree.** A polynomial in $$v$$ variables has a degree in each variable separately and a total degree. The sum-check protocol checks the first, while the Schwartz-Zippel lemma bounds errors with the second. The boolean hypercube $$\{0,1\}^v$$ is the set of the $$2^v$$ points whose coordinates are all 0 or 1, and every sum in the article runs over it.
+- **Proofs, arguments and proofs of knowledge.** An interactive *proof* stays sound against a prover with unlimited computing power, while an *argument* is sound only against a computationally bounded prover, usually under a cryptographic assumption. A *proof of knowledge* adds an extractor that recovers a witness from any prover that convinces the verifier. GKR is a proof in the first sense and not a proof of knowledge, a distinction the Conclusion and the FAQ rely on.
+- **Fiat-Shamir heuristic.** It turns a public-coin interactive protocol into a non-interactive one by replacing each verifier challenge with a hash of the transcript so far. The security checklist in the annex assumes this transform, and [a separate article on proof-system vulnerabilities]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/) covers what goes wrong when the hashed transcript leaves a value out.
+- **Polynomial commitment scheme.** A prover publishes a short commitment to a polynomial and later proves its value at a chosen point. GKR uses none; the zkSNARKs built on GKR or on sum-check (Libra, Hyrax, Spartan) add one, which is where their extractability comes from, and the zero-knowledge variants also need one to hide the prover's messages.
+- **Circuit complexity classes.** **NC** is the class of problems decided by circuit families of polynomial size and polylogarithmic depth, and a family is *log-space uniform* when a machine with logarithmic memory can output the description of each of its circuits. **IP**, **PSPACE** and **#P** (counting problems) appear in the background and applications sections.
 
 ## Background — Interactive Proofs and Delegating Computation
 
@@ -74,6 +85,8 @@ After round $$v$$, the verifier issues a single oracle query to check $$g_v(r_v)
 The ordering of the two messages inside each round carries the whole security argument. The prover commits to $$g_j$$ before seeing $$r_j$$, so it cannot tailor a round polynomial to a challenge it has not yet observed.
 
 ### Complexity and Soundness Guarantees
+
+The table lists the cost of one sum-check run on a $$v$$-variate polynomial $$g$$ whose degree in each variable is at most $$d$$; the soundness row is the bound derived in the next paragraph.
 
 | Property | Value |
 |----------|-------|
@@ -172,6 +185,8 @@ summed over $$(w_1, w_2) \in \{0,1\}^{2m}$$. After $$2m$$ rounds of sum-check, t
 
 ### Complexity Analysis
 
+The table gives the cost of the whole protocol for a circuit of size $$S$$, depth $$D$$ and $$n$$ inputs, adding up the $$D$$ layer reductions.
+
 | Property | Complexity |
 |----------|-----------|
 | Rounds per layer | $$O(m) = O(\log S)$$ |
@@ -238,7 +253,7 @@ Several modern zkSNARK constructions build on the GKR protocol or its techniques
 
 [ZK-STARKs](https://eprint.iacr.org/2018/046) (Ben-Sasson et al., 2018) use a different arithmetisation (AIR) and low-degree testing (FRI), but the sum-check protocol appears internally in their constraint composition step. The algebraic linking IOP (ALI) used in STARKs is conceptually related to the sum-check reduction: the verifier combines multiple polynomial constraints via random linear combination and tests the resulting polynomial for proximity to a low-degree code, echoing the sum-check reduction across layers.
 
-## Protocol Steps at a Glance
+## Summary of the Protocol Steps
 
 The table below summarises the nine building blocks of the GKR protocol, the reason each one exists, and its dominant cost or trade-off.
 
@@ -260,11 +275,17 @@ GKR converts the cost of verifying an arithmetic circuit from a function of the 
 
 The protocol is an interactive proof rather than an argument of knowledge, and on its own it neither hides the witness nor commits the prover to one. Both properties are added by composition: masking polynomials for zero knowledge, and a polynomial commitment scheme for extractability. That is how the construction reaches modern proof systems. Spartan, Hyrax, and Libra each pair a sum-check-based reduction with a different commitment scheme, and the same reduction appears inside the constraint composition step of STARKs.
 
-![GKR protocol summary mindmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol.png)
+The diagram summarises these claims: the three ingredients that move the verifier's cost from circuit size to input size and depth, the two properties GKR does not supply on its own, and the components that add them in the zkSNARKs named above.
+
+![Summary of GKR: multilinear extensions, sum-check and the line-restriction trick make the verifier's cost depend on input size and depth; masking polynomials add zero knowledge and a polynomial commitment adds extractability, as in Spartan, Hyrax and Libra]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-protocol-conclusion.png)
+
+![Mindmap of the GKR protocol covering its foundations (interactive proofs, sum-check, multilinear extensions), the layered-circuit core, complexity, the zero-knowledge variant and applications]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the general notions of interactive proofs to the GKR-specific objects.
 
 | Term | Definition |
 |------|------------|
@@ -285,6 +306,8 @@ The items below are the properties an implementation of GKR, or of a sum-check-b
 
 #### Field and parameter selection
 
+These rows cover the parameters fixed before any proof is produced.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The field $$\mathbb{F}$$ is large enough that $$D \cdot m \cdot d / \lvert\mathbb{F}\rvert$$ is negligible; at least a 128-bit field for a target of $$2^{-100}$$ soundness error. | A small field lets a cheating prover pass a round by guessing, and the error compounds over every layer. |
@@ -293,13 +316,17 @@ The items below are the properties an implementation of GKR, or of a sum-check-b
 
 #### Challenge generation
 
+These rows cover how the verifier's random challenges are produced, interactively or through Fiat-Shamir.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
-| ☐ | Every challenge $$r_j$$ and $$t^\star$$ is sampled uniformly from $$\mathbb{F}$$ by a CSPRNG, after the corresponding prover message has been received. | A predictable or early-released challenge lets the prover back-fit a polynomial that passes exactly at the checkpoint and lies elsewhere. |
+| ☐ | Every challenge $$r_j$$ and $$t^\star$$ is sampled uniformly from $$\mathbb{F}$$ by a CSPRNG, after the corresponding prover message has been received. | A predictable or early-released challenge lets the prover back-fit a false polynomial that agrees with the honest one at the checkpoint. |
 | ☐ | Under Fiat-Shamir, the transcript hashed to derive each challenge includes the circuit description, the input, the claimed output, and every prior prover message. | An incomplete transcript permits grinding: the prover replays messages under a challenge it has chosen to its advantage. |
 | ☐ | Challenge derivation uses a hash modelled as a random oracle with output at least twice the target security level in bits. | A short hash output makes challenge collisions findable, which reintroduces the adaptive-prover attack Fiat-Shamir is meant to prevent. |
 
 #### Verification logic
+
+These rows cover the checks the verifier runs in each round and at the end.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -310,6 +337,8 @@ The items below are the properties an implementation of GKR, or of a sum-check-b
 | ☐ | Any failed check aborts the protocol; no partial acceptance path exists. | Continuing after a failed round lets an inconsistency be absorbed by later rounds. |
 
 #### Zero-knowledge variant
+
+These rows apply only when the masking of the zero-knowledge variant is used.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -361,6 +390,20 @@ They compose additively. Each of the $$D$$ layer reductions contributes two inde
 
 The line-restriction trick, introduced purely as an efficiency measure, adds a term of the same order as the sum-check itself, so it does not change the security level.
 
+## Gaps
+
+The points below are claims the article makes without a cited page, places where its own figures do not line up, and statements that its sources contradict; each is worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The introduction, "Relation to STARKs" and the Conclusion say the sum-check protocol appears inside the constraint composition step of STARKs. The STARK paper does not support this: its algebraic linking IOP (ALI, Appendix D) has the verifier send random coefficients, combines all assignments and all constraints by random linear combination, and ends with two Reed-Solomon proximity tests. No sum-check runs in that step. | The sentence presents an analogy as a fact about the STARK construction. | The ALI protocol in Appendix D of [Ben-Sasson, Bentov, Horesh and Riabzev, *Scalable, transparent, and post-quantum secure computational integrity*, ePrint 2018/046](https://eprint.iacr.org/2018/046) (2018, accessed 2026-12-29); reword the claim as "plays a role similar to". A univariate sum-check does appear in Aurora ([ePrint 2018/828](https://eprint.iacr.org/2018/828), 2018, accessed 2026-12-29), a different transparent system. |
+| The zero-knowledge section, row 9 of the summary table and the FAQ on masking add an independent mask $$r_j$$ with $$r_j(0)+r_j(1)=0$$ to each round polynomial, and say the verifier "adjusts its consistency check". As written this fails: $$\hat g_j(0)+\hat g_j(1)$$ equals $$g_{j-1}(r_{j-1})$$, while $$\hat g_{j-1}(r_{j-1})$$ also carries the previous mask evaluated at the challenge, so an honest prover is rejected unless the verifier learns the masks, which removes the privacy. (The article also uses $$r_j$$ for both the mask and the challenge.) The technique Thaler describes is different: the prover commits to one random polynomial $$p$$ with the same degree bounds as $$g$$ and announces its sum $$P$$, the verifier sends a random $$\rho \neq 0$$, sum-check runs on $$g + \rho \cdot p$$ against $$G + \rho P$$, and $$p(r)$$ is opened through the commitment at the end. | That construction gives honest-verifier zero knowledge and relies on a zero-knowledge, extractable polynomial commitment, so the result is an argument. The article's "perfect zero knowledge for the sum-check sub-protocol" and "soundness is unchanged" do not describe it. | [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html), Section 13.3 "Zero-Knowledge via Masking Polynomials" (2022, manuscript of 18 July 2023, accessed 2026-12-29), which credits the approach to Ben-Sasson et al. (2017) and Chiesa et al. (2018); the zero-knowledge sum-check of [Libra, ePrint 2019/317](https://eprint.iacr.org/2019/317) (2019, accessed 2026-12-29). |
+| The body points to Thaler "Chapter 6" for the masking technique, and the references say chapters 4 and 5 cover sum-check and GKR. In Thaler's text both protocols are in Chapter 4 (Sections 4.1 and 4.6), Chapter 5 covers Fiat-Shamir, Chapter 6 covers front ends, and masking polynomials are Section 13.3. | A wrong pointer sends the reader to the wrong material. | Table of contents of [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html) (2022, manuscript of 18 July 2023, accessed 2026-12-29). |
+| In the polynomial-evaluation example the verifier's work is given as $$O(n)$$, and the last step as checking "a single leaf of the evaluation table". The circuit's input there is the evaluation table of size $$2^n$$, and the final-layer rule asks the verifier to evaluate the multilinear extension of that input at a random point, which is not a leaf and costs $$O(2^n)$$ for an arbitrary table. | As written the example shows no saving, because computing $$p(x)$$ directly from the table also costs $$O(2^n)$$. The saving appears only when the table is committed with a polynomial commitment, or has a closed form the verifier can evaluate quickly. | The article's "Final layer" paragraph; evaluation of multilinear extensions in [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html), Section 3.5 (2022, manuscript of 18 July 2023, accessed 2026-12-29). |
+| The complexity table gives the prover $$O(S \log S)$$ field operations and the list for log-space uniform circuits gives $$\text{poly}(S)$$, with no source for either. Both are right, for different provers: the original GKR prover runs in $$\text{poly}(S)$$, Cormode, Mitzenmacher and Thaler (2012) brought it to $$O(S \log S)$$, and $$O(S)$$ is now known for arbitrary layered circuits (Libra, 2019). | A reader cannot tell which result each bound comes from. | Table 4.4 and Section 4.6.5 of [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html) (2022, manuscript of 18 July 2023, accessed 2026-12-29). |
+| The descriptions of Libra (universal trusted setup, linear prover), Spartan and Hyrax are summaries, and the papers were not re-read for this revision. | They are the article's evidence for how GKR reaches deployed proof systems. | Check each claim against [Libra](https://eprint.iacr.org/2019/317), [Spartan](https://eprint.iacr.org/2019/550) and [Hyrax](https://eprint.iacr.org/2017/1132). |
+| Four references carry no link, and the two implementation papers are not cited in the body. The entry "Full accounting for verifier complexity, IEEE S&P 2016" names a paper that does not exist under that title: the paper by Wahby, Ji, Blumberg, shelat, Thaler, Walfish and Wies is *Full accounting for verifiable outsourcing*, ACM CCS 2017 (the Giraffe system). | A wrong title or venue sends the reader looking for the wrong paper. | [ePrint 2017/242](https://eprint.iacr.org/2017/242) (2017, accessed 2026-12-29) and [Thaler's page for the paper](https://people.cs.georgetown.edu/jthaler/giraffe.html) (undated, accessed 2026-12-29). The LFKN, Shamir and NDSS 2015 entries still need their public URLs. |
+
 ## References
 
 ### Foundational papers
@@ -390,3 +433,5 @@ The line-restriction trick, introduced purely as an efficiency measure, adds a t
 - [The GKR Protocol — How to Check a Million Calculations Without Doing Them]({{site.url_complet}}/2026/06/19/gkr-protocol-explained/)
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
 - [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)
+- [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
+- [FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/)

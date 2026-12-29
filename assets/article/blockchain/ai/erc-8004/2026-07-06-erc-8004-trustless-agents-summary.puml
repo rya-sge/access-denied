@@ -1,0 +1,40 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam rectangle {
+  BorderColor #4A78B5
+  BackgroundColor #EEF5FF
+}
+skinparam ArrowColor #4A78B5
+
+title ERC-8004 in one picture: a discovery and trust layer (Draft)
+
+rectangle "Outside the standard" as Out #FFFFFF {
+  rectangle "Communication\nMCP, A2A" as Comm
+  rectangle "Payment\ne.g. x402" as Pay
+}
+
+rectangle "ERC-8004 registries, one per chain" as Std {
+  rectangle "Identity Registry\nERC-721 handle resolving\nto a registration file\n[deployed]" as Id
+  rectangle "Reputation Registry\nfilterable feedback: numbers on-chain,\ndetail off-chain\n[deployed]" as Rep
+  rectangle "Validation Registry\nvalidator verdicts\nother contracts can read\n[not deployed]" as Val #FFFFFF
+}
+
+rectangle "supportedTrust field\n(from cheap reputation to hardware attestation)" as Trust {
+  rectangle "Reputation" as T1
+  rectangle "Crypto-economic\nre-execution" as T2
+  rectangle "zkML proof" as T3
+  rectangle "TEE attestation" as T4
+}
+
+Comm -[hidden]right- Pay
+Out -down-> Std : MCP and A2A endpoints, x402 support\nare listed in the registration file
+Rep -up-> Id : refers to
+Val -up-> Id : refers to
+Id -down-> Trust : the file advertises
+T1 -right-> T2
+T2 -right-> T3
+T3 -right-> T4
+@enduml

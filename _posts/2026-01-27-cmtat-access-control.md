@@ -2,14 +2,14 @@
 layout: post
 title: "Flexible Access Control in smart contracts (CMTAT)"
 date:   2026-01-27
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 locale: en-GB
 lang: en
 categories: blockchain solidity
 tags: solidity CMTAT RWA access-control RBAC
-description: This article describes how CMTAT implements flexible access control by separating business logic from authorization policy, allowing deployments to choose between RBAC, ownership, OpenZeppelin AccessManager, or custom policies.
+description: How CMTAT separates token logic from authorization with modifiers and internal hooks, so a deployment can use RBAC, ownership, AccessManager or a custom policy.
 isMath: false
-image: /assets/article/blockchain/ethereum/cmtat/access-control-snipet.png
+image: /assets/article/blockchain/ethereum/cmtat/2026-01-27-cmtat-access-control-mindmap.png
 ---
 
 Security‑token systems must adapt to heterogeneous regulatory and organizational setups. In this context, the **same tokenization logic** may need to be governed by different access‑control models (role based, ownership based, external manager, etc.), depending on the deployment environment.
@@ -29,9 +29,19 @@ This design is based on the pattern used by OpenZeppelin for their [AccessManage
 
 [TOC]
 
+## What you need to know first
 
+The article assumes Solidity and ERC-20 basics, and relies on a few language features and OpenZeppelin building blocks that it uses without introducing them.
 
-### Motivation for flexible access control
+- **Modifiers**: a modifier wraps a function body, and `_;` marks where the body runs. In CMTAT a modifier such as `onlyPauseManager` only calls the authorization hook before the body; [Solidity Modifier Patterns: Gas, Bytecode Size, and Security Trade-offs]({{site.url_complet}}/2026/02/18/solidity-modifier-patterns-gas-bytecode-security/) compares this style with the alternatives.
+- **`virtual`, `override` and abstract contracts**: a `virtual` function may be redefined in a derived contract marked `override`, and a function declared without a body makes its contract abstract, so it cannot be deployed until a derived contract implements it. This is what forces every CMTAT deployment to supply an authorization policy.
+- **Multiple inheritance**: a Solidity contract can inherit from several bases, which the compiler orders into one linear hierarchy; `override(A, B)` names every base that defines the function. CMTAT's base contracts assemble many modules this way.
+- **OpenZeppelin `AccessControl`**: role-based access control where a role is a `bytes32` identifier, usually `keccak256("MINTER_ROLE")`; `onlyRole(role)` reverts unless the caller holds the role, and `DEFAULT_ADMIN_ROLE` administers the other roles by default.
+- **OpenZeppelin `Ownable`**: a single owner address, checked by the `onlyOwner` modifier. It is the minimal alternative policy of the article.
+- **Upgradeable contracts and initializers**: behind a proxy, a constructor does not set the proxy's storage, so state is set by initializer functions guarded by `onlyInitializing`, and the `_unchained` variants initialise one contract without its parents (see [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)). This explains `PausableUpgradeable` and `__CMTAT_commonModules_init_unchained` in the code below.
+- **CMTAT and security tokens**: CMTAT is an open-source token framework for tokenised securities, published by the Capital Markets and Technology Association (CMTA). Its pause functions implement interfaces named after the ERC-3643 and ERC-7551 security-token standards (`IERC3643Pause`, `IERC7551Pause`).
+
+## Motivation for flexible access control
 
 - **Separation of concerns**:  
   - Modules focus on *functional behavior* (pause, mint, burn, document management, etc.).  
@@ -67,7 +77,7 @@ CMTAT is structured in three layers:
 
 CMTAT is divided into several module; each module implements a specific logic such as Pause and Deactivate functionality for the PauseModule.
 
-Then several base contracts are responsible to put together the different modules such as 
+Then several base contracts are responsible to put together the different modules such as `CMTATBaseAccessControl`.
 
 Finally, a set of deployable contracts are available. These contracts are not abstract and will inherit from base contract
 
@@ -81,10 +91,11 @@ You can see the different internal function available such as `_authorizePause()
 
 The key point to notice is that all externally callable state-changing functions are protected by modifiers that defer authorization to internal hooks. No role or ownership logic appears in the module itself.
 
-![PauseModule.png]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/PauseModule.png)
+![UML class diagram of PauseModule: it inherits PausableUpgradeable, IERC3643Pause, IERC7551Pause and ICMTATDeactivate, and lists pause, unpause, deactivateContract and the internal hooks _authorizePause and _authorizeDeactivate]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/PauseModule.png)
 
 #### Contracts Description Table
 
+The Surya description table lists the contract's bases and, for each function, its visibility, whether it modifies state, and its modifiers.
 
 |    Contract     |          Type          |                            Bases                             |                |                               |
 | :-------------: | :--------------------: | :----------------------------------------------------------: | :------------: | :---------------------------: |
@@ -104,6 +115,8 @@ The key point to notice is that all externally callable state-changing functions
 
 ##### Legend
 
+The legend explains the symbols of the Mutability column.
+
 | Symbol | Meaning                   |
 | :----: | ------------------------- |
 |   🛑    | Function can modify state |
@@ -113,10 +126,11 @@ The key point to notice is that all externally callable state-changing functions
 
 Here is the UML for CMTAT Base Access Control
 
-![CMTATBaseAccessControl.png]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/CMTATBaseAccessControl.png)
+![UML class diagram of CMTATBaseAccessControl: it inherits AccessControlModule and CMTATBaseCommon and implements the internal authorization hooks for mint, burn, documents, extra information, enforcement, forced transfers and snapshots]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/CMTATBaseAccessControl.png)
 
 #### Contracts Description Table
 
+The Surya description table lists the contract's bases and, for each function, its visibility, whether it modifies state, and its modifiers; each authorization hook carries `onlyRole`.
 
 |          Contract          |                 Type                 |                Bases                 |                |                  |
 | :------------------------: | :----------------------------------: | :----------------------------------: | :------------: | :--------------: |
@@ -135,6 +149,8 @@ Here is the UML for CMTAT Base Access Control
 |             └              |         _authorizeSnapshots          |              Internal 🔒              |       🛑        |     onlyRole     |
 
 ##### Legend
+
+The legend explains the symbols of the Mutability column.
 
 | Symbol | Meaning                   |
 | :----: | ------------------------- |
@@ -408,9 +424,54 @@ If you are authoring new modules or customizing access control in CMTAT:
     - Or point hooks to a new external policy contract.
   - This way you preserve the safety of previously‑audited business logic.
 
-### Annex
+## Conclusion
 
-#### Short example
+By combining modifiers, internal virtual authorization hooks, and a dedicated access‑control base contract, CMTAT implements flexible access control:
+
+- Modules remain focused on functional behavior and can be reused across deployments.
+- The access control model can evolve from single owner to roles, `AccessManager`, or external policy contracts without rewriting core token logic.
+- Each module declares which operations need authorization through a modifier such as `onlyPauseManager`, and the modifier only calls an internal virtual hook such as `_authorizePause()`; no role or ownership logic appears in the module.
+- In the standard deployment, `CMTATBaseAccessControl` and related base contracts override each hook with an RBAC check (`onlyRole(MINTER_ROLE)`, `onlyRole(BURNER_ROLE)`, `onlyRole(DEFAULT_ADMIN_ROLE)` and so on); RBAC is the only policy CMTAT implements so far.
+- An ownership policy overrides the hooks with `onlyOwner`, an `AccessManager` policy makes each hook call `canCall(caller, address(this), selector)`, and a hybrid or external policy is plain Solidity inside the hook.
+- The design follows OpenZeppelin's `AccessManaged`, whose `restricted` modifier calls the internal virtual function `_checkCanCall`.
+
+This separation between functional behavior and authorization policy is particularly useful in long‑lived deployments, where access control requirements may change independently of the underlying token mechanics.
+
+This is also particularly relevant for open-source library such as CMTAT to allow the different library users to define and use the access control of their choice without required for them to rewrite the core logic.
+
+The diagram summarises the path of a call through the pattern: the module's modifier calls the hook, and the base contract chosen for the deployment decides which policy answers it.
+
+![Flow from a call to pause through the onlyPauseManager modifier and the _authorizePause hook to a deployment-specific override using RBAC, ownership, AccessManager or an external policy, which either runs _pause or reverts]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/2026-01-27-cmtat-access-control-conclusion.png)
+
+The mindmap summarises the article: motivation, architecture, the hook pattern, the default RBAC policy, the alternatives, the guidelines and the OpenZeppelin origin.
+
+![Mindmap of flexible access control in CMTAT covering the motivation, the three-layer architecture, modifier and hook pattern, default RBAC policy, ownership and AccessManager alternatives, extension guidelines and the AccessManaged origin]({{site.url_complet}}/assets/article/blockchain/ethereum/cmtat/2026-01-27-cmtat-access-control-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the access-control and CMTAT terms the article uses, from the general notions to the pattern's own vocabulary.
+
+| Term | Definition |
+|------|------------|
+| **Access control** | The rule deciding which caller may execute which operation of a contract; the article calls it the authorization policy. |
+| **RBAC** | Role-based access control: permissions are granted to roles, and an address may call a function only if it holds the required role. |
+| **Role** | A `bytes32` identifier such as `MINTER_ROLE` or `PAUSER_ROLE`, checked with `onlyRole` in OpenZeppelin `AccessControl`. |
+| **`DEFAULT_ADMIN_ROLE`** | The OpenZeppelin `AccessControl` role that administers the other roles; CMTAT uses it for ERC-20 attribute management and contract deactivation. |
+| **Ownership** | A single-owner policy, implemented with OpenZeppelin `Ownable` and its `onlyOwner` modifier. |
+| **Modifier** | A Solidity construct that runs code around a function body; in CMTAT, modifiers such as `onlyPauseManager` declare that an operation needs authorization. |
+| **Authorization hook** | An internal virtual function such as `_authorizePause()`, declared by a module without a body and expected to revert when the caller is not allowed. |
+| **Module** | A CMTAT contract implementing one functional concern, such as pause, mint, burn, documents, snapshots or enforcement. |
+| **Base contract** | A CMTAT contract that aggregates modules and implements their authorization hooks with a concrete policy, such as `CMTATBaseAccessControl`. |
+| **Deployable contract** | A non-abstract CMTAT contract, such as `CMTATUpgradeable`, that finalises initialization and is meant to be deployed. |
+| **`AccessManager`** | An OpenZeppelin contract that centralises authorization decisions and answers `canCall(caller, target, selector)`. |
+| **`AccessManaged`** | The OpenZeppelin contract whose `restricted` modifier calls the internal virtual function `_checkCanCall`, the model for CMTAT's pattern. |
+| **Surya** | A Solidity analysis tool, which the article credits for its contract schemas and description tables. |
+
+### Short example
+
+The shortest form of the pattern: a module with one modifier and one hook, and a deployable contract that applies an ownership policy.
 
 ```solidity
 abstract contract PauseModule is Pausable {
@@ -436,9 +497,7 @@ contract OwnablePauseAccess is PauseModule, Ownable {
 }
 ```
 
-
-
-#### Openzeppelin
+### OpenZeppelin AccessManaged
 
 This design is based on the one used by OpenZeppelin for their [AccessManaged contract](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManaged.sol).
 
@@ -456,7 +515,6 @@ pragma solidity ^0.8.20;
  * @dev This contract module makes available a {restricted} modifier.
  */
 abstract contract AccessManaged is Context, IAccessManaged {
-
 
     /**
      * @dev Restricts access to a function as defined by the connected Authority for this contract and the
@@ -490,20 +548,52 @@ abstract contract AccessManaged is Context, IAccessManaged {
 }
 ```
 
+## Frequently Asked Questions
 
+**Q: What problem does CMTAT's hook pattern solve?**
 
-### Conclusion
+The same token logic may have to run under different access-control models depending on the deployment. The modules carry the functional behaviour and the base contract carries the authorization policy. This separation lets a deployment pick RBAC, a single owner, `AccessManager` or another scheme without modifying module internals, and lets auditors review the modules and the hook overrides separately.
 
-By combining modifiers, internal virtual authorization hooks, and a dedicated access‑control base contract, CMTAT implements flexible access control:
+**Q: What happens when someone calls `pause()` on a standard CMTAT deployment?**
 
-- Modules remain focused on functional behavior and can be reused across deployments.
-- The access control model can evolve from single owner to roles, `AccessManager`, or external policy contracts without rewriting core token logic.
+The call goes through three steps:
 
-This separation between functional behavior and authorization policy is particularly useful in long‑lived deployments, where access control requirements may change independently of the underlying token mechanics.
+- `pause()` carries the `onlyPauseManager` modifier, which calls `_authorizePause()` before the body.
+- `PauseModule` gives the hook no body; a base contract in the hierarchy overrides it with an RBAC check on `PAUSER_ROLE`.
+- If the caller holds the role, the body runs `_pause()`; otherwise the role check reverts and the token stays unpaused.
 
-This is also particularly relevant for open-source library such as CMTAT to allow the different library users to define and use the access control of their choice without required for them to rewrite the core logic.
+**Q: Why can `PauseModule` not be deployed on its own?**
 
-## Reference
+Its authorization hooks `_authorizePause` and `_authorizeDeactivate` are declared without a body, so the contract is abstract. A separate contract must implement the policy by overriding them, which is the role of the base contracts.
+
+**Q: How would a deployment switch from RBAC to OpenZeppelin `AccessManager`, and what stays unchanged?**
+
+The modules and their hooks stay unchanged. The deployment overrides each hook so that it calls `accessManager.canCall(msg.sender, address(this), msg.sig)` and reverts when the call is not allowed. Permissions, approvers and constraints then live in the manager contract, and changing them does not touch the token modules.
+
+**Q: How does CMTAT's pattern relate to OpenZeppelin `AccessManaged`?**
+
+It is the same structure. `AccessManaged` exposes a `restricted` modifier that calls the internal virtual function `_checkCanCall`, and a base contract can override `_checkCanCall` to add a check. CMTAT applies the idea per operation: one modifier and one hook for each kind of sensitive action.
+
+**Q: A team adds a new module and wants it to fit the pattern. What should it write, and what should the auditor look at?**
+
+The module defines a modifier such as `onlyDebtManager` that calls an internal hook `_authorizeDebtManagement()`, stays agnostic to roles or ownership, and documents the expected access control in NatSpec (`@custom:access-control`). The deployment's base contract overrides the new hook with its chosen policy. The auditor reviews the module's state transitions on their own, then the small, explicit hook overrides as a separate concern.
+
+## Gaps
+
+The article describes the CMTAT design without pinning the version it read, and several points depend on the code or on sources it does not quote.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The `PauseModule` excerpt declares the hooks `internal view virtual`, while the hybrid examples override `_authorizePause()` without `view`; Solidity does not let an override relax `view`, so these examples would not compile against the excerpt. | Code shown as working must compile; either the excerpt or the examples need adjusting. | `contracts/modules/wrapper/core/PauseModule.sol` in the [CMTA/CMTAT repository at commit 08b4fd02](https://github.com/CMTA/CMTAT/blob/08b4fd02d2704ce424418325ef56fa556bf193c9/contracts/modules/wrapper/core/PauseModule.sol) (2026-11-04, accessed 2026-12-29), where the hook is declared `internal virtual` without `view`. The releases v3.1.0 and v3.2.0 declare it the same way, so no checked release matches the excerpt. |
+| The article names no CMTAT version or commit for its code excerpts. | The hierarchy and the hook list change between releases, so a reader cannot match the excerpts with a release. | The [CMTA/CMTAT repository](https://github.com/CMTA/CMTAT) (undated, accessed 2026-12-29); commit 08b4fd02 is the tag v3.3.0, and its `package.json` gives version 3.3.0. |
+| "Another base contract in the hierarchy" overrides `_authorizePause` and `_authorizeDeactivate`, but the article does not name it. | An auditor following the article cannot find the pause policy. | At commit 08b4fd02 the overrides sit in `contracts/modules/0_CMTATBaseCore.sol`, `3_CMTATBaseRuleEngine.sol` and `3_CMTATBaseAllowlist.sol` of the [CMTA/CMTAT repository](https://github.com/CMTA/CMTAT) (accessed 2026-12-29). |
+| The `AccessManager` example ignores the delay returned by `canCall`, while the `AccessManaged` excerpt consumes a scheduled operation when the delay is non-zero. | With the example as written, a function the manager allows only after a delay always reverts. | The `_checkCanCall` excerpt above and [OpenZeppelin AccessManaged](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManaged.sol), which the article cites. |
+| The article says the schemas were generated with Surya, but the UML class diagrams look like PlantUML renderings, and the repository holds no source for them. | The diagrams cannot be regenerated for a newer CMTAT version without knowing the tool. | The tool and command used for `PauseModule.png` and `CMTATBaseAccessControl.png`; [Surya](https://github.com/ConsenSysDiligence/surya) produces the description tables. |
+| [Chainlink ACE](https://chain.link/automated-compliance-engine) is named as a possible policy, but the article shows no integration. | The reader cannot tell how an external compliance engine would plug into the hooks. | Chainlink's ACE documentation, starting from the page the article links. |
+| The prerequisites recall from general knowledge how Solidity orders multiple inheritance and how upgradeable initializers work. The pause interfaces were checked: at v3.3.0 `PauseModule` implements `IERC3643Pause` and `IERC7551Pause`, and also `IERC8343`. | The two Solidity points are not drawn from the article's sources. | The Solidity documentation on inheritance, and [`PauseModule.sol` at v3.3.0](https://github.com/CMTA/CMTAT/blob/v3.3.0/contracts/modules/wrapper/core/PauseModule.sol), 2026-11-04, accessed 2026-12-29. |
+| The [Composable Security article](https://composable-security.com/blog/the-role-of-access-control-in-solidity-smart-contracts/) is listed in the references, but no statement in the body cites it. | A reader cannot tell what it supports. | Tie it to the motivation section or drop it from the references. |
+
+## References
 
 - [OpenZeppelin V5 Access Control](https://docs.openzeppelin.com/contracts/5.x/access-control#role-based-access-control)
 - [OpenZeppelin AccessManaged](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManaged.sol)
@@ -513,3 +603,6 @@ This is also particularly relevant for open-source library such as CMTAT to allo
 ### Related articles
 
 - [MiCA Explained — Scope, Token Categories and Timeline of Regulation (EU) 2023/1114]({{site.url_complet}}/2026/09/17/mica-explained-scope-token-categories-timeline/)
+- [Solidity Modifier Patterns: Gas, Bytecode Size, and Security Trade-offs]({{site.url_complet}}/2026/02/18/solidity-modifier-patterns-gas-bytecode-security/)
+- [Two Ways to Build a Permissioned Token — Centrifuge's Transfer Hook Against ERC-3643]({{site.url_complet}}/2026/08/18/centrifuge-hook-vs-erc3643/)
+- [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)

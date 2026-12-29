@@ -1,0 +1,54 @@
+@startuml
+title ML-DSA (FIPS 204): from the hard problems to the signature and its cost
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BorderColor #7A5BB5
+  FontColor #7A5BB5
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #7A5BB5
+}
+
+package "Security basis (goal: SUF-CMA)" {
+  rectangle "MLWE\nprotects the key" as mlwe
+  rectangle "SelfTargetMSIS\nprotects against forgery" as msis
+}
+
+package "Signing: Fiat-Shamir with Aborts" {
+  rectangle "Mask y\nand commitment" as mask
+  rectangle "Challenge c\nhash of the commitment" as chal
+  rectangle "Response z" as resp
+  rectangle "Rejection sampling\nstrips the secret bias" as rej
+}
+
+package "Small public key, exact verification" {
+  rectangle "Key compression\npk keeps only t1" as comp
+  rectangle "Hint h\nin the signature" as hint
+}
+
+package "Choices for implementers" {
+  rectangle "ML-DSA-44 / 65 / 87\nsize vs category 2 / 3 / 5" as params
+  rectangle "Hedged or deterministic\nsigning" as hedge
+  rectangle "Pure or HashML-DSA\nmessage format" as fmt
+}
+
+rectangle "Cost vs elliptic curves:\nkilobyte keys and signatures\ninstead of tens of bytes" as cost
+
+mlwe -[hidden]-> mask
+mask --> chal
+chal --> resp
+resp --> rej
+rej --> mask : reject, retry
+rej --> hint : pass
+comp --> hint : corrected by
+hint -[hidden]-> params
+params --> cost : size
+@enduml

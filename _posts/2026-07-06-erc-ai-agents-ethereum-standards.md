@@ -2,12 +2,12 @@
 layout: post
 title: "ERC Standards for AI Agents - The On-Chain Agent Stack on Ethereum"
 date:   2026-07-06
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ai blockchain ethereum
 tags: ethereum erc ai-agent erc-8004 identity zkml
-description: A technical survey of the Ethereum ERC standards for AI agents, from ERC-8004 Trustless Agents to verification, coordination, commerce, and verifiable ML inference.
+description: A survey of the Ethereum ERC standards for AI agents, from ERC-8004 Trustless Agents to verification, coordination, commerce, and verifiable ML inference.
 image: /assets/article/blockchain/ai/erc-agent-standards/2026-07-06-erc-ai-agents-ethereum-standards-mindmap.png
 isMath: false
 ---
@@ -17,6 +17,19 @@ A wave of ERC drafts submitted since 2024 addresses a single question: how does 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) / [Cursor](https://cursor.com/) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The survey assumes the reader knows Ethereum accounts, smart contracts and ERC-20 tokens; the mechanisms below are used throughout without being re-derived.
+
+- **ERC statuses.** An ERC moves through stages defined by [EIP-1](https://eips.ethereum.org/EIPS/eip-1): a `Draft` can still change, `Review` asks for peer review, `Last Call` is the final review window before `Final`, and a `Final` standard is only updated to correct errata or add non-normative clarifications. An author can also move a proposal to `Withdrawn`, which cannot be undone. The status column in the summary table uses these values.
+- **ERC-721 tokens as identity handles.** An [ERC-721](https://eips.ethereum.org/EIPS/eip-721) token has a unique ID, a single owner and a URI pointing to off-chain metadata. ERC-8004 mints each agent as such a token. ERC-7662 and ERC-7007 extend ERC-721, while ERC-7857 does not inherit from it and leaves ERC-721 compatibility optional.
+- **Typed and contract signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) signs structured data under a domain separator, so a wallet can show what is being signed. When the domain names the chain and the verifying contract, a signature made for one contract does not verify on another; EIP-712 itself adds no replay protection, so a protocol still needs a nonce or a deadline. [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) lets a contract account validate a signature through `isValidSignature`, which is how a smart wallet takes part in ERC-8004 and ERC-8001 flows.
+- **Smart accounts.** [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337) routes `UserOperation` objects through a shared EntryPoint contract, and [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) lets an externally owned account delegate its code to a contract. ERC-8273's execution profiles target both.
+- **Transient storage.** [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) adds `TSTORE` and `TLOAD`, a storage area that the EVM clears at the end of each transaction. ERC-8273 uses it so that an authorisation cannot outlive the transaction that granted it.
+- **Trusted execution environments.** A TEE runs code in hardware-isolated memory and produces an attestation: a signed measurement proving which code is running. The ERC-8004 TEE trust model, the MetaMask server wallet and Oasis ROFL all rely on such attestations.
+- **zkML and opML.** zkML proves with a zero-knowledge proof that a given model produced a given output; opML posts the result optimistically and lets anyone challenge it with a fraud proof during a dispute window. ERC-7007 supports both, and ERC-7992 standardises the zkML path.
+- **Commit-reveal.** Participants first publish a hash of their answer and reveal the answer later, so that no one can copy another's answer before the deadline. ERC-8033's oracle rounds use this pattern.
 
 ## Why Ethereum needs agent-specific standards
 
@@ -70,7 +83,7 @@ Registering an agent is a short sequence: publish a JSON metadata file describin
 
 [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) does not replace the agent-communication layer. Google's Agent-to-Agent (A2A) protocol and Anthropic's Model Context Protocol (MCP) still handle how agents talk and call tools; ERC-8004 handles who an agent is and whether it can be trusted, and an agent advertises its A2A or MCP endpoints inside the registration file.
 
-The defining idea is that **trust models are pluggable and tiered**, with security proportional to the value at risk. A developer integrating [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) can select among reputation systems built on client feedback, validation through stake-secured re-execution, zero-knowledge machine-learning (zkML) proofs, or trusted-execution-environment (TEE) oracles. Low-stake tasks lean on cheap reputation signals; high-stake tasks demand cryptographic or economic guarantees. Almost every other agent ERC references ERC-8004 as the identity substrate it builds on.
+The defining idea is that **trust models are pluggable and tiered**, with security proportional to the value at risk. A developer integrating [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) can select among reputation systems built on client feedback, validation through stake-secured re-execution, zero-knowledge machine-learning (zkML) proofs, or trusted-execution-environment (TEE) oracles. Low-stake tasks lean on cheap reputation signals; high-stake tasks demand cryptographic or economic guarantees. Almost every other agent ERC references ERC-8004 as the identity substrate it builds on. A companion article, [ERC-8004 Trustless Agents - Identity, Reputation and Validation for On-Chain AI Agents]({{site.url_complet}}/2026/07/06/erc-8004-trustless-agents/), covers its three registries in depth.
 
 ### The modular trust stack
 
@@ -300,9 +313,48 @@ The overlap with the merged set is direct. ERC-8240 and ERC-8259 restate the ide
 
 The AI-agent ERCs form a layered stack rather than a single interface. [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) supplies identity and pluggable, tiered trust; [ERC-8126](https://eips.ethereum.org/EIPS/eip-8126) and [ERC-8107](https://eips.ethereum.org/EIPS/eip-8107) add verification and trust-graph reasoning; [ERC-8196](https://eips.ethereum.org/EIPS/eip-8196), [ERC-8199](https://eips.ethereum.org/EIPS/eip-8199), and [ERC-8273](https://eips.ethereum.org/EIPS/eip-8273) bound execution; [ERC-8183](https://eips.ethereum.org/EIPS/eip-8183), [ERC-8226](https://eips.ethereum.org/EIPS/eip-8226), and [ERC-8033](https://eips.ethereum.org/EIPS/eip-8033) handle commerce, compliance, and oracle resolution; [ERC-7662](https://eips.ethereum.org/EIPS/eip-7662) and [ERC-7857](https://eips.ethereum.org/EIPS/eip-7857) tokenise agents themselves; and [ERC-7007](https://eips.ethereum.org/EIPS/eip-7007), [ERC-7992](https://eips.ethereum.org/EIPS/eip-7992), and [ERC-7517](https://eips.ethereum.org/EIPS/eip-7517) cover verifiable computation and data consent. The common thread is proportionality: trust and authority scale to the value at risk, and the standards leave the hard trust decisions to the integrating application. Most proposals are still in `Draft`, so the interfaces will move, but the layering is now visible.
 
+The survey's findings on maturity and adoption, in short:
+
+- **Maturity.** In the survey's snapshot, [ERC-8001](https://eips.ethereum.org/EIPS/eip-8001), [ERC-8126](https://eips.ethereum.org/EIPS/eip-8126), [ERC-7007](https://eips.ethereum.org/EIPS/eip-7007) and [ERC-7857](https://eips.ethereum.org/EIPS/eip-7857) were Final, [ERC-8196](https://eips.ethereum.org/EIPS/eip-8196) was at Last Call, and the other fourteen, ERC-8004 included, were Draft. Three have moved since: ERC-8196 reached Final in July 2026, ERC-8107 moved to Review in September 2026, and ERC-8122 was Withdrawn in December 2026. ERC-8004 is still Draft.
+- **Live surface.** ERC-8004's registries reached Ethereum mainnet on 29 January 2026, but only identity and reputation are deployed; the Validation Registry was not yet live at the time of writing.
+- **Vendor-shipped tokens.** 0G Labs ships ERC-7857 and ORA Protocol ships ERC-7007, each the author of its standard, so their adoption is real but narrow.
+- **Execution ahead of the standards.** MetaMask's server wallet and Oasis ROFL implement policy-bound signing and TEE-backed validation directly, without the draft execution interfaces.
+- **A contested design space.** A second wave of unmerged forum proposals restates the identity, bounded-authority, escrow and verifiable-inference roles of the merged standards.
+
+The diagram summarises how the layers depend on ERC-8004, the status of each group in the ERCs repository in December 2026, and where the trust decision is left to the integrating application.
+
+![Summary of the AI-agent ERC stack: ERC-8004 identity feeds verification, execution and commerce layers, with tokenised agents and verifiable compute alongside, each box giving the status of its standards, and the integrating application choosing the trust level by value at risk]({{site.url_complet}}/assets/article/blockchain/ai/erc-agent-standards/erc-agent-stack-conclusion.png)
+
 The mindmap below summarises the standards by function.
 
 ![Mindmap of ERC standards for AI agents grouped into identity, verification, execution, commerce, tokenisation and verifiable compute]({{site.url_complet}}/assets/article/blockchain/ai/erc-agent-standards/2026-07-06-erc-ai-agents-ethereum-standards-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the vocabulary the standards and this survey use, from the shared building blocks to the terms specific to one ERC.
+
+| Term | Definition |
+|------|------------|
+| **Agent registration file** | The off-chain JSON document an ERC-8004 identity points to, listing the agent's capabilities, endpoints and supported protocols such as A2A or MCP. |
+| **Identity Registry** | The ERC-8004 registry that mints each agent as an ERC-721 token with a unique `agentId`. |
+| **Reputation Registry** | The ERC-8004 registry that records client feedback as a signed fixed-point value with its number of decimals, plus optional tags, an endpoint and an evidence file. A 0-to-100 rating is one example use of that value. |
+| **Validation Registry** | The ERC-8004 registry of hooks for requesting and recording independent checks of an agent's work; not yet deployed at the time of writing. |
+| **Tiered trust** | The ERC-8004 principle that the trust mechanism (reputation, re-execution, zkML, TEE) is chosen in proportion to the value at risk. |
+| **Modular trust stack** | The three-layer model named in ERC-8196: register (ERC-8004), verify (ERC-8126), execute (ERC-8196). |
+| **Risk score** | The single 0-to-100 trustworthiness figure ERC-8126 exposes, while detailed results stay private to the agent's wallet holder. |
+| **Private Data Verification (PDV)** | The ERC-8126 method of generating zero-knowledge proofs over verification results so that only the score is public. |
+| **Web of trust** | The GnuPG-style model ERC-8107 uses, where trust at four levels propagates through signature chains between ENS names. |
+| **Intent** | In ERC-8001, a coordination request posted by an initiator that becomes executable once every required participant has attached a fresh acceptance attestation. |
+| **Policy-bound execution** | The ERC-8196 rule that a wallet executes a transaction only with a verifiable proof that it complies with the owner's policy. |
+| **Action digest** | The ERC-8273 fingerprint of one concrete action (target, selector, arguments, nonce) that ties an attestation to that action only. |
+| **Evaluator** | The ERC-8183 party that alone may mark an escrowed job completed, and that may reject it while Funded or Submitted. |
+| **Mandate (RAMS)** | In ERC-8226, the scoped, time-bounded and financially capped authority a verified principal delegates to an agent, checked by the regulated token. |
+| **infoAgent and judgeAgent** | The two ERC-8033 roles: bonded agents that submit commit-reveal answers, and the selected agent that judges them and triggers rewards or slashing. |
+| **Intelligent NFT (iNFT)** | 0G Labs' product name for an agent tokenised under ERC-7857, with encrypted metadata re-encrypted on transfer. |
+| **Model commitment** | The ERC-7992 record of hashes of a model's weights, architecture, proving circuit and verifying key, registered under a `modelId`. |
+| **x402** | Coinbase's payment protocol for USDC micropayments over HTTP, paired with ERC-8004 identity in the agentic-finance stack. |
 
 ## Frequently Asked Questions
 
@@ -345,6 +397,30 @@ This spans several layers:
 - **Mandate.** [ERC-8226](https://eips.ethereum.org/EIPS/eip-8226) (Regulated Agent Mandate Standard, RAMS) delegates scoped, time-bounded, financially capped authority from a verified principal to the agent, and the regulated token checks that mandate before any agent-initiated action. Because RAMS is agnostic to the token framework, it works with [ERC-3643](https://eips.ethereum.org/EIPS/eip-3643) or [ERC-7943](https://eips.ethereum.org/EIPS/eip-7943) regulated tokens.
 - **Execution.** Execution runs through an [ERC-8196](https://eips.ethereum.org/EIPS/eip-8196) authenticated wallet so each transaction carries proof of policy compliance and an audit trail, and [ERC-8273](https://eips.ethereum.org/EIPS/eip-8273) can gate individual actions atomically.
 - **Settlement.** Settlement of any resulting work can use [ERC-8183](https://eips.ethereum.org/EIPS/eip-8183) escrowed jobs, with completion attestations feeding back into ERC-8004 reputation.
+
+**Q: Which of these standards are in use today?**
+
+Three, according to the survey. ERC-8004's registries were deployed to Ethereum mainnet on 29 January 2026 and to Taiko in February 2026, but only identity and reputation are live: the Validation Registry was not yet deployed at the time of writing.
+
+ERC-7857 and ERC-7007 are used by the teams that wrote them, 0G Labs for its iNFTs and ORA Protocol for its Initial Model Offering, so their adoption is real but narrow. For the other standards the survey lists, no production DeFi product with meaningful usage surfaced during the survey.
+
+## Gaps
+
+The points below were not settled by the sources the survey cites and should be checked before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The status values come from an ERC repository snapshot whose date and commit are not given, and three of them are now outdated. In the [ethereum/ERCs repository](https://github.com/ethereum/ERCs) at commit `b2998577` (22 December 2026), [ERC-8196](https://eips.ethereum.org/EIPS/eip-8196) is `Final` (moved 21 July 2026), [ERC-8107](https://eips.ethereum.org/EIPS/eip-8107) is `Review` (moved 15 September 2026) and [ERC-8122](https://eips.ethereum.org/EIPS/eip-8122) is `Withdrawn` (9 December 2026, superseded by an agent metadata profile in ERC-8048). The other sixteen values in the summary table still hold. | The summary table and the maturity paragraph give the July 2026 values; a reader building on ERC-8122 would pick a withdrawn interface. | Re-check each standard's page before relying on its status; the repository, undated, accessed 2026-12-29. |
+| The body's Reputation Registry description (0-to-100 scores, a signature from the agent server on each submission) follows Taiko's guide and does not match the current specification. In the ERC-8004 text, `giveFeedback` takes a signed `int128` value with `valueDecimals` (0 to 18), optional tags, an endpoint and a feedback file; any client address may call it except the agent's owner or operators, and no agent-server signature is required. A 0-to-100 rating appears only as one example tag (`starred`). | A reader may expect bounded scores and server-signed feedback that the registry does not enforce. | [ERC-8004: Trustless Agents](https://eips.ethereum.org/EIPS/eip-8004), section Reputation Registry, Draft, created 2025-08-13, accessed 2026-12-29. |
+| The adoption figures (registrations in the tens of thousands, x402 volume above 50M USD) come from one industry report. | A single secondary source may count differently from the registry itself. | Cross-check the [TechFlow Q1 2026 report](https://www.techflowpost.com/en-US/article/30438) against the [empirical study of the ERC-8004 ecosystem](https://arxiv.org/pdf/2606.26028) or an on-chain count of registry mints. |
+| The Taiko cost comparison (about 0.01 USD per registration against 1 to 5 USD on L1) and the "Type 1 ZK-EVM" label are the vendor's own figures. | Gas costs vary with network conditions, and the comparison is the main argument for L2-first deployment. | Re-read [Taiko's ERC-8004 guide](https://taiko.xyz/guides/erc-8004-trustless-agent-standard) and compare with current gas prices on both networks. |
+| The mainnet deployment date (29 January 2026) is reported by a news article, and the registry addresses are not given. | Without the addresses, the deployment and its activity cannot be checked on-chain. | Find the addresses in the [ERC-8004 Forbes report](https://www.forbes.com/sites/digital-assets/2026/02/05/ai-agents-gain-trust-via-ethereum-erc-8004-on-mainnet/) or the [awesome-erc8004 list](https://github.com/sudeepb02/awesome-erc8004) and verify them on a block explorer. |
+| ORA Protocol's use of ERC-7007 has no reachable source since its documentation domain stopped resolving. | The claim that ERC-7007 is in production rests on a source that cannot be re-read. | Look for a current ORA page or an on-chain ERC-7007 contract, and check the [ERC-7007 specification](https://eips.ethereum.org/EIPS/eip-7007) for a reference deployment. |
+| ERC-8196 cites an Ethereum Foundation mandate that a user keeps final say over identities, assets, actions and agents, but the survey does not name the document. | The quoted principle cannot be checked against its source. | Read the motivation of [ERC-8196](https://eips.ethereum.org/EIPS/eip-8196) for the document it cites. |
+| The unmerged proposals table records forum threads at an undated "time of writing", with self-assigned numbers. | Numbers can change or collide, and some threads may have been merged or abandoned since. | Re-check each linked thread on the [ERCs category of Ethereum Magicians](https://ethereum-magicians.org/c/ercs/57). |
+| The body calls ERC-7007 and ERC-7857 "the ERC-7007 family". | ERC-7857 is a separate standard with other authors that does not inherit from ERC-721 or ERC-7007 (its specification says ERC-721 support is optional), so the two are not one family. | [ERC-7857: AI Agents NFT with Private Metadata](https://eips.ethereum.org/EIPS/eip-7857), section Backwards Compatibility, Final, created 2025-01-02, accessed 2026-12-29. |
+| The list in "The remaining standards" omits [ERC-7662](https://eips.ethereum.org/EIPS/eip-7662), and the mindmap places ERC-8001 under verification while the summary table and the body put it under coordination. | ERC-7662 has no known production use either, and ERC-8001's own title is Agent Coordination Framework. | [ERC-7662: AI Agent NFTs](https://eips.ethereum.org/EIPS/eip-7662), Draft, created 2024-03-26, and [ERC-8001: Agent Coordination Framework](https://eips.ethereum.org/EIPS/eip-8001), Final, created 2025-08-02; both accessed 2026-12-29. |
+| The TEE attestation summary in "What you need to know first" comes from general knowledge, not from a cited source. The other background points were checked against [EIP-1](https://eips.ethereum.org/EIPS/eip-1), [EIP-712](https://eips.ethereum.org/EIPS/eip-712), [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337), [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702), [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153), ERC-7007 (opML challenge period) and ERC-8033 (commit-reveal), all accessed 2026-12-29. | Attestation formats differ between vendors (AWS Nitro, Intel TDX, AMD SEV-SNP). | Read the attestation documentation of the TEE a deployment uses. |
 
 ## References
 
@@ -393,6 +469,10 @@ This spans several layers:
 
 ### Related articles
 
+- [ERC-8004 Trustless Agents - Identity, Reputation and Validation for On-Chain AI Agents]({{site.url_complet}}/2026/07/06/erc-8004-trustless-agents/)
+- [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
+- [EIP-7702: Set Code for EOAs - Overview]({{site.url_complet}}/2025/05/09/eip-7702-overview/)
+- [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
 - [Bio Protocol Overview - DeSci Launchpad, BIO Token Economy and Open-Source DAO Contracts]({{site.url_complet}}/2026/09/18/bio-protocol-overview/)
 
 ### Tools

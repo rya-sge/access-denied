@@ -2,25 +2,37 @@
 layout: post
 title: "EIP-7702 Smart Wallet Security: Threat Model and Attack Surface Analysis"
 date: 2026-02-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum security solidity wallet
 tags: eip-7702 erc-4337 smart-wallet account-abstraction threat-model security audit
-description: A practical security analysis of EIP-7702 smart wallets covering initialization front-running, access control, signature replay, dual nonce systems, and residual risks inherent to EOA code delegation.
+description: "Threat model of an ERC-4337 smart account for EIP-7702 delegation: initialize() front-running, access control, signature replay, nonces and residual risks."
 image: /assets/article/blockchain/ethereum/eip-7702/EIP-7702-threat-model.png
 isMath: false
+isMermaid: true
 ---
 
-EIP-7702 introduces a fundamentally new execution model for Ethereum: EOAs can delegate their code to smart contract implementations via type-4 transactions. This unlocks ERC-4337 Account Abstraction features — batching, gas sponsorship, programmable validation — without deploying a proxy. But this new paradigm introduces attack surfaces that did not exist in the traditional proxy-based smart wallet model. This article documents the threat model built from hands-on implementation of a minimal ERC-4337 smart account designed for EIP-7702 delegation, covering each attack vector, its mitigation, and the residual risks that cannot be solved at the smart contract level.
+EIP-7702 introduces a fundamentally new execution model for Ethereum: EOAs can delegate their code to smart contract implementations via type-4 transactions. This unlocks ERC-4337 Account Abstraction features, such as batching, gas sponsorship and programmable validation, without deploying a proxy. But this new paradigm introduces attack surfaces that did not exist in the traditional proxy-based smart wallet model. This article documents the threat model built from hands-on implementation of a minimal ERC-4337 smart account designed for EIP-7702 delegation, covering each attack vector, its mitigation, and the residual risks that cannot be solved at the smart contract level.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
+## What you need to know first
+
+The threat model assumes the reader knows Solidity and the difference between an EOA and a contract account; the mechanisms below are used without being derived.
+
+- **ERC-4337 roles.** In [ERC-4337]({{site.url_complet}}/2025/05/02/erc-4337-overview/) a user signs a *UserOperation* instead of a transaction; a *bundler* submits it to the singleton *EntryPoint* contract, which calls the account's `validateUserOp` and then executes the call. A *paymaster* can pay the gas instead of the account.
+- **Validation result and nonce.** `validateUserOp` returns 0 for a valid signature and 1 (`SIG_VALIDATION_FAILED`) otherwise, and the EntryPoint keeps a per-account nonce for UserOperations. The site's [nonce management article]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/) covers that nonce next to the EVM nonce.
+- **Initializers.** Code that runs in a constructor writes to the storage of the contract being deployed, not to an account that later runs the same code. Contracts executed in someone else's storage (proxies, and here a delegated EOA) therefore set their configuration in an `initialize()` function, guarded by OpenZeppelin's `Initializable` so it runs once.
+- **Front-running.** Pending transactions are visible in the public mempool before they are included, and a block builder orders them, typically by fee. An attacker who sees a pending transaction can send another one that executes first.
+- **ERC-1271 and EIP-712 domains.** A contract account answers "is this signature valid for me?" through ERC-1271's `isValidSignature`. An EIP-712 domain separator, usually built from the name, version, chain ID and verifying contract address (all optional, with an optional salt), binds a typed-data signature to one contract on one chain when it includes the last two.
+- **Foundry cheatcodes.** The tests use three Foundry cheatcodes: `vm.prank` makes the next call come from a given address, `vm.expectRevert` asserts that the next call reverts, and `vm.etch` places bytecode at an address, which the article uses to simulate a delegation.
+
 ## How EIP-7702 Delegation Works
 
-Before analyzing threats, it is necessary to understand the execution model. EIP-7702 adds a new transaction type (`0x04`) that carries an `authorization_list` — a set of tuples `[chain_id, address, nonce, y_parity, r, s]`. When processed, the protocol writes a delegation indicator (`0xef0100 || address`) to the signing EOA's code field. From that point on, any code-executing operation (CALL, STATICCALL, DELEGATECALL) targeting the EOA loads and executes the bytecode from the designated implementation contract.
+Before analyzing threats, it is necessary to understand the execution model. EIP-7702 adds a new transaction type (`0x04`) that carries an `authorization_list`, a set of tuples `[chain_id, address, nonce, y_parity, r, s]`. When processed, the protocol writes a delegation indicator (`0xef0100 || address`) to the signing EOA's code field. From that point on, any code-executing operation (CALL, STATICCALL, DELEGATECALL) targeting the EOA loads and executes the bytecode from the designated implementation contract.
 
 The critical properties:
 
@@ -163,16 +175,16 @@ modifier onlyEntryPointOrSelf() {
 
 This permits exactly two callers:
 
-1. **The trusted EntryPoint** — for ERC-4337 UserOperation execution
-2. **The EOA itself** — for direct transactions where `msg.sender == address(this)` under EIP-7702
+1. **The trusted EntryPoint**, for ERC-4337 UserOperation execution.
+2. **The EOA itself**, for direct transactions where `msg.sender == address(this)` under EIP-7702.
 
 Any external address attempting to call `execute()`, `executeBatch()`, or the deployment functions receives an `Unauthorized` revert. This applies equally to ETH transfers, such as `execute(attacker, balance, "")`, and to token transfers, such as `execute(token, 0, transferCalldata)`.
 
-The `validateUserOp` function is further restricted to `onlyEntryPoint` — the EOA itself cannot call it directly, which prevents any confusion between direct execution and UserOp validation paths.
+The `validateUserOp` function is further restricted to `onlyEntryPoint`: the EOA itself cannot call it directly, which prevents any confusion between direct execution and UserOp validation paths.
 
 ## Attack 3: Re-Initialization
 
-Once `initialize()` has been called, OpenZeppelin's `Initializable` modifier prevents any subsequent call — even from the EOA itself:
+Once `initialize()` has been called, OpenZeppelin's `Initializable` modifier prevents any subsequent call, even from the EOA itself:
 
 ```solidity
 function test_attack_reinitialize_reverts() public {
@@ -211,7 +223,7 @@ function _rawSignatureValidation(bytes32 hash, bytes calldata signature)
 }
 ```
 
-The recovered address must match `address(this)` — which is the EOA under EIP-7702. Only the holder of the EOA's private key can produce a valid signature.
+The recovered address must match `address(this)`, which is the EOA under EIP-7702. Only the holder of the EOA's private key can produce a valid signature.
 
 A UserOp signed by the wrong private key causes `validateUserOp` to return `1` (`SIG_VALIDATION_FAILED`). The EntryPoint rejects the operation.
 
@@ -246,7 +258,7 @@ domainSeparator = keccak256(abi.encode(
 
 A signature valid on Alice's account, where `address(this) = alice`, is invalid on Bob's account, where `address(this) = bob`, because the domain separators differ. This prevents cross-account replay, a risk that matters most when one private key controls multiple EIP-7702 delegated accounts.
 
-ERC-7739 also preserves the original EIP-712 type structure in the nested hash, so wallet UIs display the actual message content rather than an opaque hash. This is a meaningful improvement over simpler wrapper schemes (like Coinbase's `CoinbaseSmartWalletMessage(bytes32 hash)`) in terms of phishing resistance.
+ERC-7739 also preserves the original EIP-712 type structure in the nested hash, so wallet UIs display the actual message content rather than an opaque hash. This improves phishing resistance over simpler wrapper schemes such as Coinbase's `CoinbaseSmartWalletMessage(bytes32 hash)`, which the site's [ERC-1271 and ERC-7913 comparison]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/) describes.
 
 ## Attack 5: Uninitialized Account Exploitation
 
@@ -292,7 +304,7 @@ if (missingAccountFunds > 0) {
 }
 ```
 
-The `pop` discards the return value — if the transfer fails (insufficient balance), the EntryPoint catches the shortfall in its own post-validation accounting and reverts the entire UserOp. This is the standard ERC-4337 prefund pattern.
+The `pop` discards the return value. If the transfer fails (insufficient balance), the EntryPoint catches the shortfall in its own post-validation accounting and reverts the entire UserOp. This is the standard ERC-4337 prefund pattern.
 
 Supporting self-funded UserOps ensures the wallet remains functional even if all paymaster services are unavailable. The EOA can always fall back to holding ETH.
 
@@ -300,7 +312,7 @@ Supporting self-funded UserOps ensures the wallet remains functional even if all
 
 Under EIP-7702, the EOA has code (`address.code.length > 0`). This has a subtle but important consequence: ERC-721 `safeTransferFrom` and all ERC-1155 transfers check whether the recipient implements the receiver callback interface. If the recipient has code but does not implement the expected callback, the transfer reverts.
 
-This is especially critical for **ERC-1155**, which has **no** non-safe transfer function — without `onERC1155Received`, the wallet cannot receive any ERC-1155 tokens at all.
+This is especially critical for **ERC-1155**, which has **no** non-safe transfer function: without `onERC1155Received`, the wallet cannot receive any ERC-1155 tokens at all.
 
 A delegated EOA must implement:
 
@@ -370,7 +382,7 @@ There is no on-chain mechanism to restrict which implementations an EOA can dele
 
 Even with delegation active, the EOA can send a regular type-0 or type-2 transaction. This transaction does not go through `validateUserOp` or any smart account logic. It executes directly as a plain EOA transaction.
 
-This means all smart account access control — `onlyEntryPoint`, `onlyEntryPointOrSelf`, paymaster sponsorship — can be bypassed by the EOA sending a legacy transaction. This is by design (the EOA retains full sovereignty), but protocol integrators must be aware of it.
+This means all smart account access control, including `onlyEntryPoint`, `onlyEntryPointOrSelf` and paymaster sponsorship, can be bypassed by the EOA sending a legacy transaction. This is by design (the EOA retains full sovereignty), but protocol integrators must be aware of it.
 
 ### Delegation Revocation During Pending UserOps
 
@@ -380,7 +392,7 @@ An EOA revokes delegation by sending a new type-4 transaction with a different o
 
 Storage survives re-delegation because it lives on the EOA, not the implementation. If the EOA re-delegates to a new implementation with a different storage layout, old state can be misinterpreted. ERC-7201 namespaced storage mitigates but does not fully eliminate this risk.
 
-More specifically, the `Initializable._initialized` flag persists. If the new implementation does not use `Initializable`, the flag exists in storage but is never checked — the initialization guard is effectively bypassed.
+More specifically, the `Initializable._initialized` flag persists. If the new implementation does not use `Initializable`, the flag exists in storage but is never checked, so the initialization guard is effectively bypassed.
 
 ## Protocol Integration Warnings
 
@@ -391,11 +403,111 @@ For protocols that interact with EIP-7702 accounts:
 - **Do not assume `code.length > 0` is permanent**: an EIP-7702 account can become a regular EOA mid-block if delegation is revoked.
 - **Flash loan protocols**: be aware that an EIP-7702 account can transition from "has code" to "no code" within a single block.
 
-## Summary
+## Conclusion
 
-![EIP-7702-threat-model]({{site.url_complet}}/assets/article/blockchain/ethereum/eip-7702/EIP-7702-threat-model.png)
+An EIP-7702 smart account runs contract code in the EOA's own context, which removes the proxy but adds attack surfaces of its own; most can be closed in the contract, and a few cannot.
 
-## Reference
+- **Execution model.** After delegation, `address(this)` is the EOA, storage lives on the EOA, the EOA keeps its private key, and no proxy or admin key is involved.
+- **Front-running `initialize()` is the critical threat** when the account stores mutable configuration such as the EntryPoint. Requiring `msg.sender == address(this)` and sending the authorization and the `initialize()` call in the same type-4 transaction removes the window; an immutable EntryPoint removes the attack at the cost of flexibility.
+- **Access control.** `onlyEntryPointOrSelf` gates every execution function and `onlyEntryPoint` gates `validateUserOp`. Before initialization `entryPoint()` is `address(0)`, so the account is inert but not exploitable.
+- **Re-initialization** is blocked by `Initializable`, whose state sits in ERC-7201 namespaced storage on each EOA; the guard is lost if the EOA re-delegates to an implementation that does not check it.
+- **Signatures** are protected in three layers: ECDSA recovery must return the EOA, the EntryPoint nonce blocks UserOperation replay, and the ERC-7739 domain, which contains `address(this)`, blocks cross-account replay while keeping the signed content readable.
+- **Operational points.** Supporting a self-funded prefund removes the dependency on a paymaster; the delegated EOA has code, so it needs ERC-721 and ERC-1155 receiver callbacks; and a `CREATE` address depends on the EVM nonce, not the EntryPoint nonce, which makes `CREATE2` the choice for predictable addresses.
+- **Residual risks have no contract-level fix:** key compromise, re-delegation to a malicious implementation, legacy transactions that bypass the account, revocation while UserOperations are pending, and storage that persists across re-delegation.
+- **Integrators** should not cache `EXTCODEHASH` or `isValidSignature` results, nor assume that `code.length > 0` is permanent.
+
+The diagram summarises the threat model: each threat on the left leads to the check that stops it, and the residual risks lead to no contract-level fix.
+
+```mermaid
+flowchart LR
+    T1["Front-running initialize()"] --> C1["Only the EOA may call it, in the same type-4 transaction as the delegation"]
+    T2["Unauthorized execute or deploy"] --> C2["onlyEntryPointOrSelf"]
+    T3["Re-initialization"] --> C3["Initializable guard in ERC-7201 storage"]
+    T4["Signature replay"] --> C4["Signer must be the EOA, EntryPoint nonce, ERC-7739 domain"]
+    T5["Paymaster outage"] --> C5["Self-funded prefund path"]
+    R["Key compromise, malicious re-delegation, legacy transaction bypass, storage across re-delegation"] --> N["No contract-level fix"]
+```
+
+![Mindmap of the EIP-7702 threat model covering initialization, access control, gas model, token receivers, signature security, contract deployment, residual risks and protocol integration]({{site.url_complet}}/assets/article/blockchain/ethereum/eip-7702/EIP-7702-threat-model.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms the threat model uses, from the delegation mechanism to the account's guards.
+
+| Term | Definition |
+|------|------------|
+| **EIP-7702** | The protocol change that lets an EOA delegate its code to a deployed implementation contract. |
+| **Type-4 transaction** | The EIP-7702 transaction type (`0x04`), which carries an authorization list alongside a normal call. |
+| **Authorization tuple** | An entry `[chain_id, address, nonce, y_parity, r, s]` of the authorization list, signed by the EOA, naming the implementation to delegate to. |
+| **Delegation indicator** | The value `0xef0100 || address` written to the EOA's code field, which makes calls to the EOA execute the implementation's code. |
+| **Re-delegation** | A new authorization by the EOA pointing to another implementation, or revoking the delegation; storage on the EOA is kept. |
+| **UserOperation** | The ERC-4337 object a user signs instead of a transaction, validated and executed through the EntryPoint. |
+| **EntryPoint** | The ERC-4337 singleton contract that validates UserOperations, manages their nonces and executes them. |
+| **Paymaster** | An ERC-4337 contract that pays a UserOperation's gas; with one attached, `missingAccountFunds` is 0. |
+| **Prefund** | The amount (`missingAccountFunds`) a self-funded account pays the EntryPoint during `validateUserOp`. |
+| **`SIG_VALIDATION_FAILED`** | The value 1 returned by `validateUserOp` for an invalid signature, which makes the EntryPoint reject the operation. |
+| **Front-running** | Getting a transaction executed before a pending one that was seen in the mempool, here to call `initialize()` first. |
+| **`Initializable`** | OpenZeppelin's guard that lets an `initializer` function run once, with its state kept in ERC-7201 storage. |
+| **ERC-7201 namespaced storage** | A storage layout in which a struct lives at a slot derived from a namespace string, avoiding collisions with other layouts. |
+| **`onlyEntryPointOrSelf`** | The modifier that admits only the trusted EntryPoint or the EOA itself to the execution and deployment functions. |
+| **ERC-7739** | Nested EIP-712 rehashing that binds an ERC-1271 signature to one account's domain while keeping the original typed data readable. |
+| **EVM nonce** | The account nonce kept in protocol state, which `CREATE` uses to derive the deployed address. |
+| **Legacy transaction** | A type-0 or type-2 transaction sent by the delegated EOA directly, which runs none of the smart account's logic. |
+
+## Frequently Asked Questions
+
+**Q: The implementation's constructor runs at deployment. Why does the delegated EOA still need an `initialize()` call?**
+
+The constructor writes to the implementation contract's own storage. After delegation the code runs on the EOA, whose storage is empty, so configuration such as the trusted EntryPoint has to be written there by a separate call. That call is what an attacker can try to make first.
+
+**Q: How does `msg.sender == address(this)` remove the front-running window?**
+
+Under EIP-7702 only the EOA can send a transaction in which `msg.sender` equals the EOA's address. The EOA puts the authorization tuple and a call to its own `initialize()` in one type-4 transaction, so delegation and initialization happen together and there is no moment when the account is delegated but unconfigured for someone else to claim.
+
+**Q: Why is a signature that is valid on Alice's account rejected on Bob's?**
+
+For ERC-1271 checks the account uses ERC-7739, whose signed data includes an EIP-712 domain separator containing `address(this)`. On Alice's account that is Alice's address and on Bob's it is Bob's, so the domain separators differ and a signature made for one does not verify on the other, even if one key controls both.
+
+**Q: What can the EOA's key do that the account's access control cannot stop?**
+
+Everything a plain EOA can do:
+
+- send a legacy transaction that never goes through `validateUserOp`, bypassing `onlyEntryPoint`, `onlyEntryPointOrSelf` and paymaster rules;
+- re-delegate to any implementation, including a malicious one, with full access to the EOA's storage and assets;
+- revoke the delegation while UserOperations are pending, which makes them fail.
+
+A stolen key therefore gives full control, and a single-EOA EIP-7702 design has no multi-signature, guardian or social recovery to fall back on.
+
+**Q: Why can a `CREATE` address predicted in a Foundry test differ from the one deployed in production?**
+
+`CREATE` derives the address from the deployer's EVM nonce, not from the EntryPoint nonce. In tests, `vm.etch` simulates the delegation without touching the EVM nonce, while a real delegation consumes a nonce through the authorization tuple. Querying the nonce with `vm.getNonce` before predicting, or deploying with `CREATE2`, avoids the mismatch.
+
+**Q: Why must a delegated EOA implement the ERC-1155 receiver callbacks?**
+
+After delegation the EOA has code, and ERC-1155 transfers check whether a recipient with code implements the receiver interface. ERC-1155 has no non-safe transfer, so without `onERC1155Received` the account cannot receive ERC-1155 tokens at all; tokens it received before delegation stay in place.
+
+**Q: A protocol caches the result of `isValidSignature` for an EIP-7702 account. What can go wrong?**
+
+The cached answer can stop being true. The EOA can re-delegate, which changes the validation code, or revoke the delegation, which removes the code entirely, even within the same block. Re-delegation also leaves old storage behind for a new implementation to read under another layout. The protocol should check the signature each time and not treat `EXTCODEHASH` or `code.length > 0` as permanent.
+
+## Gaps
+
+The points below are not settled by the article or its sources and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The mindmap's node "Foundry vm.etch increments EVM nonce" contradicts the body, which says `vm.etch` does not modify the EVM nonce. The body is right: the Foundry reference describes `etch` only as setting the bytecode of an address, with no effect on the nonce named. | The cover image teaches the opposite of the text. | [Foundry reference, `etch` cheatcode](https://getfoundry.sh/reference/cheatcodes/etch), undated, accessed 2026-12-29; then the mindmap source. |
+| The dual-nonce section says the EVM nonce is "incremented only by `CREATE` opcodes" and that a wallet that never deployed a contract still has an EVM nonce of 0. For a delegated EOA this is wrong: every transaction the EOA sends increments its nonce, and every authorization tuple it signs increments it once more when processed, so a delegated EOA always has a nonce of at least 1. The 0 holds only for a contract-free test address set up with `vm.etch`. | The example of an EVM nonce of 0 does not hold for a delegated EOA, and a `CREATE` address predicted from it is wrong. | [EIP-7702: Set Code for EOAs](https://eips.ethereum.org/EIPS/eip-7702), section Behavior, step 9, created 2024-05-07, accessed 2026-12-29. |
+| The atomic fix relies on the authorization list being processed before the transaction's call executes, which the article states without citing the EIP's section. Checked: EIP-7702 processes the list "before the execution portion of the transaction begins, but after the sender's nonce is incremented". | The self-call to `initialize()` sees the delegated code only because of this order. | [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702), section Behavior, accessed 2026-12-29. |
+| The source repository link points to `github.com/smart-wallet-7702`, which returned HTTP 404 on 2026-12-29 (no GitHub user or organisation of that name), and no commit of `SmartAccount7702` or of its tests is pinned. | The code and tests shown cannot be compared with the version analysed, and the reference leads nowhere. | The author's repository for `SmartAccount7702`, to be linked with a commit. |
+| The `SignerEIP7702` and ERC-7739 references point to the OpenZeppelin documentation home page, with no contract page or version. | The behaviour quoted from OpenZeppelin cannot be tied to a release. | The signer and ERC-7739 pages of the [OpenZeppelin Contracts 5.x documentation](https://docs.openzeppelin.com/contracts/5.x/). |
+| The statement that the EntryPoint catches a failed prefund "in its own post-validation accounting" and reverts the UserOperation is not tied to EntryPoint code. | The self-funded mode's failure behaviour depends on it. | The EntryPoint's validation code and [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337). |
+| "ERC-7201 namespaced storage mitigates but does not fully eliminate" storage misinterpretation after re-delegation, without saying which layouts still collide. | A reader cannot judge the remaining risk. | [ERC-7201](https://eips.ethereum.org/EIPS/eip-7201) and the storage layout of the implementations an EOA may switch between. |
+| The prerequisites were added from general knowledge. The ERC-4337 roles and the `SIG_VALIDATION_FAILED` value of 1, the EIP-712 domain fields and the `etch` cheatcode were later checked; the constructor-versus-initializer point and mempool front-running were not re-read. | The two unchecked points frame the threat model. | [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337), [EIP-712](https://eips.ethereum.org/EIPS/eip-712) and the [Foundry cheatcode reference](https://getfoundry.sh/reference/cheatcodes/etch), accessed 2026-12-29. |
+
+## References
 
 - [EIP-7702: Set Code for EOAs](https://eips.ethereum.org/EIPS/eip-7702)
 - [ERC-4337: Account Abstraction Using Alt Mempool](https://eips.ethereum.org/EIPS/eip-4337)
@@ -411,3 +523,5 @@ For protocols that interact with EIP-7702 accounts:
 - [EIP-7702: Set Code for EOAs - Overview]({{site.url_complet}}/2025/05/09/eip-7702-overview/)
 - [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/)
 - [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/)
+- [ERC-1271 and ERC-7913 Signature Verification — OpenZeppelin, Solady, Coinbase Smart Wallet, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/)
+- [OpenZeppelin ERC-4337 Account contract Overview]({{site.url_complet}}/2025/12/13/erc4337-oz-account/)

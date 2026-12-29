@@ -1,0 +1,37 @@
+@startuml
+skinparam componentStyle rectangle
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam rectangle {
+  BorderColor #4A78B5
+  BackgroundColor #EEF5FF
+}
+skinparam note {
+  BorderColor #4A78B5
+  BackgroundColor #FFFFFF
+}
+
+title The AI-agent ERC stack: layers, status (ERCs repository, Dec 2026) and who decides trust
+
+rectangle "Identity\nERC-8004 (Draft)\nmainnet 29 Jan 2026:\nidentity + reputation live,\nValidation Registry not deployed" as ID
+rectangle "Verification\nERC-8126 (Final)\nERC-8107 (Review)" as VER
+rectangle "Execution\nERC-8196 (Final)\nERC-8199, ERC-8273 (Draft)" as EXE
+rectangle "Commerce, compliance, oracles\nERC-8183, ERC-8226, ERC-8033 (Draft)" as COM
+rectangle "Agents as tokens\nERC-7857 (Final, 0G Labs)\nERC-7662 (Draft)" as TOK
+rectangle "Verifiable compute and consent\nERC-7007 (Final, ORA)\nERC-7992, ERC-7517 (Draft)" as VC
+rectangle "Integrating application\nchooses attestors and stake" as APP
+rectangle "MetaMask server wallet,\nOasis ROFL:\nexecution built without\nthe draft interfaces" as PROD
+
+ID --> VER : registered identity
+VER --> EXE : verified agent
+EXE --> COM : bounded actions
+ID ..> TOK : NFT-based agents
+APP ..> VER : trust level\nby value at risk
+PROD ..> EXE : implements\nthe pattern
+
+note as WAVE
+  Second wave of unmerged proposals
+  restates identity, bounded authority,
+  escrow and verifiable inference
+end note
+@enduml

@@ -1,0 +1,49 @@
+@startuml
+title ML-KEM (FIPS 203): from Module-LWE to a deployed key establishment
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BorderColor #7A5BB5
+  FontColor #7A5BB5
+}
+
+rectangle "Module-LWE" as mlwe
+rectangle "K-PKE\nIND-CPA encryption" as kpke
+rectangle "Fujisaki-Okamoto transform\nwith implicit rejection" as fo
+rectangle "ML-KEM\nIND-CCA2" as kem
+
+package "How the transform works" {
+  rectangle "Encaps: K and r\nboth derived from random m" as enc
+  rectangle "Decaps: re-encrypt\nand compare c' with c" as dec
+  rectangle "Match: real key K'" as ok
+  rectangle "Mismatch: pseudorandom key\ninstead of an error" as bad
+}
+
+package "Parameter sets" {
+  rectangle "ML-KEM-512 / 768 / 1024\nrank, noise, compression" as params
+  rectangle "~1 KB keys and ciphertexts\n256-bit shared secret\n768 is the default" as sizes
+}
+
+package "Deployment" {
+  rectangle "Signature\nfor authentication" as sig
+  rectangle "Hybrid with X25519\nfor assumption hedging" as hyb
+}
+
+mlwe --> kpke : security basis
+kpke --> fo
+fo --> kem
+fo --> enc
+enc --> dec
+dec --> ok
+dec --> bad
+kem --> params
+params --> sizes
+kem --> sig : confidentiality only
+kem --> hyb
+@enduml

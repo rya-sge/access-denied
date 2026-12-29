@@ -2,19 +2,19 @@
 layout: post
 title: "How Computers Sign Messages That Even a Quantum Computer Cannot Fake — Explained for a 10-Year-Old"
 date:   2026-07-03
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography eli10 post-quantum
 tags: cryptography post-quantum lattice ml-dsa digital-signature analogy explainer
-description: A simple guide to ML-DSA, the new signature that quantum computers cannot fake, explained with everyday analogies about wax seals, secret paint, and drawings that must stay inside the lines.
+description: A simple guide to ML-DSA, the new signature a quantum computer cannot fake, explained with wax seals, secret paint and drawings that stay inside the lines.
 image: /assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-mindmap.png
 isMath: false
 ---
 
 Imagine you get a letter that says "meet me at the treasure at noon" with your best friend's name signed at the bottom. How do you know your friend wrote it, and not a sneaky rival who wants the treasure for himself? Long ago, people pressed a special wax stamp onto a letter to prove it came from them. Computers do the same thing with something called a digital signature. But there is a new worry: a future kind of super-computer might learn to fake today's stamps. This article explains a brand-new stamp, called ML-DSA, that is built so even that super-computer cannot copy it.
 
-> This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and the custom skill `create-article-eli10`
+> This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
@@ -25,6 +25,8 @@ Think of a padlock. For years, one clever kind of padlock has kept everyone safe
 A digital signature is a kind of lock. Today's most common signatures (with names like RSA and ECDSA) are safe because breaking them means solving a giant number puzzle, and normal computers are far too slow to solve it. But scientists are slowly building a new type of machine called a quantum computer. A quantum computer can solve that exact number puzzle very fast. So years later, once such a machine exists, an attacker could fake a message you sign today. That is a real problem for things that must stay trustworthy for a long time, like the software inside a car or a signed legal contract.
 
 The fix is to build the lock out of a different puzzle. ML-DSA, short for Module-Lattice-Based Digital Signature Algorithm, uses a puzzle about hidden numbers that even a quantum computer does not know how to solve quickly. A group of experts at a place called NIST tested many ideas for years and picked this one as the new standard in 2024.
+
+> **The grown-up name.** The quantum computer's fast way through the number puzzle is called **Shor's algorithm**. It is a recipe for a quantum computer, and it breaks the puzzles behind RSA and ECDSA. NIST wrote ML-DSA down in a rule book called [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), and its design comes from an earlier scheme called [CRYSTALS-Dilithium](https://pq-crystals.org/dilithium/).
 
 ## How Do You Hide a Secret in Plain Sight?
 
@@ -52,6 +54,8 @@ If there were no fuzz, you could just do 40 divided by 10 and instantly find the
    Going forward is easy.  Going backward (public key ──► secret) fails: the fuzz blocks it.
 ```
 
+> **The grown-up name.** The fuzzy-sum puzzle is called **Module Learning With Errors**, or **MLWE**. The "fuzz" is the **error**: small random numbers added on purpose. The "big public grid" is a **matrix**, a table of numbers. Getting the secret back from the public key is an MLWE puzzle. Faking a signature without the secret is a slightly different puzzle, a cousin of the **Short Integer Solution** problem (finding a list of small numbers that fits a big public sum), which NIST calls **SelfTargetMSIS**.
+
 ## How Does the Signer Prove the Secret Without Showing It?
 
 Think about mixing paint. You have one drop of a secret colour. If you show the drop, everyone learns your colour.
@@ -65,6 +69,8 @@ Signing a message works in three quick moves, like a little game between the sig
 3. **The answer.** The signer answers by stirring the secret into the scribble in an amount set by the challenge. Because the scribble is so big and random, it hides the secret, but the answer still only fits together correctly if the signer used the real secret and signed this exact message.
 
 The checker then does a bit of arithmetic. If the numbers line up, the checker is sure the signer knew the secret, without ever seeing it. The clever trick of letting a hash ask the surprise question, so no live checker is needed, is very old and is named after two people, Fiat and Shamir. ML-DSA rebuilds it with the fuzzy-number puzzle so a quantum computer cannot break it.
+
+> **The grown-up name.** The random scribble is the **mask**, its scrambled copy is the **commitment**, the surprise question is the **challenge**, and the answer is the **response**. Letting a hash ask the question is the **Fiat-Shamir heuristic**. The same three-move pattern is behind an older signature called the **Schnorr signature**, which ML-DSA copies onto the fuzzy-number puzzle.
 
 ## Why Does the Signer Keep Throwing Answers in the Bin?
 
@@ -90,6 +96,8 @@ This throwing-away is called rejection sampling. On average the signer needs abo
    add a small sticky note, then send the signature
 ```
 
+> **The grown-up name.** Because the signer may give up on an attempt and start over, the whole design is called **Fiat-Shamir with Aborts**. An abort is a thrown-away try. The NIST rule book gives the exact average number of tries for each size: between 3.85 and 5.1.
+
 ## What Is the Little Sticky Note on the Signature?
 
 To save space, shops often round prices on a receipt. Instead of printing 4 dollars and 99 cents, a tiny receipt might just print "about 5 dollars". That saves ink, but now the total is a little off. To fix it, the shop could staple a small note that says "add one cent back here and here". With the note, you can rebuild the exact total from the rounded numbers.
@@ -97,6 +105,8 @@ To save space, shops often round prices on a receipt. Instead of printing 4 doll
 ML-DSA does the same trick to keep its public key small. It chops off the last few digits of the big public number so the key takes less room. But that chopping makes the checker's math a tiny bit off.
 
 So the signature carries a small sticky note, called the hint, that tells the checker exactly where to nudge the numbers back into place. The hint is short, and with it the checker can rebuild the correct value even though part of the public key was thrown away. Without the hint, the space-saving and the checking could not both work.
+
+> **The grown-up name.** Chopping the last digits off the public key is called **key compression**. The signer keeps the chopped-off digits in its private key, because it needs them to write the hint. The compression only saves space: it is not there to hide anything.
 
 ## How Does the Checker Know a Signature Is Real?
 
@@ -107,6 +117,8 @@ Checking an ML-DSA signature works the same way, and this part never needs any r
 The checker compares it to the number the signer wrote inside the signature. If the two numbers are identical, the signature is genuine. If someone changed the message by even one letter, or used the wrong secret, the blender spits out a different number and the check fails. So a faker cannot slip anything past it.
 
 One important detail: the checker rebuilds everything from its own copy of the message and the public key. It never simply believes a value handed over by the signer. That is what ties a signature to one exact message from one exact person.
+
+> **The grown-up name.** Checking is called **verification**. ML-DSA aims for **strong unforgeability** (written SUF-CMA): even someone who has seen the signer sign many messages of their own choosing cannot make any new valid signature, not even a second, different signature on a message that was already signed.
 
 ## Why Are There Three Different Sizes?
 
@@ -121,6 +133,8 @@ ML-DSA comes in three strengths too, with the names ML-DSA-44, ML-DSA-65, and ML
 | ML-DSA-87 | about 4,600 bytes | strongest |
 
 To picture how much bigger this is than older signatures: a popular older signature called Ed25519 is only about 64 bytes, which is smaller than this sentence. ML-DSA signatures are dozens of times larger. That extra bulk is the price we pay for a lock a quantum computer cannot pick. For most uses that trade is well worth it, because a slightly bigger file is a small cost compared to a signature that stays safe for decades.
+
+> **The grown-up name.** The three sizes are called **parameter sets**. Each one aims at a **NIST security category** (a level of strength measured against a well-known puzzle): ML-DSA-44 at category 2, ML-DSA-65 at category 3, and ML-DSA-87 at category 5. The exact signature sizes are 2,420, 3,309 and 4,627 bytes.
 
 ## Putting It All Together
 
@@ -141,7 +155,35 @@ To sign, the signer blends the secret into a random scribble tied to the message
 
 The price for this quantum-proof safety is that the keys and signatures are bigger than the ones we use today, but for anything that must stay trustworthy for a long time, that is a fair trade.
 
-![ML-DSA explained for a 10-year-old mindmap]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-mindmap.png)
+The diagram below puts the summary in one picture: the keys are made once, signing repeats until an answer is safe, and the checker confirms the result without seeing the secret.
+
+![ML-DSA summary flow: keys made from small secrets, a public grid and fuzz, signing repeated until the answer stays inside the lines, then a check that never reveals the secret]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-summary.png)
+
+![Mindmap of ML-DSA for a 10-year-old covering the quantum problem, hiding the secret, the three-move signing game, staying inside the lines, the sticky-note hint, checking and the three sizes]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table pairs each real word with the picture this article uses for it, so you can reread the article with the grown-up names.
+
+| Term | Definition |
+|------|------------|
+| **Digital signature** | A computer's version of a wax stamp: a value attached to a message that proves who wrote it and that nobody changed it. |
+| **Quantum computer** | A new kind of machine, still being built, that could solve the number puzzle behind today's RSA and ECDSA signatures very fast. |
+| **ML-DSA** | Short for Module-Lattice-Based Digital Signature Algorithm, the signature NIST picked as a standard in 2024 and wrote down in FIPS 204. |
+| **Public key** | The part everyone may see: small secret numbers multiplied by a big public grid, with a little fuzz added. |
+| **Private key** | The small secret numbers the signer keeps to itself and never shows. |
+| **Error (fuzz)** | Small random numbers added on purpose so that nobody can divide the public key to get the secret back. |
+| **MLWE** | Module Learning With Errors, the puzzle of finding the secret numbers inside many fuzzy sums at once. |
+| **Hash** | The blender: a function that turns any input into a jumbled number that cannot be steered. |
+| **Commitment** | The scrambled copy of the random scribble that the signer shows first. |
+| **Challenge** | The surprise question, made by blending the message with the commitment. |
+| **Response** | The answer: the secret stirred into the random scribble by an amount the challenge sets. |
+| **Fiat-Shamir heuristic** | The old trick of letting a hash ask the surprise question, so no live checker is needed. |
+| **Rejection sampling** | Throwing away any answer that pokes outside the safe lines and trying again with a new scribble. |
+| **Hint** | The small sticky note in the signature that tells the checker where to nudge the numbers after part of the public key was chopped off. |
+| **ML-DSA-44, ML-DSA-65, ML-DSA-87** | The three sizes of ML-DSA: a bigger number means a harder puzzle and bigger keys and signatures. |
 
 ## Frequently Asked Questions
 
@@ -173,10 +215,23 @@ Think of a smoothie. You blend one secret fruit into a big cup with lots of othe
 
 ML-DSA hides its secret numbers in a similar way, by mixing them into a big pile of other numbers so nobody can pull a single one back out, while still letting a checker confirm you used the secret.
 
+## Gaps
+
+These are the points this simple version leaves open, for a reader or the author to check against the standard before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The FAQ says two scribbles are never the same because each one mixes the key, the message and fresh randomness, but ML-DSA also has a deterministic mode with no fresh randomness. | In that mode the same message always gets the same scribble, which is safe because the surprise question is also the same. Two different messages still get different scribbles, since the message is mixed in, so the danger the FAQ describes is avoided in both modes; "never the same" needs only that nuance. | The hedged and deterministic signing variants in [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and the matching section of the technical article. |
+| The article gives "about four or five tries" for signing, while the exact averages are 4.25, 5.1 and 3.85 for the three sizes. | ML-DSA-87 needs fewer than four tries on average, so the rounded range does not fit every size. | Table 1 of [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204). |
+| The article explains only one reason to bin an answer (it leans toward the secret), while the real signing loop also rejects an attempt for reasons linked to the rounding and the size of the hint. | A reader may think the lean is the only check, which is not how the standard's signing loop works. | The signing algorithm of [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and the rejection checks in the technical article. |
+| The statement that no computer, quantum or not, knows how to untangle the fuzzy sums quickly is a statement about current knowledge, not a proof. | Security rests on the MLWE and SelfTargetMSIS puzzles staying hard, and the second one is a newer, non-standard assumption. | The security discussion in [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and the [NIST Post-Quantum Cryptography project](https://csrc.nist.gov/projects/post-quantum-cryptography). |
+| The FAQ lists phone updates and website certificates as uses of ML-DSA, without a source saying where ML-DSA is deployed today. | These are examples of what signatures protect, not a record of current ML-DSA deployments. | A deployment survey, such as the site's post-quantum overview article listed below. |
+| The "grown-up name" asides (Shor's algorithm, MLWE, SelfTargetMSIS, Schnorr, Fiat-Shamir with Aborts, key compression, strong unforgeability, security categories) were added from the technical companion article in December 2026. | They are background for looking terms up, and each should match the standard's own wording. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and the technical article linked below. |
+
 ## References
 
 - [FIPS 204: Module-Lattice-Based Digital Signature Standard (NIST, 2024)](https://doi.org/10.6028/NIST.FIPS.204)
-- [ML-DSA, the Module-Lattice Digital Signature Standard (FIPS 204): the full technical version of this article]({{site.url_complet}}/cryptography/2026/06/29/ml-dsa-fips-204-post-quantum-signatures.html)
+- [ML-DSA, the Module-Lattice Digital Signature Standard (FIPS 204): the full technical version of this article]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
 - [CRYSTALS-Dilithium, the design ML-DSA is based on](https://pq-crystals.org/dilithium/)
 - [NIST Post-Quantum Cryptography project](https://csrc.nist.gov/projects/post-quantum-cryptography)
 
@@ -184,3 +239,6 @@ ML-DSA hides its secret numbers in a similar way, by mixing them into a big pile
 
 - [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
 - [How Two Computers Agree on a Secret Code That a Quantum Computer Cannot Steal — Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/03/ml-kem-post-quantum-key-encapsulation-eli10/)
+- [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
+- [Lattice-Based Cryptography - The Short Integer Solution (SIS) Problem]({{site.url_complet}}/2025/04/23/short-integer-solution/)
+- [Post-Quantum Cryptography in 2026 — The Algorithms, What They Do and Who Deploys Them]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-algorithms-overview/)

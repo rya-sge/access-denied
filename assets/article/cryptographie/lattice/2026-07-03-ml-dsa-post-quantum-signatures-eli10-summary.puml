@@ -1,0 +1,39 @@
+@startuml
+title ML-DSA in one picture: make the keys, sign with retries, check
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 13
+skinparam activity {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #7A5BB5
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+start
+:Make the keys
+small secret numbers x big public grid, plus fuzz
+gives the public key;
+note right
+  Going back from the public key to the secret
+  is the hard puzzle (MLWE)
+end note
+repeat
+  :Make a random scribble tied to the message
+  and stir the secret in (the answer);
+repeat while (Does the answer lean too far toward the secret?) is (yes: bin it, try again)
+-> no: keep it;
+:Send the signature;
+:Checker redoes the math with the public key;
+:Numbers match = real signature
+The secret is never shown;
+note right
+  The price: keys and signatures
+  bigger than today's
+end note
+stop
+@enduml

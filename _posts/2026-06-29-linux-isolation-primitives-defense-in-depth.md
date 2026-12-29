@@ -2,14 +2,14 @@
 layout: post
 title: Linux Isolation Primitives - Defense in Depth Beyond the Castle Model
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux security
 tags: linux security isolation namespaces cgroups chroot netfilter containers virtualization qubes
 series: linux-sos
 series_order: 3
-description: A technical survey of Linux isolation primitives (mount options, chroot, netfilter, cgroups, namespaces) and how they compose into containers, hypervisors, and Qubes OS as defense in depth.
+description: Linux isolation primitives (mount options, chroot, netfilter, cgroups, namespaces) and how they compose into containers, hypervisors and Qubes OS.
 image: /assets/article/virtualization/linux-isolation/2026-06-29-linux-isolation-primitives-defense-in-depth.png
 isMath: false
 ---
@@ -40,7 +40,7 @@ Defense in depth adopts isolation of processes and resources as its strategy. Tw
 
 The primitives differ in *what* they isolate (files, network, resources, kernel view) and in *how strongly* they isolate, which is largely a function of how much of the kernel remains shared. The figure below orders them from weakest to strongest isolation along that axis.
 
-![Isolation strength versus shared trusted computing base]({{site.url_complet}}/assets/article/virtualization/linux-isolation/isolation-spectrum-concept.png)
+![Isolation primitives ordered from weaker to stronger: mount options and chroot on one kernel, cgroups, namespaces and containers on a partitioned kernel, hypervisors and Qubes OS with separate kernels]({{site.url_complet}}/assets/article/virtualization/linux-isolation/isolation-spectrum-concept.png)
 
 ## Mount Options as a Filesystem Boundary
 
@@ -145,7 +145,7 @@ The `user` namespace is the one that makes *unprivileged* containers possible: a
 
 The workflow below shows how these calls assemble an isolated process, combining namespaces with a cgroup, mount restrictions, a seccomp filter, and capability dropping. This is, in essence, what a container runtime does.
 
-![Creating an isolated process with namespaces and cgroups]({{site.url_complet}}/assets/article/virtualization/linux-isolation/container-creation-workflow.png)
+![Container creation flow: clone or unshare with new-namespace flags, attach a cgroup, set up mounts with pivot_root or chroot, apply seccomp, drop capabilities, then exec]({{site.url_complet}}/assets/article/virtualization/linux-isolation/container-creation-workflow.png)
 
 **Trade-offs.** Namespaces are well designed, their granularity is close to the kernel's internal structure, and they compose cleanly with other primitives such as capabilities and cgroups. The downsides are practical: identifying which namespaces matter against a given adversary model is difficult, the primitive has little bearing on everyday use (where chroot already suffices), and the raw interface is complex enough that front ends such as `lxc`, `lxd`, `docker`, and `firejail` exist precisely to hide it.
 
@@ -153,7 +153,7 @@ The workflow below shows how these calls assemble an isolated process, combining
 
 Stacking the previous primitives yields a spectrum of virtualization approaches that trade performance against the size of the shared trusted computing base. The architectures differ in where the trust boundary falls.
 
-![Virtualization architectures and their trust boundaries]({{site.url_complet}}/assets/article/virtualization/linux-isolation/virtualization-architecture-concept.png)
+![Three stacks compared: containers share one host kernel, a type-2 hypervisor runs as a process on a host OS kernel, a type-1 hypervisor puts guests on a thin layer]({{site.url_complet}}/assets/article/virtualization/linux-isolation/virtualization-architecture-concept.png)
 
 ### Containers (Isolators)
 
@@ -193,17 +193,26 @@ The set-user-ID bit on `firejail` is itself a reminder that the convenience runs
 
 ## Conclusion
 
-Linux offers a graduated set of isolation primitives, from the trivial to the intricate. Mount options and chroot operate within a single kernel and userspace and provide coarse filesystem boundaries, with the explicit caveat that chroot is a view-restriction tool rather than a containment boundary. Netfilter filters network access in the kernel.
+Linux offers a graduated set of isolation primitives, from the trivial to the intricate, and they differ mainly in how much of the kernel the isolated workloads still share.
 
-cgroups bound resource consumption, and namespaces partition the kernel's view of resources; together they are the substrate of containers. Above them sits a virtualization spectrum that trades speed for a smaller shared surface: containers share the kernel, type-2 hypervisors share the host kernel, type-1 hypervisors share only a thin layer, and Qubes OS turns that thin layer into a compartmentalized desktop.
+- **Mount options and chroot** operate within a single kernel and userspace and provide coarse filesystem boundaries, with the explicit caveat that chroot is a view-restriction tool rather than a containment boundary.
+- **Netfilter** filters network access in the kernel.
+- **cgroups and namespaces** split the work: cgroups bound resource consumption, and namespaces partition the kernel's view of resources. Together they are the substrate of containers.
+- **The virtualization spectrum** above them trades speed for a smaller shared surface: containers share the kernel, type-2 hypervisors share the host kernel, type-1 hypervisors share only a thin layer, and Qubes OS turns that thin layer into a compartmentalized desktop.
 
 The recurring tension is that composing simple primitives yields usable tools at the cost of complexity that grows faster than the convenience it buys.
 
-![Linux isolation primitives mindmap]({{site.url_complet}}/assets/article/virtualization/linux-isolation/2026-06-29-linux-isolation-primitives-defense-in-depth.png)
+The diagram below groups the primitives by what they share, from one kernel and userspace to a thin hypervisor layer, and follows the chain from cgroups and namespaces to Qubes OS.
+
+![Summary of the conclusion: mount options and chroot on one kernel, Netfilter on the network path, cgroups and namespaces under containers, then type-2, type-1 hypervisors and Qubes OS]({{site.url_complet}}/assets/article/virtualization/linux-isolation/isolation-conclusion-summary-concept.png)
+
+![Mindmap of Linux isolation covering the threat-model shift, filesystem, network, resource and namespace primitives, the virtualization spectrum and the cost of composition]({{site.url_complet}}/assets/article/virtualization/linux-isolation/2026-06-29-linux-isolation-primitives-defense-in-depth.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the article's vocabulary, from the security postures down to the primitives and the virtualization architectures built on them.
 
 | Term | Definition |
 |------|------------|
@@ -298,3 +307,4 @@ These points were not settled by the sources read, or come from general knowledg
 - [The Process Control Block, fork/exec/waitpid/exit and the Context Switch]({{site.url_complet}}/2026/09/16/process-control-block-fork-exec-context-switch/)
 - [AppArmor on Ubuntu, User Namespace Restrictions, and Why sol2uml Cannot Export a PNG]({{site.url_complet}}/2026/10/15/apparmor-ubuntu-user-namespaces-sol2uml/)
 - [Linux Swap Explained - Memory Reclaim, swappiness, zram, the OOM Killer and Security]({{site.url_complet}}/2026/11/24/linux-swap-memory-reclaim/)
+- [Security in Claude Code: Architecture, Safeguards, and Best Practices]({{site.url_complet}}/2026/01/13/claude-code-security/)

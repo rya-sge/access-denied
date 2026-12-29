@@ -1,0 +1,34 @@
+@startuml
+title GKR in plain words: a short game instead of redoing the work
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FBF8FF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "The manager says: this bar is right\n(the prover claims an answer)" as CLAIM
+
+package "Three ideas" {
+  rectangle "Rubber sheet\n(multilinear extension)\none measurement at a random spot\nstands in for the whole table" as SHEET
+  rectangle "Cookie game\n(sum-check protocol)\na huge total shrinks to one lookup,\none coordinate per round" as COOKIE
+  rectangle "Line trick\nthe inspector always carries\nexactly one open question" as LINE
+}
+
+rectangle "The inspector picks her random number\nonly after the manager has answered" as ORDER
+
+rectangle "Cheating is not impossible,\nbut extremely unlikely" as ODDS
+rectangle "A phone can check work\nthat took a data centre" as PHONE
+
+CLAIM --> SHEET
+CLAIM --> COOKIE
+CLAIM --> LINE
+COOKIE --> ORDER
+ORDER --> ODDS
+SHEET --> PHONE
+LINE --> PHONE : no doubling of questions
+@enduml

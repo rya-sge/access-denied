@@ -67,6 +67,7 @@ _posts/2026-03-13-pyth-integration-security.md
 
 _posts/2026-03-13-solana-anchor-introduction.md
   assets/article/blockchain/solana/anchor-framework.puml                                                    (mindmap)
+  assets/article/blockchain/solana/2026-03-13-solana-anchor-introduction-mindmap.puml   (mindmap -> .png, cover image)
 
 _posts/2026-04-15-soroban-state-archival.md
   assets/article/blockchain/stellar/stellar-state.puml                                                      (mindmap)
@@ -93,6 +94,7 @@ _posts/2026-06-19-zkp-vulnerability-taxonomy.md
   assets/article/blockchain/zkp/zkp-fiat-shamir-forgery-sequence.puml                                       (sequence, in-section)
   assets/article/blockchain/zkp/zkp-circuit-soundness-review-workflow.puml                                  (workflow, in-section)
   assets/article/blockchain/zkp/zkp-aztec-connect-settlement-workflow.puml                                  (workflow, in-section)
+  assets/article/blockchain/zkp/zkp-vulnerability-taxonomy-conclusion-concept.puml   (concept, conclusion)
 
 _posts/2026-06-28-chinese-remainder-theorem-cryptography.md
   assets/article/cryptographie/crt/2026-06-28-chinese-remainder-theorem-cryptography.puml                   (mindmap)
@@ -111,15 +113,18 @@ _posts/2026-06-29-ml-dsa-fips-204-post-quantum-signatures.md
   assets/article/cryptographie/lattice/ml-dsa-verification.puml                                         (workflow, in-section)
   assets/article/cryptographie/lattice/ml-dsa-key-structure-concept.puml                                (concept, asset-only)
   assets/article/cryptographie/lattice/ml-dsa-lifecycle-workflow.puml                                   (workflow, asset-only)
+  assets/article/cryptographie/lattice/ml-dsa-conclusion-summary-concept.puml   (concept, conclusion)
 
 _posts/2026-07-03-ml-dsa-post-quantum-signatures-eli10.md
   assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-mindmap.puml    (mindmap)
+  assets/article/cryptographie/lattice/2026-07-03-ml-dsa-post-quantum-signatures-eli10-summary.puml   (concept, conclusion)
 
 _posts/2026-07-03-ml-kem-post-quantum-key-encapsulation-eli10.md
   assets/article/cryptographie/lattice/2026-07-03-ml-kem-post-quantum-key-encapsulation-eli10-mindmap.puml  (mindmap)
   assets/article/cryptographie/lattice/ml-kem-eli10-fuzzy-padlock-concept.puml                              (concept, in-section)
   assets/article/cryptographie/lattice/ml-kem-eli10-locked-box-handoff.puml                                (workflow, in-section)
   assets/article/cryptographie/lattice/ml-kem-eli10-double-check.puml                                       (workflow, in-section)
+  assets/article/cryptographie/lattice/2026-07-03-ml-kem-post-quantum-key-encapsulation-eli10-summary.puml   (concept, conclusion)
 
 _posts/2026-06-29-slh-dsa-fips-205-hash-based-signatures.md
   assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures.puml        (mindmap)
@@ -127,6 +132,7 @@ _posts/2026-06-29-slh-dsa-fips-205-hash-based-signatures.md
   assets/article/cryptographie/hash-based/slh-dsa-signing-flow.puml                                     (workflow, in-section)
   assets/article/cryptographie/hash-based/wots-plus-hash-chain-concept.puml                             (concept, in-section)
   assets/article/cryptographie/hash-based/slh-dsa-verification-workflow.puml                            (workflow, asset-only)
+  assets/article/cryptographie/hash-based/2026-06-29-slh-dsa-fips-205-hash-based-signatures-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.md
   assets/article/cryptographie/lattice/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.puml     (mindmap)
@@ -135,71 +141,83 @@ _posts/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.md
   assets/article/cryptographie/lattice/ml-kem-keygen-encaps-decaps.puml                                   (workflow, in-section)
   assets/article/cryptographie/lattice/ml-kem-component-concept.puml                                      (concept, asset-only)
   assets/article/cryptographie/lattice/ml-kem-keygen-workflow.puml                                        (workflow, asset-only)
+  assets/article/cryptographie/lattice/ml-kem-conclusion-summary-concept.puml   (concept, conclusion)
 
 _posts/2026-06-29-linux-isolation-primitives-defense-in-depth.md
   assets/article/virtualization/linux-isolation/2026-06-29-linux-isolation-primitives-defense-in-depth.puml   (mindmap)
   assets/article/virtualization/linux-isolation/isolation-spectrum-concept.puml                               (concept, in-section)
   assets/article/virtualization/linux-isolation/container-creation-workflow.puml                              (workflow, in-section)
   assets/article/virtualization/linux-isolation/virtualization-architecture-concept.puml                      (concept, in-section)
+  assets/article/virtualization/linux-isolation/isolation-conclusion-summary-concept.puml   (concept, conclusion)
 
 _posts/2026-06-29-linux-base-security-primitives.md
   assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives.puml             (mindmap)
   assets/article/securite/linux-base-security/posix-permission-resolution-workflow.puml                 (workflow, in-section)
   assets/article/securite/linux-base-security/suid-privilege-elevation-workflow.puml                    (workflow, in-section)
   assets/article/securite/linux-base-security/privilege-granularity-concept.puml                        (concept, in-section)
+  assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-29-linux-advanced-security-seccomp-lsm.md
   assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm.puml      (mindmap)
   assets/article/securite/linux-advanced-security/seccomp-bpf-filter-workflow.puml                         (workflow, in-section)
   assets/article/securite/linux-advanced-security/lsm-hook-architecture-concept.puml                       (concept, in-section)
   assets/article/securite/linux-advanced-security/selinux-type-enforcement-concept.puml                    (concept, in-section)
+  assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-29-linux-adversary-boot-and-exploitation.md
   assets/article/securite/linux-adversary/2026-06-29-linux-adversary-boot-and-exploitation.puml      (mindmap)
   assets/article/securite/linux-adversary/stack-overflow-mitigations-concept.puml                     (concept, in-section)
   assets/article/securite/linux-adversary/boot-sequence-threats-workflow.puml                         (workflow, in-section)
   assets/article/securite/linux-adversary/attack-kill-chain-workflow.puml                             (workflow, in-section)
+  assets/article/securite/linux-adversary/2026-06-29-linux-adversary-boot-and-exploitation-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-30-windows-advanced-authentication.md
   assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication.puml   (mindmap)
   assets/article/securite/windows-advanced-authentication/smartcard-architecture-concept.puml               (concept, in-section)
   assets/article/securite/windows-advanced-authentication/pkinit-smartcard-logon-workflow.puml              (workflow, in-section)
   assets/article/securite/windows-advanced-authentication/virtual-smartcard-deployment-workflow.puml        (workflow, in-section)
+  assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-30-windows-credentials-protection.md
   assets/article/securite/windows-credentials-protection/2026-06-30-windows-credentials-protection.puml   (mindmap)
   assets/article/securite/windows-credentials-protection/credential-protection-layers-concept.puml        (concept, in-section)
   assets/article/securite/windows-credentials-protection/wdigest-safe-disable-workflow.puml               (workflow, in-section)
   assets/article/securite/windows-credentials-protection/credential-guard-vbs-workflow.puml               (workflow, in-section)
+  assets/article/securite/windows-credentials-protection/2026-06-30-windows-credentials-protection-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-30-windows-persistence.md
   assets/article/securite/windows-persistence/2026-06-30-windows-persistence.puml   (mindmap)
   assets/article/securite/windows-persistence/golden-ticket-trust-concept.puml      (concept, in-section)
   assets/article/securite/windows-persistence/golden-ticket-workflow.puml           (workflow, in-section)
   assets/article/securite/windows-persistence/skeleton-key-workflow.puml            (workflow, in-section)
+  assets/article/securite/windows-persistence/windows-persistence-conclusion.puml   (concept, conclusion)
 
 _posts/2026-07-02-defi-composable-first-loss-capital-insurance.md
   assets/article/blockchain/defi/composable-insurance/2026-07-02-defi-composable-first-loss-capital-mindmap.puml   (mindmap)
   assets/article/blockchain/defi/composable-insurance/attack-graph-coverage-concept.puml                          (concept, in-section)
   assets/article/blockchain/defi/composable-insurance/composable-attack-workflow.puml                             (workflow, in-section)
+  assets/article/blockchain/defi/composable-insurance/composable-insurance-conclusion.puml   (concept, conclusion)
 
 _posts/2026-07-02-defi-unified-risk-layer-llama-guard.md
   assets/article/blockchain/defi/risk-layer/2026-07-02-defi-unified-risk-layer-llama-guard-mindmap.puml           (mindmap)
   assets/article/blockchain/defi/risk-layer/oracle-stack-risk-layer-concept.puml                                 (concept, in-section)
   assets/article/blockchain/defi/risk-layer/aave-risk-management-evolution-workflow.puml                          (workflow, in-section)
   assets/article/blockchain/defi/risk-layer/pendle-pt-risk-oracle-workflow.puml                                  (workflow, in-section)
+  assets/article/blockchain/defi/risk-layer/unified-risk-layer-conclusion.puml   (concept, conclusion)
 
 _posts/2026-07-06-erc-ai-agents-ethereum-standards.md
   assets/article/blockchain/ai/erc-agent-standards/2026-07-06-erc-ai-agents-ethereum-standards-mindmap.puml   (mindmap)
   assets/article/blockchain/ai/erc-agent-standards/modular-trust-stack-concept.puml                           (concept, in-section)
   assets/article/blockchain/ai/erc-agent-standards/agent-lifecycle-workflow.puml                              (workflow, in-section)
   assets/article/blockchain/ai/erc-agent-standards/agentic-commerce-job-state.puml                            (state, in-section)
+  assets/article/blockchain/ai/erc-agent-standards/erc-agent-stack-conclusion.puml   (concept, conclusion)
 
 _posts/2026-07-06-erc-8004-trustless-agents.md
   assets/article/blockchain/ai/erc-8004/2026-07-06-erc-8004-trustless-agents-mindmap.puml   (mindmap)
   assets/article/blockchain/ai/erc-8004/three-registry-architecture-concept.puml           (concept, in-section)
   assets/article/blockchain/ai/erc-8004/agent-registration-lifecycle-workflow.puml         (workflow, in-section)
   assets/article/blockchain/ai/erc-8004/validation-request-response-sequence.puml          (sequence, in-section)
+  assets/article/blockchain/ai/erc-8004/2026-07-06-erc-8004-trustless-agents-summary.puml   (concept, conclusion)
 
 _posts/2026-07-09-stellar-fungible-token-openzeppelin-sep41.md
   assets/article/blockchain/stellar/stellar-openzeppelin-sep41.puml                        (mindmap)
@@ -209,6 +227,7 @@ _posts/2026-07-09-stellar-fungible-token-openzeppelin-sep41.md
   assets/article/blockchain/stellar/sep41-trait-dispatch.puml                              (component, in-section)
   assets/article/blockchain/stellar/sep41-deploy-sequence.puml                             (sequence, in-section)
   assets/article/blockchain/stellar/sep41-storage-ttl.puml                                 (state, in-section)
+  assets/article/blockchain/stellar/sep41-conclusion-paths.puml   (concept, conclusion)
 
 _posts/2026-07-10-stellar-soroban-vulnerabilities-audit.md
   assets/article/blockchain/stellar/stellar-soroban-vulnerabilities-audit.puml            (mindmap)
@@ -217,6 +236,7 @@ _posts/2026-07-10-stellar-soroban-vulnerabilities-audit.md
   assets/article/blockchain/stellar/approve-underflow-sequence.puml                       (sequence, in-section)
   assets/article/blockchain/stellar/soroban-vuln-taxonomy-concept.puml                    (concept, asset only)
   assets/article/blockchain/stellar/differential-audit-workflow.puml                      (workflow, asset only)
+  assets/article/blockchain/stellar/soroban-vulnerabilities-conclusion.puml   (concept, conclusion)
 
 _posts/2026-07-16-aiken-smart-contracts-cardano.md
   assets/article/blockchain/cardano/aiken-smart-contracts-cardano.puml            (mindmap)
@@ -225,6 +245,7 @@ _posts/2026-07-16-aiken-smart-contracts-cardano.md
   assets/article/blockchain/cardano/aiken-blueprint-deploy-activity.puml          (activity, in-section)
   assets/article/blockchain/cardano/aiken-toolchain-architecture-concept.puml     (concept, asset only)
   assets/article/blockchain/cardano/aiken-contract-development-workflow.puml       (workflow, asset only)
+  assets/article/blockchain/cardano/aiken-conclusion-summary-concept.puml   (concept, conclusion)
 
 _posts/2026-07-16-cardano-cip-categories.md
   assets/article/blockchain/cardano/cardano-cip-categories.puml                  (mindmap)
@@ -232,6 +253,7 @@ _posts/2026-07-16-cardano-cip-categories.md
   assets/article/blockchain/cardano/cip-lifecycle-states.puml                     (state, in-section)
   assets/article/blockchain/cardano/cip-category-taxonomy-concept.puml            (concept, asset only)
   assets/article/blockchain/cardano/cip-contributor-workflow.puml                 (workflow, asset only)
+  assets/article/blockchain/cardano/cip-conclusion-summary-concept.puml   (concept, conclusion)
 
 _posts/2026-07-16-eutxo-vs-bitcoin-utxo.md
   assets/article/blockchain/cardano/eutxo-vs-bitcoin-utxo.puml                    (mindmap)
@@ -254,6 +276,7 @@ _posts/2026-07-16-cardano-smart-contract-security.md
   assets/article/blockchain/cardano/double-satisfaction-attack-concept.puml       (concept, in-section)
   assets/article/blockchain/cardano/datum-continuity-check-activity.puml          (activity, in-section)
   assets/article/blockchain/cardano/security-verification-workflow.puml           (workflow, asset only)
+  assets/article/blockchain/cardano/cardano-security-conclusion-summary-activity.puml   (concept, conclusion)
 
 _posts/2026-07-16-cardano-voltaire-governance-cip-1694.md
   assets/article/blockchain/cardano/cardano-voltaire-governance-cip-1694.puml     (mindmap)
@@ -261,6 +284,7 @@ _posts/2026-07-16-cardano-voltaire-governance-cip-1694.md
   assets/article/blockchain/cardano/governance-action-lifecycle-states.puml       (state, in-section)
   assets/article/blockchain/cardano/drep-delegation-concept.puml                  (concept, asset only)
   assets/article/blockchain/cardano/governance-action-workflow.puml               (workflow, asset only)
+  assets/article/blockchain/cardano/governance-conclusion-concept.puml   (concept, conclusion)
 
 _posts/2026-07-16-eutxo-explained-eli10.md
   assets/article/blockchain/cardano/eutxo-explained-eli10.puml                    (mindmap)
@@ -268,6 +292,7 @@ _posts/2026-07-16-eutxo-explained-eli10.md
   assets/article/blockchain/cardano/eutxo-eli10-guard-view-concept.puml           (concept, in-section)
   assets/article/blockchain/cardano/eutxo-eli10-treasure-chest-concept.puml       (concept, asset only)
   assets/article/blockchain/cardano/eutxo-eli10-spend-coin-workflow.puml          (workflow, asset only)
+  assets/article/blockchain/cardano/eutxo-eli10-conclusion-concept.puml   (concept, conclusion)
 
 _posts/2026-07-17-iso20022-securities-clearing-secl.md
   assets/article/finance/iso20022-securities-clearing-secl.puml                   (mindmap)
@@ -456,6 +481,7 @@ _posts/2026-06-19-gkr-protocol.md
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-layered-circuit.puml                   (component, in-section)
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-layer-reduction.puml                   (activity, in-section)
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-line-restriction.puml                  (sequence, in-section)
+  assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-protocol-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-19-gkr-protocol-explained.md
   assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol-explained.puml     (mindmap)
@@ -463,6 +489,7 @@ _posts/2026-06-19-gkr-protocol-explained.md
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-eli10-inspection-workflow.puml         (workflow, asset only)
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-eli10-cookie-game-sequence.puml        (sequence, in-section)
   assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-eli10-factory-inspection-sequence.puml (sequence, in-section)
+  assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-eli10-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-19-halo-recursive-proofs.md
   assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs.puml     (mindmap)
@@ -471,6 +498,7 @@ _posts/2026-06-19-halo-recursive-proofs.md
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-helper-amortization.puml             (sequence, in-section)
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-recursive-step-activity.puml         (activity, in-section)
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-curve-cycle.puml                     (component, in-section)
+  assets/article/cryptographie/zero-knowledge-proof/halo/halo-recursive-proofs-conclusion.puml   (concept, conclusion)
 
 _posts/2026-06-19-halo-recursive-proofs-eli10.md
   assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs-eli10.puml (mindmap)
@@ -478,6 +506,7 @@ _posts/2026-06-19-halo-recursive-proofs-eli10.md
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-relay-workflow.puml              (workflow, asset only)
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-stamp-chain.puml                 (component, in-section)
   assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-iou-passing.puml                 (activity, in-section)
+  assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-conclusion-concept.puml   (concept, conclusion)
 
 _posts/2026-07-28-gnosis-conditional-tokens-framework.md
   assets/article/blockchain/defi/conditional-tokens/2026-07-28-gnosis-conditional-tokens-framework.puml   (mindmap)
@@ -678,8 +707,8 @@ _posts/2026-09-02-hyperliquid-protocol-architecture.md
   assets/article/blockchain/hyperliquid/hyperliquid-read-hypercore-sequence.puml         (sequence, in-section)
   assets/article/blockchain/hyperliquid/hyperliquid-write-hypercore-sequence.puml        (sequence, in-section)
   assets/article/blockchain/hyperliquid/hyperliquid-conclusion-summary.puml              (concept, conclusion)
-  assets/article/blockchain/hyperliquid/hyperliquid-corewriter-block-workflow.puml       (workflow, asset only)
-  assets/article/blockchain/hyperliquid/hyperliquid-hip-stack-concept.puml               (concept, asset only)
+  assets/article/blockchain/hyperliquid/hyperliquid-corewriter-block-workflow.puml       (workflow, in-section)
+  assets/article/blockchain/hyperliquid/hyperliquid-hip-stack-concept.puml               (concept, in-section)
 
 _posts/2026-09-02-hyperliquid-improvement-proposals-hip-1-to-hip-4.md
   assets/article/blockchain/hyperliquid/hyperliquid-hips.puml                       (mindmap)
@@ -1525,3 +1554,126 @@ _posts/2026-12-04-qrl-quantum-resistant-ledger-code-audit.md
 _posts/2026-12-04-xmss-hypertree-construction-xmss-mt-slh-dsa.md
   assets/article/cryptographie/post-quantum/2026-12-04-xmss-hypertree-construction-xmss-mt-slh-dsa-mindmap.puml   (mindmap -> .png, cover image)
   in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2026-12-18-bip-360-p2mr-taproot-without-key-path.md
+  assets/article/blockchain/post-quantum/2026-12-18-bip-360-p2mr-taproot-without-key-path-mindmap.puml   (mindmap -> .png, cover image)
+  in-section diagrams: inline Mermaid in the article, no .puml
+
+_posts/2025-01-14-ethereum-nft-standard.md
+  assets/article/blockchain/ethereum/token/2025-01-14-ethereum-nft-standard-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-10-21-velo-btc-chart.md
+  assets/article/finance/2025-10-21-velo-btc-chart-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-10-21-aptos-move-security-checklist.md
+  assets/article/blockchain/aptos/2025-10-21-aptos-move-security-checklist-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-11-10-blockchain-gas-price.md
+  assets/article/blockchain/ethereum/2025-11-10-blockchain-gas-price-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-44-beatland-festival.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-44-beatland-festival-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-09-01-ai-bot-crawler.md
+  assets/article/web/2025-09-01-ai-bot-crawler-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-02-10-rust-solana-programming.md
+  assets/article/blockchain/solana/2025-02-10-rust-solana-programming-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-05-27-poseidon-hash -function-overview.md
+  assets/article/cryptographie/hash/poseidon/2025-05-27-poseidon-hash-function-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-17-aws-nitro-enclaves-overview.md
+  assets/article/virtualization/amazon/2025-07-17-aws-nitro-enclaves-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-09-27-seal-overview.md
+  assets/article/cryptographie/2025-09-27-seal-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-41-ssswap.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-41-ssswap-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-05-07-cyfrin-first-fight-38-rock-paper-scissor.md
+  assets/article/blockchain/audit/2025-05-07-cyfrin-first-fight-38-rock-paper-scissor-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-10-29-aztec-architecture-overview.md
+  assets/article/blockchain/aztec/2025-10-29-aztec-architecture-overview-conclusion.puml   (concept, conclusion)
+
+_posts/2025-07-29-automated-market-makers-amm.md
+  assets/article/blockchain/defi/amm/2025-07-29-automated-market-makers-amm-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-01-13-chainlink-deco.md
+  assets/article/cryptographie/zero-knowledge-proof/deco/2025-01-13-chainlink-deco-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-11-07-solana-staking-overview.md
+  assets/article/blockchain/solana/2025-11-07-solana-staking-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-29-openzeppelin-data-structure.md
+  assets/article/blockchain/solidity/2025-07-29-openzeppelin-data-structure-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-39-hawk-high.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-39-hawk-high-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-01-22-machine-learning-security.md
+  assets/article/blockchain/ai/chatbot/2025-01-22-machine-learning-security-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-10-28-railgun-overview.md
+  assets/article/blockchain/defi/railgun/railgun-overview-conclusion.puml   (concept, conclusion)
+
+_posts/2025-01-15-security-models-overview.md
+  assets/article/securite/security-model/security-models-overview-conclusion.puml   (concept, conclusion)
+
+_posts/2025-11-19-tornado-cash-overview.md
+  assets/article/cryptographie/zero-knowledge-proof/tornado_cash/tornado-cash-overview-conclusion.puml   (concept, conclusion)
+
+_posts/2025-01-13-transformers.md
+  assets/article/mlg/2025-01-13-transformers-conclusion.puml   (concept, conclusion)
+
+_posts/2025-11-06-steakhouse-finance-overview.md
+  assets/article/blockchain/defi/2025-11-06-steakhouse-finance-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-43-order-book.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-43-order-book-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-29-solidity-abi-encoding-overview.md
+  assets/article/blockchain/solidity/2025-07-29-solidity-abi-encoding-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-42-snowman-merkle-aidrop.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-42-snowman-merkle-aidrop-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-04-03-solidity-multicall.md
+  assets/article/blockchain/ethereum/solidity/multicall/2025-04-03-solidity-multicall-mindmap.puml   (mindmap -> .png, cover image)
+  assets/article/blockchain/ethereum/solidity/multicall/2025-04-03-solidity-multicall-conclusion.puml   (concept, conclusion)
+
+_posts/2025-11-07-usdt0-Omnichain-fungible-token.md
+  assets/article/blockchain/defi/ustd0/2025-11-07-usdt0-Omnichain-fungible-token-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-10-13-solana-spl-cli.md
+  assets/article/blockchain/solana/2025-10-13-solana-spl-cli-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-11-14-recurrent-neural-network--overview.md
+  assets/article/mlg/2025-11-14-recurrent-neural-network--overview-conclusion.puml   (concept, conclusion)
+
+_posts/2025-04-24-short-integer-solution.md
+  assets/article/cryptographie/lattice/2025-04-24-short-integer-solution-conclusion.puml   (concept, conclusion)
+
+_posts/2025-11-06-crypto-exchange-security-overview.md
+  assets/article/blockchain/2025-11-06-crypto-exchange-security-overview-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2025-07-11-cyfrin-first-fight-40-weather-witness.md
+  assets/article/blockchain/audit/2025-07-11-cyfrin-first-fight-40-weather-witness-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-01-13-claude-code-security.md
+  assets/article/securite/2026-01-13-claude-code-security-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-01-27-cmtat-access-control.md
+  assets/article/blockchain/ethereum/cmtat/2026-01-27-cmtat-access-control-mindmap.puml   (mindmap -> .png, cover image)
+  assets/article/blockchain/ethereum/cmtat/2026-01-27-cmtat-access-control-conclusion.puml   (concept, conclusion)
+
+_posts/2026-12-29-cpp-classes-templates-exceptions-since-cpp14.md
+  assets/article/programmation/c-cpp/2026-12-29-cpp-classes-templates-exceptions-since-cpp14-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-c-types-pointers-memory-c11-to-c23.md
+  assets/article/programmation/c-cpp/2026-12-29-c-types-pointers-memory-c11-to-c23-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-c-strings-files-safe-input-output.md
+  assets/article/programmation/c-cpp/2026-12-29-c-strings-files-safe-input-output-mindmap.puml   (mindmap -> .png, cover image)

@@ -2,12 +2,12 @@
 layout: post
 title: "Deploying a SEP-41 Fungible Token on Stellar with OpenZeppelin"
 date:   2026-07-09
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain programmation
 tags: stellar soroban smart-contracts openzeppelin sep-41 rust token
-description: A technical walkthrough of the three ways to issue a fungible token on Stellar, the architecture of the OpenZeppelin stellar-tokens library, and a compile-verified SEP-41 contract from cargo new to a funded testnet deployment.
+description: The three ways to issue a fungible token on Stellar, the OpenZeppelin stellar-tokens library design, and a SEP-41 token built, tested and set up for a testnet deployment.
 image: /assets/article/blockchain/stellar/stellar-openzeppelin-sep41.png
 isMath: false
 ---
@@ -19,6 +19,18 @@ Every Rust snippet below was compiled against the library at commit `1e51389`, a
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The walkthrough assumes familiarity with fungible tokens and Rust; the Stellar and Soroban mechanisms below are used without being derived.
+
+- **Classic assets and trustlines.** On Stellar's original ledger an asset is identified by a code and an issuing account, and an account must open a trustline to an asset before it can hold it. The issuer can set flags on those trustlines, such as authorisation and clawback, which the network enforces on every transfer.
+- **Soroban and its addresses.** Soroban is Stellar's smart-contract platform: contracts are written in Rust against `soroban-sdk` and compiled to WebAssembly. Account addresses start with `G` and contract addresses with `C`, and both are represented by the same `Address` type in contract code.
+- **Authorisation through `require_auth`.** A Soroban contract does not read a `msg.sender`; it calls `require_auth()` on an `Address`, and the host checks that this address signed the invocation. A contract address can act as an account by implementing `__check_auth`, which is the mechanism behind the `sac_admin_generic` variant.
+- **Muxed addresses.** A muxed (`M`) address combines an account with a 64-bit identifier, so that an exchange can tell deposits to one account apart. SEP-41's `transfer` accepts a `MuxedAddress` as its destination, which explains the import discussed in the minimal token.
+- **Ledgers as the clock.** Soroban measures time in ledger sequence numbers rather than seconds. Allowance expiry (`live_until_ledger`) and storage lifetimes are both expressed in ledgers, at the five-second close time and 17,280 ledgers per day the article uses.
+- **Rust traits, associated types and attribute macros.** A trait can supply default method bodies and declare an associated type that each implementation fixes once. An attribute macro such as `#[contractimpl]` rewrites the item it annotates at compile time, which is how the library fills in method bodies and injects authorisation checks.
+- **Testnet and Friendbot.** Stellar's public testnet is reset periodically and its accounts are funded for free by Friendbot, a faucet service that the CLI calls when a key is generated with `--fund`.
 
 ## What SEP-41 specifies
 
@@ -49,7 +61,7 @@ Three properties of this interface deserve attention because they constrain the 
 
 The most consequential decision happens before any Rust is written.
 
-![Decision tree for choosing a fungible-token path on Stellar]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-path-decision.png)
+![Decision tree for a Stellar fungible token: a need for the classic DEX and anchors leads to path 1 or, with custom admin logic, path 3; otherwise path 2, a custom Soroban token]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-path-decision.png)
 
 ### Path 1: a classic asset and its Stellar Asset Contract
 
@@ -136,6 +148,8 @@ impl AccessControl for ExampleContract {}
 
 ### Comparison
 
+The table sets the three paths side by side, from the code each one requires to whether its logic can be upgraded.
+
 | | Classic asset + SAC | Custom Soroban token | Classic asset + OZ SAC admin |
 |---|---|---|---|
 | Rust code required | none | full contract | admin contract only |
@@ -180,7 +194,7 @@ pub trait FungibleToken {
 
 Every method body forwards to `Self::ContractType::<method>`. `ContractType` is one of a small set of marker types shipped by the library: `Base`, `AllowList`, `BlockList`, `RWA`, `Vault`. Each implements the internal `ContractOverrides` trait, whose default implementation simply calls `Base`. An extension that needs to change transfer semantics overrides only the methods it cares about.
 
-![How a call is routed through the ContractType associated type]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-trait-dispatch.png)
+![Call routing in stellar-tokens: the contract implements FungibleToken, whose methods delegate to ContractOverrides implemented by Base, AllowList, BlockList or RWA, which call the storage functions]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-trait-dispatch.png)
 
 The payoff is that incompatible extensions become a type error rather than a runtime surprise. `FungibleAllowList` is declared as:
 
@@ -461,7 +475,7 @@ Spec shaking prunes unused type definitions from the contract's exported interfa
 
 ### The lifecycle
 
-![Sequence diagram of building, deploying and invoking a SEP-41 token]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-deploy-sequence.png)
+![Developer, Stellar CLI, Friendbot, RPC and token contract exchanges: fund a key, build with stellar contract build, deploy with constructor arguments, then invoke mint]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-deploy-sequence.png)
 
 ```bash
 # 1. An identity, funded by Friendbot on testnet
@@ -509,7 +523,7 @@ Read-only calls such as `balance` are simulated and cost nothing, but the CLI st
 
 Soroban does not have permanent world state. Every entry carries a Time-To-Live, and an entry whose TTL reaches zero is archived. Developers arriving from EVM-based chains tend to trip over this, and a token contract touches all three storage tiers.
 
-![Storage tiers and the persistent entry lifecycle]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-storage-ttl.png)
+![The instance, persistent and temporary storage tiers of a SEP-41 token, and a persistent entry moving from live to archived when its TTL expires without a read, then restored]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-storage-ttl.png)
 
 | Tier | What the fungible module stores there | Lifetime |
 |---|---|---|
@@ -581,7 +595,44 @@ Within path 2, the library's design leans on Rust's type system: a single associ
 
 The library is explicitly labelled experimental software by its authors. The [audit reports](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits) in the repository state what has been reviewed and what has not.
 
-![Mindmap summarising SEP-41 fungible tokens on Stellar with OpenZeppelin]({{site.url_complet}}/assets/article/blockchain/stellar/stellar-openzeppelin-sep41.png)
+The three checks that a path 2 token author must make by hand, because neither the compiler nor the library makes them:
+
+- **Instance TTL.** The library never extends the contract instance's TTL; if the instance is archived, the token stops working until it is restored.
+- **One `require_auth()` per address.** Soroban panics on a second `require_auth()` for the same address in one invocation, so `#[only_role]` and `#[has_role]` must be chosen according to whether the delegated `Base::` helper already requires it.
+- **Low-level `_no_auth` functions.** `Base::mint`, `pausable::pause` and the other functions marked `# Security Warning` perform no authorisation; the calling contract must add it.
+
+The diagram summarises the three issuance paths with what each gives and what it costs, and the checks left to the author on path 2.
+
+![The three Stellar token paths: classic asset with SAC gives DEX and anchors but fixed semantics, custom Soroban token gives full control but leaves classic infrastructure, OpenZeppelin SAC admin gives custom mint authorisation while transfers stay on the SAC]({{site.url_complet}}/assets/article/blockchain/stellar/sep41-conclusion-paths.png)
+
+![Mindmap of SEP-41 tokens on Stellar with OpenZeppelin covering the standard, the deployment paths, the library architecture, extensions, build and deploy, and storage and TTL]({{site.url_complet}}/assets/article/blockchain/stellar/stellar-openzeppelin-sep41.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the Stellar, Soroban and library terms the walkthrough relies on, from the network's building blocks to the library's internals.
+
+| Term | Definition |
+|------|------------|
+| **Classic asset** | A Stellar-native asset identified by a `CODE:ISSUER` pair, held in trustlines and tradable on the built-in DEX without any contract code. |
+| **Trustline** | The per-account, per-asset ledger entry that lets an account hold a classic asset and carries issuer flags such as `AUTHORIZED_FLAG`. |
+| **Soroban** | Stellar's smart-contract platform, on which contracts written in Rust are compiled to WebAssembly. |
+| **SEP-41** | The Stellar ecosystem proposal that defines the ten-function token interface for Soroban contracts. |
+| **Stellar Asset Contract (SAC)** | The built-in contract, at a deterministic address, that exposes a classic asset through the SEP-41 interface plus `mint`, `clawback`, `set_admin` and `set_authorized`. |
+| **SAC admin contract** | A contract to which the issuer transfers SAC administration with `set_admin`, implemented in the library as `sac_admin_wrapper` or `sac_admin_generic`. |
+| **`__check_auth`** | The function that lets a contract act as a custom account, used by `sac_admin_generic` to inject authorisation logic. |
+| **`MuxedAddress`** | The address type accepted as the destination of `transfer`, which can carry a 64-bit identifier alongside the account. |
+| **`live_until_ledger`** | The `approve` argument giving the ledger after which an allowance counts as zero. |
+| **`ContractType`** | The associated type of `FungibleToken` that selects the behaviour (`Base`, `AllowList`, `BlockList`, `RWA`, `Vault`) every method delegates to. |
+| **`ContractOverrides`** | The internal trait each `ContractType` implements; its default methods call `Base`, and an extension overrides only what it changes. |
+| **`#[contractimpl(contracttrait)]`** | The macro form placed on `impl <Trait> for Contract` blocks, which copies in the default bodies of methods the author did not override. |
+| **`_no_auth` function** | A low-level library function that mutates state without authorisation and takes a `caller` only for the emitted event. |
+| **TTL (Time-To-Live)** | The number of ledgers a storage entry stays live before it is archived (persistent and instance) or deleted (temporary). |
+| **Storage tiers** | Soroban's `instance`, `persistent` and `temporary` storage, which hold the token's metadata, supply and cap, its balances, and its allowances respectively. |
+| **State archival** | The Soroban mechanism that moves an entry whose TTL has expired out of live state; a persistent entry can be restored with its original value. |
+| **Spec shaking** | The `soroban-sdk` feature that prunes unused type definitions from the exported contract interface, which requires `stellar contract build`. |
+| **Friendbot** | The testnet faucet that funds a newly generated account. |
 
 ## Frequently Asked Questions
 
@@ -625,6 +676,20 @@ What you cannot do is change transfer semantics. User-facing `transfer`, `approv
 
 Within path 3 you would then choose between `sac_admin_wrapper`, with explicit admin entry points and a split interface, and `sac_admin_generic`, with a custom `__check_auth` and a unified interface.
 
+## Gaps
+
+The points below were not settled by the sources the walkthrough cites, or rest on runs and background that a reader cannot check from the article alone.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The compile and test claims hold for `stellar-tokens` v0.7.1, `soroban-sdk` 26.1.0 and commit `1e51389`, and the test project itself is not published. | The library is described as fast-moving and experimental, so a newer release may change signatures, error codes or TTL constants. | Re-run the snippets against the current release listed on [`stellar-tokens` on crates.io](https://crates.io/crates/stellar-tokens) and compare with the [OpenZeppelin Stellar Contracts repository](https://github.com/OpenZeppelin/stellar-contracts). |
+| The contract ID shown after the deploy command ends in `SOROBAN`, and no transaction hash is given. A check on 2026-12-29 found that the ID fails the CRC-16 checksum that every strkey carries, so it is not a valid contract address and cannot be the output of a real deployment: it is illustrative. | A reader cannot run the `invoke` commands against it, and nothing in the article shows that a testnet deployment was performed. | Replace it with the ID and transaction hash of an actual deployment. The strkey format is defined in [SEP-0023: Strkeys](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0023.md) (undated page, accessed 2026-12-29). |
+| The statement that Soroban panics on a second `require_auth()` for the same address in one invocation has no citation in the body. The library's own `#[only_role]` documentation states it, but the Soroban host rule behind it is not quoted. | It is the reason for the `has_*` macro variants, and the conclusion lists it as a check left to the author. | The `only_role` doc comment in [`packages/macros/src/lib.rs` at commit `1e51389`](https://github.com/OpenZeppelin/stellar-contracts/blob/1e51389/packages/macros/src/lib.rs) (commit of 2026-07-07, accessed 2026-12-29); for the host rule, the `soroban-sdk` documentation of `Address::require_auth`. |
+| The claim that several repository examples use 18 decimals does not name them. | Without the file names the reader cannot check or fix those examples. | Search the examples in the [OpenZeppelin Stellar Contracts repository](https://github.com/OpenZeppelin/stellar-contracts) for `set_metadata` calls. |
+| The maximum TTL extension of 535,679 ledgers is given as the CLI's limit without a source. The Stellar CLI cookbook gives the same value as the maximum for `--ledgers-to-extend`, about 30 days at five-second ledgers. | The network's maximum entry TTL is a network parameter, so the usable maximum can change with a network vote. | [Stellar Docs: Extend a deployed contract's storage entry TTL](https://developers.stellar.org/docs/tools/cli/cookbook/extend-contract-storage) (undated page, accessed 2026-12-29), and the current limit in the [Stellar Lab network limits](https://lab.stellar.org/network-limits) (undated page, accessed 2026-12-29). |
+| The audit reports are cited but their scope and findings are not summarised. | The conclusion sends the reader to them to learn what has been reviewed. | Read the [audit reports](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits) for the version used here. |
+| The FAQ says Protocol 23's automatic restoration makes archival "largely transparent" for a dormant balance, without detail. | Restoration still has a cost and conditions that a holder or integrator may meet. | Read [Stellar Docs: State Archival](https://developers.stellar.org/docs/learn/fundamentals/contract-development/storage/state-archival) and the companion article on Soroban state archival. |
+
 ## References
 
 ### Specifications and protocol
@@ -643,6 +708,14 @@ Within path 3 you would then choose between `sac_admin_wrapper`, with explicit a
 - [`examples/sac-admin-wrapper`](https://github.com/OpenZeppelin/stellar-contracts/tree/main/examples/sac-admin-wrapper)
 - [`examples/fungible-pausable`](https://github.com/OpenZeppelin/stellar-contracts/tree/main/examples/fungible-pausable)
 
+### Related articles
+
+- [Soroban State Archival — Storage Semantics and Security Implications]({{site.url_complet}}/2026/04/15/soroban-state-archival/)
+- [Stellar Classic Assets — How They Work, and How They Map to ERC-20 and ERC-7943]({{site.url_complet}}/2026/10/15/stellar-classic-assets-erc20-erc7943/)
+- [Three Vulnerabilities from the OpenZeppelin Stellar Contracts Audits]({{site.url_complet}}/2026/07/10/stellar-soroban-vulnerabilities-audit/)
+- [Fungible Tokens across blockchains]({{site.url_complet}}/2024/07/12/fungible-tokens-blockchains/)
+- [ERC-20 Implementation Comparison — OpenZeppelin, Solady, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc20-library-comparison-openzeppelin-solady-solarity/)
+
 ### Tooling
 
 - [OpenZeppelin Contracts Wizard for Stellar](https://wizard.openzeppelin.com/stellar)
@@ -652,9 +725,4 @@ Within path 3 you would then choose between `sac_admin_wrapper`, with explicit a
 - [Extend a deployed contract's storage entry TTL](https://developers.stellar.org/docs/tools/cli/cookbook/extend-contract-storage)
 - [Scaffold Stellar](https://scaffoldstellar.org/)
 - [Stellar: How to Use the OpenZeppelin Contract Wizard to Create a Fungible Token](https://stellar.org/blog/developers/how-to-use-the-openzeppelin-contract-wizard)
-
-### Related reading
-
-- [Soroban State Archival — Storage Semantics and Security Implications]({{site.url_complet}}/2026/04/15/soroban-state-archival/)
-- [Stellar Classic Assets — How They Work, and How They Map to ERC-20 and ERC-7943]({{site.url_complet}}/2026/10/15/stellar-classic-assets-erc20-erc7943/)
 - [Claude Code](https://claude.com/product/claude-code)

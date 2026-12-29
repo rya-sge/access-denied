@@ -2,14 +2,15 @@
 layout: post
 title: ERC-1271 and ERC-7913 Signature Verification — OpenZeppelin, Solady, Coinbase Smart Wallet, and Solarity Solidity Library
 date: 2026-02-13
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solidity security
 tags: erc1271 erc7913 signature-verification openzeppelin solady coinbase smart-wallet solidity-lib smart-contracts account-abstraction
-description: A technical comparison of ERC-1271 and ERC-7913 signature verification across OpenZeppelin v5.5.0, Solady v0.1.26, Coinbase Smart Wallet v1.1.0, and Solarity solidity-lib v3.3.2. Covers architecture, features, gas, and selection criteria.
+description: How OpenZeppelin v5.5.0, Solady v0.1.26, Coinbase Smart Wallet v1.1.0 and Solarity solidity-lib v3.3.2 verify ERC-1271 and ERC-7913 signatures, compared.
 image: /assets/article/blockchain/ethereum/solidity/solidity-contract-signatre-lib-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 ERC-1271 defines a standard for smart contract signature validation, enabling contract wallets to verify signatures the same way externally owned accounts (EOAs) do with `ecrecover`. ERC-7913 extends this model to keys that do not have an Ethereum address, such as P256, RSA, or WebAuthn keys. This article compares how three Solidity libraries and one production wallet implement and support these standards.
@@ -18,7 +19,21 @@ ERC-1271 defines a standard for smart contract signature validation, enabling co
 
 [TOC]
 
+## What you need to know first
+
+The comparison assumes the reader knows Solidity and ECDSA signatures; the mechanisms below are used throughout without being derived.
+
+- **`ecrecover` and EOA signatures.** The `ecrecover` precompile returns the address whose secp256k1 key produced a signature over a 32-byte hash; an EOA signature is valid when that address equals the expected signer. A contract has no private key and cannot produce such a signature, which is the gap ERC-1271 fills. The site's [ECDSA overview]({{site.url_complet}}/2024/10/23/ecdsa-overview/) covers the algorithm.
+- **Smart accounts.** A smart account is a wallet implemented as a contract, such as an [ERC-4337]({{site.url_complet}}/2025/05/02/erc-4337-overview/) account, whose rules for accepting a signature are code. The Coinbase Smart Wallet and OpenZeppelin's `Account` are the two examples in this article.
+- **`STATICCALL`.** A `STATICCALL` is an external call during which the callee cannot modify state: any state change reverts the call. Libraries use it to call `isValidSignature` and ERC-7913 verifiers.
+- **Signature malleability.** For an ECDSA signature `(r, s)` over a hash, `(r, n - s)`, where `n` is the curve order, is also valid for the same key and hash. Libraries that reject the high-`s` form accept one encoding per signature; the security considerations section returns to this.
+- **P256, passkeys and WebAuthn.** secp256r1 (P256) is the NIST curve used by secure enclaves and passkeys. A WebAuthn assertion is a P256 signature over data produced by the authenticator and the browser, which embeds the challenge, so a WebAuthn verifier checks more than a signature over a bare hash.
+- **Counterfactual accounts.** A factory can compute a contract's address before deploying it: with `CREATE2`, the address follows from the factory, a salt and the init code. An account can therefore receive assets and sign messages before its code exists. ERC-6492 handles signatures from such accounts.
+- **Upgradeable proxies (UUPS).** In a UUPS proxy the wallet's logic sits in an implementation contract that the proxy can replace. "Requires a contract upgrade" in the Coinbase case study means deploying a new implementation and pointing the proxy at it.
+
 ## Scope and Versions
+
+The table lists the release of each code base the comparison covers, with the commit where one was recorded.
 
 | Library | Version | Commit |
 |---------|---------|--------|
@@ -29,7 +44,7 @@ ERC-1271 defines a standard for smart contract signature validation, enabling co
 
 ## 1. Standards Referenced in This Article
 
-This section provides a summary of every ERC and EIP standard discussed throughout the article.
+This section provides a summary of every ERC and EIP standard discussed throughout the article. Each subsection opens with a small table taken from the standard's EIP header: its status, creation date and authors, and the standards it requires where the header lists them. The text under the table summarises what the standard defines.
 
 ### ERC-191 — Signed Data Standard
 
@@ -335,9 +350,9 @@ abstract contract ERC1271 is EIP712 {
 
 The validation pipeline tries three strategies in order:
 
-1. **Safe caller check** — If `msg.sender` is a known safe caller (e.g. `MulticallerWithSigner`), validate directly.
-2. **Nested EIP-712** — Wrap the hash in a typed data structure to prevent cross-contract replay.
-3. **RPC fallback** — For `personal_sign` and `eth_signTypedData_v4` compatibility.
+1. **Safe caller check**: if `msg.sender` is a known safe caller (e.g. `MulticallerWithSigner`), validate directly.
+2. **Nested EIP-712**: wrap the hash in a typed data structure to prevent cross-contract replay.
+3. **RPC fallback**: kept for `personal_sign` and `eth_signTypedData_v4` compatibility.
 
 This design addresses the phishing risks described in ERC-7739.
 
@@ -505,9 +520,11 @@ The benefit would be extensibility: new key types (RSA, Ed25519, etc.) can be ad
 
 **Conclusion:**
 
-Coinbase's `ERC1271.sol` is a deliberate simplification. It trades ERC-7739 readability and key-type extensibility for a smaller, more auditable codebase. The wallet already depends on Solady (`SignatureCheckerLib`, `UUPSUpgradeable`, `Receiver`), so the choice to not use Solady's full `ERC1271` mixin appears intentional -- likely motivated by the desire for a transparent, easy-to-audit anti-replay mechanism. A migration to either Solady's `ERC1271` or OpenZeppelin's `MultiSignerERC7913` is technically feasible but would break backward compatibility with existing signatures.
+Coinbase's ERC-1271 contract is a deliberate simplification. It trades ERC-7739 readability and key-type extensibility for a smaller, more auditable codebase. The wallet already depends on three Solady contracts (`SignatureCheckerLib`, `UUPSUpgradeable`, `Receiver`), so the choice to not use Solady's full ERC-1271 mixin appears intentional -- likely motivated by the desire for a transparent, easy-to-audit anti-replay mechanism. A migration to either Solady's `ERC1271` or OpenZeppelin's `MultiSignerERC7913` is technically feasible but would break backward compatibility with existing signatures.
 
 ## 6. Feature Comparison
+
+The table sets the four code bases side by side, one row per feature from the standards summary, the three library sections and the Coinbase case study.
 
 | Feature | OpenZeppelin | Solady | Coinbase Smart Wallet | Solidity-lib |
 |---------|--------------|--------|-----------------------|--------------|
@@ -598,11 +615,11 @@ No signature routing or ERC-1271 integration. These are building blocks for cust
 
 Signature verification is a security-critical operation. Several cross-cutting concerns apply regardless of library choice:
 
-- **Anti-replay across accounts**: When a single EOA key controls multiple smart contract wallets (common with ERC-7702), any signature valid for one account must not be replayable on another. Both Solady and OpenZeppelin address this with ERC-7739, which binds the signature to the account's full EIP-712 domain **and** the calling application's domain separator. Coinbase's `CoinbaseSmartWalletMessage` wrapper provides weaker protection — it binds to the account's domain but does not preserve the application's typed data structure.
+- **Anti-replay across accounts**: When a single EOA key controls multiple smart contract wallets (common with EIP-7702), any signature valid for one account must not be replayable on another. Both Solady and OpenZeppelin address this with ERC-7739, which binds the signature to the account's full EIP-712 domain **and** the calling application's domain separator. Coinbase's `CoinbaseSmartWalletMessage` wrapper provides weaker protection: it binds to the account's domain but does not preserve the application's typed data structure.
 - **`staticcall` for ERC-1271**: Both OpenZeppelin and Solady use `staticcall` when invoking `isValidSignature` on external contracts, preventing state modifications during verification. This is essential to block reentrancy attacks that could exploit the verification flow.
 - **Signature malleability**: ERC-2098 compact signatures (Solady) normalize `s` values, mitigating ECDSA malleability. OpenZeppelin's `ECDSA.tryRecover` also rejects non-canonical `s` values. When using Solidity-lib's generic curve libraries, developers must ensure their curve parameters and verification logic handle malleability explicitly.
 - **ERC-7913 verifier trust**: OpenZeppelin's ERC-7913 pattern routes verification to the contract at `address(bytes20(signer))`. A compromised or malicious verifier contract can accept any signature. The verifier address is encoded in the signer bytes, so signer registration must be carefully controlled in multi-signature schemes.
-- **Off-chain vs on-chain verification**: Solady's RPC-mode fallback (`tx.gasprice == 0` heuristic) allows signature validation during `eth_call` even when nested EIP-712 wrapping is not used. This heuristic is not fully reliable and should not be the sole basis of a security-critical decision. See the [full analysis](Analysis.md) for details.
+- **Off-chain vs on-chain verification**: Solady's RPC-mode fallback (`tx.gasprice == 0` heuristic) allows signature validation during `eth_call` even when nested EIP-712 wrapping is not used. This heuristic is not fully reliable and should not be the sole basis of a security-critical decision.
 
 ## 10. When to Use Each
 
@@ -627,11 +644,15 @@ Signature verification is a security-critical operation. Several cross-cutting c
 - You need Schnorr, EdDSA, or RSA-PSS verification at the Solidity level.
 - You will build your own routing logic on top of the primitives.
 
-## 11. Conclusion
+## Conclusion
 
-OpenZeppelin is the only library of the four that implements the full ERC-1271 + ERC-7913 stack, including signer management, multi-signature with thresholds and weights, and pre-built verifiers for P256, RSA, and WebAuthn. Solady focuses on gas-optimized ERC-1271 verification with unique features like ERC-6492 and ERC-7739, but does not support ERC-7913.
+The four code bases answer different questions about signatures: OpenZeppelin covers the whole ERC-1271 and ERC-7913 stack, Solady optimises ERC-1271 verification, Coinbase shows a production wallet's own choices, and Solidity-lib supplies curve-level primitives.
 
-The Coinbase Smart Wallet demonstrates what a production ERC-1271 implementation looks like: a deliberate simplification over Solady's full ERC-7739 approach, trading content readability for auditability, while reusing Solady's `SignatureCheckerLib` for the cryptographic verification. Solidity-lib takes a different path, providing low-level cryptographic primitives for exotic curves rather than standard-based signature routing.
+- **OpenZeppelin** is the only library of the four that implements the full ERC-1271 + ERC-7913 stack, including signer management, multi-signature with thresholds and weights, and pre-built verifiers for P256, RSA, and WebAuthn.
+- **Solady** focuses on gas-optimized ERC-1271 verification written in assembly, with ERC-6492 and ERC-7739, but does not support ERC-7913.
+- **The Coinbase Smart Wallet** shows what a production ERC-1271 implementation looks like: a deliberate simplification over Solady's full ERC-7739 approach, trading content readability for auditability, with key types fixed at an address or a P256 key, while reusing Solady's `SignatureCheckerLib` for the cryptographic verification.
+- **Solidity-lib** takes a different path, providing low-level cryptographic primitives for exotic curves rather than standard-based signature routing.
+- **Migration** of the Coinbase wallet to either Solady's mixin or OpenZeppelin's `MultiSignerERC7913` is technically feasible, but it would break backward compatibility with existing signatures.
 
 The choice depends on what the project needs:
 
@@ -640,7 +661,110 @@ The choice depends on what the project needs:
 - a production-tested multi-owner wallet pattern: Coinbase;
 - custom-curve cryptography: Solidity-lib.
 
-![solidity-contract-signatre-lib-mindmap]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/solidity-contract-signatre-lib-mindmap.png)
+The diagram summarises that choice: each need on the left leads to the code base that covers it and to what that code base does not provide.
+
+```mermaid
+flowchart LR
+    Q["What does the project need?"]
+    Q --> N1["ERC-7913 multi-key support"]
+    Q --> N2["Gas-minimal ERC-1271 verification"]
+    Q --> N3["Multi-owner wallet pattern"]
+    Q --> N4["Custom-curve cryptography"]
+    N1 --> OZ["OpenZeppelin: SignatureChecker, signers, P256, RSA and WebAuthn verifiers"]
+    N2 --> SO["Solady: assembly, ERC-6492, ERC-7739"]
+    N3 --> CB["Coinbase Smart Wallet: index-based owners, address or P256 key"]
+    N4 --> SL["Solidity-lib: ECDSA on 256, 384 and 512-bit curves, Schnorr, RSA-PSS, EdDSA"]
+    OZ --> L1["No ERC-6492"]
+    SO --> L2["No ERC-7913"]
+    CB --> L3["Opaque EIP-712 wrapper, new key type needs an upgrade"]
+    SL --> L4["No ERC-1271 or ERC-7913 interface"]
+```
+
+![Mindmap of signature verification across OpenZeppelin, Solady, Coinbase Smart Wallet and Solarity solidity-lib, covering their checker libraries, signer contracts, verifiers and missing standards]({{site.url_complet}}/assets/article/blockchain/ethereum/solidity/solidity-contract-signatre-lib-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms the comparison uses, from the base mechanisms to the library-specific components.
+
+| Term | Definition |
+|------|------------|
+| **EOA** | An externally owned account, controlled by a private key; its signatures are checked with `ecrecover`. |
+| **`ecrecover`** | The EVM precompile that returns the address that produced a secp256k1 ECDSA signature over a hash. |
+| **ERC-191** | The signed-data format `0x19 <version byte> <version-specific data> <data to sign>`, which keeps signed data distinct from a transaction. |
+| **EIP-712 domain separator** | A hash of the chain ID, contract address, name, version and salt that binds a typed-data signature to one application and chain. |
+| **ERC-1271** | The standard `isValidSignature(bytes32, bytes)` function through which a contract says whether a signature is valid on its behalf. |
+| **Magic value** | The value `0x1626ba7e`, the selector of `isValidSignature`, which an ERC-1271 contract returns for a valid signature. |
+| **ERC-7913 signer** | A `bytes` value `verifier || key`: 20 bytes for the verifier contract's address followed by the public key material. |
+| **ERC-7913 verifier** | A stateless contract exposing `verify(key, hash, signature)` that checks every key of one type, such as P256 or RSA. |
+| **ERC-7739 defensive rehashing** | Wrapping the hash in a nested EIP-712 structure (`TypedDataSign` or `PersonalSign`) that includes the account's own domain, so a signature is bound to one account and stays readable in wallet UIs. |
+| **Cross-account replay** | Reuse of a signature made for one smart account against another account owned by the same key, possible when the signed hash does not include the account address. |
+| **ERC-6492** | A wrapper with deployment data and a 32-byte `0x6492...6492` suffix that lets a verifier deploy a counterfactual account before running the ERC-1271 check. |
+| **ERC-2098 compact signature** | A 64-byte secp256k1 signature that stores `yParity` in the top bit of `s`, instead of the 65-byte `(r, s, v)` form. |
+| **Safe caller** | In Solady's `ERC1271`, a known caller such as `MulticallerWithSigner` for which the hash is validated directly, without nested EIP-712. |
+| **RPC fallback** | Solady's validation path for `personal_sign` and `eth_signTypedData_v4` during off-chain calls, detected with the `tx.gasprice == 0` heuristic. |
+| **`AbstractSigner`** | OpenZeppelin's abstract base whose `_rawSignatureValidation` each signer contract (ECDSA, P256, RSA, WebAuthn, ERC-7913, multi-signer) implements. |
+| **`MultiOwnable`** | The Coinbase Smart Wallet's owner registry, which stores owners by index as 32-byte addresses or 64-byte P256 keys. |
+| **`SignatureWrapper`** | The Coinbase signature format `{ownerIndex, signatureData}`, which names the owner that signed. |
+
+## Frequently Asked Questions
+
+**Q: What does ERC-1271 allow that `ecrecover` alone cannot do?**
+
+`ecrecover` only proves that a private key signed a hash, and a contract has no private key. ERC-1271 lets a contract answer the question itself through `isValidSignature(hash, signature)`, returning `0x1626ba7e` when the signature is valid, with any scheme it chooses, such as ECDSA, multisig or BLS, and any validation logic, such as a time- or role-based rule. The call is `view`, so a verifier can reach EOAs and contract wallets through one path.
+
+**Q: How does an ERC-7913 signer tell the verifier which code to run?**
+
+The signer is a `bytes` value whose first 20 bytes are a verifier contract's address and whose remaining bytes are the public key. OpenZeppelin's `SignatureChecker` routes on its length:
+
+- fewer than 20 bytes: verification fails;
+- exactly 20 bytes: the signer is an address, checked with ECDSA or ERC-1271;
+- more than 20 bytes: the library calls `verify(key, hash, signature)` on the verifier with `staticcall` and accepts only the `verify` selector as the return value.
+
+**Q: Coinbase's wrapper and ERC-7739 both stop cross-account replay. What is the difference?**
+
+Both bind the signature to the account: Coinbase hashes the original hash into `CoinbaseSmartWalletMessage(bytes32 hash)` under a domain separator that includes `address(this)` and `block.chainid`, and ERC-7739 nests the original hash in a `TypedDataSign` structure under the account's EIP-712 domain.
+
+The difference is what the user sees when signing. With the Coinbase wrapper the wallet UI shows only an opaque `bytes32`, so a Permit2 approval or an NFT listing behind it is not visible. ERC-7739 keeps the application's original struct fields in the nested typed data, so the UI can display them.
+
+**Q: Why would adding RSA owners to the Coinbase Smart Wallet need an upgrade, when an OpenZeppelin `MultiSignerERC7913` wallet would not?**
+
+The Coinbase wallet dispatches on the owner's length in its own code: 32 bytes is an address, 64 bytes is a P256 key, anything else reverts. A new key type means new code, hence a new implementation behind the UUPS proxy. In OpenZeppelin's design the key type is chosen by the verifier address inside the signer bytes, so supporting RSA means deploying, or reusing, an RSA verifier and registering the signer.
+
+**Q: Can Solidity-lib replace `SignatureChecker` in a smart account?**
+
+Not directly. Solidity-lib implements neither ERC-1271 nor ERC-7913 and offers no `isValidSignature` routing; it provides verification for ECDSA on 256, 384 and 512-bit curves, Schnorr, RSA-PSS and EdDSA. A project that needs one of those schemes would build its own routing on top, for example as the code inside an ERC-7913 verifier.
+
+**Q: A project wants passkey owners and signatures from accounts that are not yet deployed. What does the comparison suggest?**
+
+No single code base covers both through the standard interfaces in the versions compared:
+
+- **OpenZeppelin v5.5.0** has the P256 and WebAuthn ERC-7913 verifiers but no ERC-6492 implementation.
+- **Solady v0.1.26** has its own ERC-6492 check and its own P256 and WebAuthn libraries, but no ERC-7913 layer.
+- **Coinbase Smart Wallet v1.1.0** verifies WebAuthn owners itself and handles ERC-6492 through a separate helper contract.
+
+A project could therefore take OpenZeppelin's verifiers for the owners and Solady's ERC-6492 check on the verifying side, or accept Solady's flatter model without ERC-7913.
+
+**Q: Why does the ERC-7913 verifier have to be trusted?**
+
+The library calls whatever contract sits at the first 20 bytes of the signer. A compromised or malicious verifier can return the success value for any signature, so whoever can register a signer in a multi-signature scheme decides which verification code runs. Registration of signers, and therefore of verifier addresses, must be controlled.
+
+## Gaps
+
+The points below are not settled by the article or its cited sources and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| No commit is recorded for Coinbase Smart Wallet v1.1.0, and every source link points to `master` or `main` rather than the commits in the Scope table. | The code shown may differ from the code the links open today. | The files at commits `fcbae539` (OpenZeppelin), `acd959aa` (Solady), `783a334b` (Solidity-lib) and the v1.1.0 release of [Coinbase Smart Wallet](https://github.com/coinbase/smart-wallet/blob/main/src/ERC1271.sol). |
+| The status and dates in the standards tables carry no date of reading. They were re-checked against the ethereum/ERCs repository on 22 December 2026 and still hold: ERC-1271, ERC-6492, ERC-2098, EIP-712 and ERC-7913 are Final, ERC-7739 is Draft. | An EIP's status changes, so the tables may go stale again. | The headers of [ERC-7739](https://eips.ethereum.org/EIPS/eip-7739) and [ERC-7913](https://eips.ethereum.org/EIPS/eip-7913), accessed 2026-12-29. |
+| Section 9 says ERC-2098 compact signatures in Solady "normalize `s` values". This is wrong: Solady's `SignatureCheckerLib` and `ECDSA` state that they do not check whether a signature is non-malleable, and a 65-byte signature with a high `s` is passed to the `ecrecover` precompile, which accepts it (EIP-2). ERC-2098 is only an encoding that stores `yParity` in the top bit of `s`; it does not reject high-`s` signatures in the 65-byte form. OpenZeppelin's `ECDSA.tryRecover` does reject `s` above half the curve order. | Code that needs one signature per message, such as a signature-keyed replay guard, must use a nonce or Solady's `canonicalHash` with Solady, and cannot rely on the library. | [Solady `SignatureCheckerLib.sol`](https://github.com/vectorized/solady/blob/main/src/utils/SignatureCheckerLib.sol) and [`ECDSA.sol`](https://github.com/vectorized/solady/blob/main/src/utils/ECDSA.sol), main branch, accessed 2026-12-29; [EIP-2](https://eips.ethereum.org/EIPS/eip-2), created 2015-11-15, accessed 2026-12-29. |
+| The gas section is qualitative: no measurement compares the libraries. | Statements such as "heavier gas cost" cannot be checked or sized. | A gas benchmark of the ECDSA, ERC-1271 and ERC-7913 paths at the versions of the Scope table. |
+| The motive given for Coinbase's simplified ERC-1271 ("likely motivated by" auditability) is an inference. | The design reason may differ from the one suggested. | The design notes and audit reports of the [Coinbase Smart Wallet repository](https://github.com/coinbase/smart-wallet/blob/main/src/CoinbaseSmartWallet.sol), not opened for this article. |
+| The reliability limits of Solady's `tx.gasprice == 0` RPC heuristic are stated without detail; the earlier pointer to a separate analysis was not a public document. | A reader cannot tell when the heuristic fails. | The comments around the RPC path in [Solady ERC1271](https://github.com/vectorized/solady/blob/main/src/accounts/ERC1271.sol). |
+| "OpenZeppelin does not currently provide an ERC-6492 implementation" was written for v5.5.0. It still holds for v5.7.0 (29 July 2026): no contract in that release mentions ERC-6492. | A later release may change the feature table and the FAQ answer on counterfactual accounts. | The [OpenZeppelin Contracts releases](https://github.com/OpenZeppelin/openzeppelin-contracts/releases), accessed 2026-12-29. |
+| The claim that one EOA key controlling several smart wallets is "common with EIP-7702" has no source. | It is the premise of the anti-replay discussion in section 9. | The rationale and security sections of [ERC-7739](https://eips.ethereum.org/EIPS/eip-7739). |
+| The prerequisites were added from general knowledge. `STATICCALL`, the `CREATE2` address formula and the precompile's acceptance of high-`s` signatures were later checked against their EIPs; the WebAuthn and UUPS summaries were not. | The WebAuthn and UUPS points carry no source. | [EIP-214](https://eips.ethereum.org/EIPS/eip-214), [EIP-1014](https://eips.ethereum.org/EIPS/eip-1014) and [EIP-2](https://eips.ethereum.org/EIPS/eip-2), accessed 2026-12-29; ERC-1822 (UUPS) and the W3C WebAuthn specification, not linked here. |
 
 ## References
 
@@ -668,3 +792,7 @@ The choice depends on what the project needs:
 
 - [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/)
 - [OpenZeppelin ERC-4337 Account contract Overview]({{site.url_complet}}/2025/12/13/erc4337-oz-account/)
+- [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/)
+- [EIP-7702 Smart Wallet Security: Threat Model and Attack Surface Analysis]({{site.url_complet}}/2026/02/17/eip-7702-security-threat-model/)
+- [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/)
+- [Three Vulnerabilities from the OpenZeppelin Stellar Contracts Audits]({{site.url_complet}}/2026/07/10/stellar-soroban-vulnerabilities-audit/)

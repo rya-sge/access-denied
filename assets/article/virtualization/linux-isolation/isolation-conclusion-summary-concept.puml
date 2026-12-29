@@ -1,0 +1,52 @@
+@startuml
+title Linux isolation primitives: what each layer shares and what it gives
+
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam package {
+  BorderColor #B54A4A
+  FontColor #B54A4A
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+}
+
+package "One kernel, one userspace" {
+  rectangle "Mount options\ncoarse filesystem\nboundary" as mnt
+  rectangle "chroot\nview restriction,\nnot containment" as chr
+}
+
+package "Network path" {
+  rectangle "Netfilter\nnetwork filtering\nin the kernel" as nf
+}
+
+package "One kernel, partitioned" {
+  rectangle "cgroups\nbound resource use" as cg
+  rectangle "namespaces\npartition the kernel's view" as ns
+  rectangle "Containers\nshare the kernel" as ct
+}
+
+package "Virtualization spectrum: speed traded for a smaller shared surface" {
+  rectangle "Type-2 hypervisor\nshares the host kernel" as t2
+  rectangle "Type-1 hypervisor\nshares a thin layer" as t1
+  rectangle "Qubes OS\ncompartmentalized desktop\non the thin layer" as qb
+}
+
+cg --> ct : substrate
+ns --> ct : substrate
+ct --> t2 : smaller shared surface
+t2 --> t1 : smaller shared surface
+t1 --> qb : builds on
+
+note bottom of qb
+  Composing simple primitives gives usable tools,
+  at the cost of complexity that grows faster
+  than the convenience it buys.
+end note
+@enduml

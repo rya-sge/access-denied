@@ -1,0 +1,50 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E8F0FA
+  BorderColor #4A6FA5
+}
+skinparam note {
+  BackgroundColor #FFF6E0
+  BorderColor #C79100
+}
+left to right direction
+
+title Issuing a fungible token on Stellar: what each path gives and costs
+
+rectangle "Which ecosystem must\nthe token be native to?" as Q
+
+rectangle "Path 1\nClassic asset + SAC" as P1
+rectangle "Gives: classic DEX, path payments,\nanchors; no Rust code" as G1
+rectangle "Costs: semantics fixed by the protocol;\nno cap, transfer hook or pause" as C1
+
+rectangle "Path 2\nCustom Soroban token\n(stellar-tokens)" as P2
+rectangle "Gives: full control of transfer and\nsupply logic; one ContractType makes\nincompatible extensions a type error" as G2
+rectangle "Costs: no classic DEX,\npath payments or anchors" as C2
+
+rectangle "Path 3\nClassic asset + OpenZeppelin\nSAC admin contract" as P3
+rectangle "Gives: custom authorisation on\nmint, clawback, set_authorized" as G3
+rectangle "Costs: transfers stay on the SAC\nwith protocol-fixed rules" as C3
+
+rectangle "Checked by hand on path 2:\ninstance TTL, one require_auth()\nper address, _no_auth functions" as H
+
+Q --> P1
+Q --> P2
+Q --> P3
+P1 --> G1
+G1 --> C1
+P2 --> G2
+G2 --> C2
+P3 --> G3
+G3 --> C3
+P2 ..> H
+
+note as N
+  Library labelled experimental
+  by its authors; the audit reports
+  state what was reviewed
+end note
+@enduml

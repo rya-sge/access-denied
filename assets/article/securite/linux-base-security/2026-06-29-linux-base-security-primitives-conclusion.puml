@@ -1,0 +1,39 @@
+@startuml
+title GNU/Linux base primitives - two axes from coarse to fine, and where each stops
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+  FontColor #333333
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "Authentication\nterminal, telnet, SSH, PAM\nverify a shared secret" as auth #F7D6D6
+
+rectangle "POSIX permissions\nrwx for owner, group, other\nfirst matching class decides" as perm
+rectangle "ACLs\nper-user and per-group entries\nwith mask and defaults" as acl
+rectangle "Extended attributes\nimmutable, append-only" as xattr
+
+rectangle "root / user" as ru
+rectangle "SUID / SGID\nrun with the file owner's\nor group's rights" as suid
+rectangle "Capabilities\nroot split into narrow units" as cap
+
+rectangle "An immutable flag\ndoes not hold against root" as lim1
+rectangle "SUID rests on the root/user\nduality: a flaw yields root" as lim2
+
+rectangle "Match the primitive\nto a stated threat model" as tm #F7D6D6
+
+auth --> perm : file access
+auth --> ru : privilege
+perm -right-> acl : finer
+acl -right-> xattr : finer
+ru -right-> suid : finer
+suid -right-> cap : finer
+xattr --> lim1
+suid --> lim2
+cap ..> lim2 : breaks the duality
+lim1 --> tm
+lim2 --> tm
+@enduml

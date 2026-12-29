@@ -2,12 +2,12 @@
 layout: post
 title: "ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)"
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
 tags: cryptography post-quantum lattice ml-kem kyber fips-203 key-encapsulation
-description: How ML-KEM (FIPS 203) builds a post-quantum key-encapsulation mechanism from module lattices, the K-PKE component, the Fujisaki-Okamoto transform with implicit rejection, and the three parameter sets.
+description: "How ML-KEM (FIPS 203) builds a post-quantum KEM from module lattices: the K-PKE scheme, the Fujisaki-Okamoto transform with implicit rejection, three parameter sets."
 image: /assets/article/cryptographie/lattice/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.png
 isMath: true
 ---
@@ -17,6 +17,16 @@ ML-KEM is the key-encapsulation mechanism standardized by NIST in [FIPS 203](htt
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes hash functions, public-key encryption and modular arithmetic, and relies on the following without developing them:
+
+- **Shor's algorithm.** On a large quantum computer, Shor's algorithm factors integers and computes discrete logarithms, including on elliptic curves, in polynomial time. That is why Diffie-Hellman and RSA key transport, the mechanisms ML-KEM replaces, fall to a quantum adversary; [Post-Quantum Cryptography in 2026 — The Algorithms, What They Do and Who Deploys Them]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-algorithms-overview/) places it among the other quantum attacks.
+- **IND-CPA and IND-CCA2 for a KEM.** Both are indistinguishability games: the adversary receives a ciphertext together with either the key it encapsulates or a random key, and must say which. In IND-CPA it holds only the public key; in IND-CCA2 it may also ask for the decapsulation of any ciphertext other than the challenge, which models an attacker who submits crafted ciphertexts.
+- **Elliptic-curve Diffie-Hellman and X25519.** In ECDH each side sends one public point, and both derive the same secret from their own private scalar and the other side's point. X25519, specified in [RFC 7748](https://datatracker.ietf.org/doc/html/rfc7748), is the Curve25519 version with 32-byte public values, and it is the classical half of the hybrid this article mentions.
+- **The centered binomial distribution.** ML-KEM samples a small coefficient by drawing $2\eta$ random bits and subtracting the sum of the second $\eta$ bits from the sum of the first $\eta$, which gives a value between $-\eta$ and $\eta$ that clusters around zero. FIPS 203 uses $\eta$ equal to 2 or 3.
+- **SHA-3 and SHAKE.** FIPS 202 defines the SHA3 hash functions, with a fixed output length, and the SHAKE extendable-output functions, whose output length the caller chooses. ML-KEM uses SHA3-512, SHA3-256 and SHAKE256 as $G$, $H$ and $J$, and SHAKE128 to expand the seed $\rho$ into the matrix $\mathbf{A}$; [The SHA-3 Standard (FIPS 202) — A Second Family of Hash Functions]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/) covers both families.
 
 ## From the Quantum Threat to a KEM Standard
 
@@ -34,7 +44,7 @@ A KEM is not encryption of a chosen message and not an interactive key exchange.
 
 The flow is one-directional and needs only a single message. Alice generates a key pair and publishes the encapsulation key. Bob runs Encaps against it, keeps $K$, and sends $c$. Alice runs Decaps on $c$ and obtains the same $K$. Both now hold a 256-bit shared secret usable directly for symmetric cryptography.
 
-![KEM key establishment flow]({{site.url_complet}}/assets/article/cryptographie/lattice/kem-key-establishment.png)
+![One-message key establishment: Alice publishes the encapsulation key, Bob runs Encaps and sends the ciphertext, Alice runs Decaps and both hold the same 256-bit secret]({{site.url_complet}}/assets/article/cryptographie/lattice/kem-key-establishment.png)
 
 The shared secret is generated *inside* Encaps, not chosen by Bob. The two halves of that definition (not chosen-message encryption, not interactive key exchange) are worth making explicit, because each one is a deliberate design choice that makes the primitive easier to secure.
 
@@ -113,7 +123,7 @@ $$
 
 where $z$ is a secret 32-byte value stored in the decapsulation key.
 
-![Fujisaki-Okamoto transform with implicit rejection in Decaps]({{site.url_complet}}/assets/article/cryptographie/lattice/fo-transform-implicit-rejection.png)
+![Decaps flow: decrypt c to m, re-derive K and r, compute the rejection key from z and c, re-encrypt, return the real key if the ciphertexts match, the rejection key otherwise]({{site.url_complet}}/assets/article/cryptographie/lattice/fo-transform-implicit-rejection.png)
 
 Implicit rejection is what defeats chosen-ciphertext attacks. A classic CCA attack feeds modified ciphertexts to the decryptor and learns the secret from whether each one decrypts successfully. With implicit rejection there is no observable failure: a bad ciphertext yields a key that is random-looking and unrelated to any real session, so the attacker learns nothing from submitting it. The comparison flag ($c$ versus $c'$) is itself secret data and must be destroyed before Decaps returns.
 
@@ -135,7 +145,7 @@ The decapsulation key carries everything Decaps needs: the K-PKE decryption key,
 
 **Decaps** parses $\mathsf{dk}$, decrypts $c$ to $m'$, recomputes $(K', r') = G(m' \,\|\, h)$ and $\bar{K} = J(z \,\|\, c)$, re-encrypts $m'$ under $r'$ to get $c'$, and returns $K'$ if $c = c'$ or the implicit-rejection $\bar{K}$ otherwise.
 
-![ML-KEM key generation, encapsulation, and decapsulation]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-kem-keygen-encaps-decaps.png)
+![Encaps and Decaps over the wire: Bob derives K and r from a random m and sends c; Alice decrypts, re-encrypts and returns K or the implicit-rejection key]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-kem-keygen-encaps-decaps.png)
 
 **Input checking** is mandatory. Before Encaps runs, the encapsulation key must pass two checks:
 
@@ -183,6 +193,50 @@ ML-KEM sits beside the two signature standards but solves a different problem. A
 
 ML-KEM replaces Diffie-Hellman / RSA key transport; it does not authenticate anyone. Authentication still needs a signature (ML-DSA or SLH-DSA) or a pre-shared certificate, exactly as ECDH on its own does not authenticate. A typical post-quantum TLS handshake combines a hybrid ML-KEM key exchange with an ML-DSA certificate chain.
 
+## Conclusion
+
+ML-KEM is the post-quantum replacement for Diffie-Hellman key establishment. The body established four points:
+
+- It builds an IND-CPA encryption scheme, K-PKE, on the module-LWE problem.
+- It applies the Fujisaki-Okamoto transform with implicit rejection to reach IND-CCA2 security: Encaps derives both the shared secret and the encryption randomness from a random message, and Decaps re-encrypts to detect tampering, returning a pseudorandom key instead of an error when the check fails.
+- The three parameter sets vary only the module rank and the noise and compression parameters, producing keys and ciphertexts of roughly one kilobyte and a 256-bit shared secret, with ML-KEM-768 as the recommended default.
+- ML-KEM supplies confidentiality only, so real deployments pair it with a signature for authentication and often with X25519 for assumption hedging.
+
+The diagram summarises the chain from Module-LWE to the IND-CCA2 KEM, how the transform decides between the real key and the rejection key, and what the parameter sets and deployments add.
+
+![Summary of ML-KEM: Module-LWE under K-PKE, the FO transform with implicit rejection giving IND-CCA2, the three parameter sets with their sizes, and pairing with a signature and X25519]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-kem-conclusion-summary-concept.png)
+
+![Mindmap of ML-KEM covering its context, what a KEM is, Module-LWE, the algebra, K-PKE, the FO transform, the algorithms, the parameter sets and its context of use]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.png)
+
+## Annex
+
+### Key Terms
+
+The table moves from the primitive and the threat it answers to the lattice problem, the algebra, and the components FIPS 203 assembles into ML-KEM.
+
+| Term | Definition |
+|------|------------|
+| **Key-encapsulation mechanism (KEM)** | Three algorithms, KeyGen, Encaps and Decaps, that let a sender produce a fresh shared secret and a ciphertext carrying it to the holder of the decapsulation key. |
+| **Encapsulation and decapsulation keys** | The public key `ek` that Encaps uses, 800 to 1568 bytes, and the private key `dk` that Decaps uses, which also stores `ek`, its hash and the secret value $z$. |
+| **Shared secret** | The 256-bit key $K$ that Encaps outputs and Decaps recovers, usable directly for symmetric cryptography. |
+| **Harvest now, decrypt later** | Recording encrypted traffic today to recover its session keys once a quantum computer exists, the threat that makes key establishment more urgent to migrate than signatures. |
+| **Learning With Errors (LWE)** | Recovering a secret $\mathbf s$ from noisy linear equations $\mathbf A\mathbf s + \mathbf e = \mathbf b$ over $\mathbb Z_q$, where the small error defeats Gaussian elimination. |
+| **Module-LWE (MLWE)** | LWE with the vector space $\mathbb Z_q^n$ replaced by a module $R_q^k$ over a polynomial ring, which gives smaller keys and NTT arithmetic; ML-KEM's security rests on it. |
+| **Polynomial ring $R_q$** | $\mathbb Z_q[X]/(X^{256}+1)$ with $q = 3329$, in which all ML-KEM arithmetic takes place. |
+| **Number Theoretic Transform (NTT)** | The isomorphism $R_q \cong T_q$ that turns a polynomial product into 128 small degree-2 products, with twiddle factor $\zeta = 17$. |
+| **Centered binomial distribution** | The distribution $\mathcal D_\eta(R_q)$ of small-coefficient polynomials from which the secrets and the noise are sampled. |
+| **Module rank $k$** | The dimension of the $k \times k$ matrix $\mathbf A$: 2, 3 or 4 in the three parameter sets. |
+| **Compression ($d_u$, $d_v$)** | Dropping low-order bits of the two ciphertext parts, which shrinks the ciphertext; the leftover error rounds away at decryption. |
+| **K-PKE** | The internal IND-CPA public-key encryption scheme of ML-KEM, not approved for use on its own. |
+| **IND-CPA** | Security against a passive eavesdropper, which K-PKE alone provides. |
+| **IND-CCA2** | Security against an attacker who submits crafted ciphertexts and observes decryption, which ML-KEM reaches through the FO transform. |
+| **Fujisaki-Okamoto (FO) transform** | The conversion of K-PKE into a CCA-secure KEM through derandomized encryption, re-encryption in Decaps and implicit rejection. |
+| **Derandomized re-encryption** | Deriving the encryption randomness $r$ from the message $m$, so each $m$ has one valid ciphertext and Decaps can check $c$ by encrypting again. |
+| **Implicit rejection** | Returning a pseudorandom key computed with $J$ from the secret $z$ and the ciphertext, instead of an error, when re-encryption does not reproduce $c$. |
+| **Input checks** | The mandatory type and modulus checks on the encapsulation key, the type and hash checks on the decapsulation key, and the ciphertext length check. |
+| **Hybrid key exchange** | Deriving the session key from both an ML-KEM secret and an X25519 secret, so the channel stays secure if either assumption holds. |
+| **NIST security category** | Levels 1, 3 and 5, comparable to AES-128, AES-192 and AES-256 key search, targeted by ML-KEM-512, ML-KEM-768 and ML-KEM-1024. |
+
 ## Frequently Asked Questions
 
 **Q: How does a KEM differ from public-key encryption and from a key exchange?**
@@ -223,13 +277,18 @@ Two separate reasons:
 
 Confidentiality and authentication are distinct services, and ML-KEM supplies only the first.
 
-## Conclusion
+## Gaps
 
-ML-KEM is the post-quantum replacement for Diffie-Hellman key establishment. It builds an IND-CPA encryption scheme, K-PKE, on the module-LWE problem, then applies the Fujisaki-Okamoto transform with implicit rejection to reach IND-CCA2 security: Encaps derives both the shared secret and the encryption randomness from a random message, and Decaps re-encrypts to detect tampering, returning a pseudorandom key instead of an error when the check fails.
+These points are not settled by the article or its sources, or come from general knowledge, and are worth checking before relying on the article.
 
-The three parameter sets vary only the module rank and the compression parameters, producing keys and ciphertexts of roughly one kilobyte and a 256-bit shared secret, with ML-KEM-768 as the recommended default. ML-KEM supplies confidentiality only, so real deployments pair it with a signature for authentication and often with X25519 for assumption hedging.
-
-![ML-KEM FIPS 203 mindmap]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-06-29-ml-kem-fips-203-post-quantum-key-encapsulation.png)
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The prerequisites on IND-CPA and IND-CCA2 games, ECDH and X25519 come from general knowledge, not from FIPS 203. | A wrong background statement would mislead the reader before the body starts. | [NIST SP 800-227](https://doi.org/10.6028/NIST.SP.800-227), Section 2.3, for the IND-CPA and IND-CCA experiments of a KEM, and [RFC 7748](https://datatracker.ietf.org/doc/html/rfc7748) for X25519 (not opened for this revision). |
+| The hybrid with X25519 and the "typical post-quantum TLS handshake" are stated without a source. The hybrid part holds: RFC 10024 defines the TLS 1.3 group X25519MLKEM768, whose shared secret is the concatenation of the ML-KEM and X25519 secrets, and Cloudflare reported in October 2025 that most human traffic it serves used post-quantum key agreement. The certificate part does not describe deployed handshakes: the same Cloudflare report says that "not a single public post-quantum certificate is used", so at that date the hybrid ML-KEM handshakes of the public web were authenticated with classical RSA or ECDSA certificates, not an ML-DSA chain. | FIPS 203 does not specify hybrids, and how the two secrets are combined decides whether the hybrid is secure if one part breaks. | [NIST SP 800-227](https://doi.org/10.6028/NIST.SP.800-227), Section 4.6 (Multi-Algorithm KEMs and PQ/T Hybrids); [RFC 10024, Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3](https://www.rfc-editor.org/rfc/rfc10024), August 2026, accessed 2026-12-29, Section 4.3; Cloudflare, [State of the post-quantum Internet in 2025](https://blog.cloudflare.com/pq-2025), 28 October 2025, accessed 2026-12-29. |
+| The IND-CCA2 claim is stated as a fact, without its proof or its model. FIPS 203 Section 3.2 says ML-KEM "is believed to satisfy" IND-CCA2 and comes with "a proof of asymptotic theoretical security in a certain heuristic model". | The FO transform's guarantee depends on the reduction to MLWE and on modelling the hash functions as random oracles. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203), Section 3.2, and the security analysis in the [CRYSTALS-Kyber documentation](https://pq-crystals.org/kyber/). |
+| Decryption is described as correct "with overwhelming probability" without the failure rates. FIPS 203 Table 1 gives $$2^{-138.8}$$ for ML-KEM-512, $$2^{-164.8}$$ for ML-KEM-768 and $$2^{-174.8}$$ for ML-KEM-1024. | A decapsulation failure is a correctness event that some protocols must handle, and its rate differs per parameter set. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203), Section 3.2, Table 1. |
+| The section on why a KEM is not chosen-message encryption says that "attacker-influenced plaintexts are the raw material of most chosen-ciphertext attacks against lattice encryption". An attacker can send crafted ciphertexts whatever value an honest encapsulator chose, and FIPS 203 Section 3.2 credits IND-CCA2 to the Fujisaki-Okamoto transform. The random message matters because deriving $$r$$ from it is what makes the re-encryption check possible. | A reader may conclude that a random payload by itself stops chosen-ciphertext attacks. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203), Section 3.2, and the FO section of this article. |
+| The article does not cover side-channel protection beyond destroying the comparison flag. | A non-constant-time comparison or decryption can leak whether a ciphertext was rejected, which implicit rejection is meant to hide. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203), Section 3.3 (requirements for implementations), and [NIST SP 800-227](https://doi.org/10.6028/NIST.SP.800-227). |
 
 ## References
 
@@ -238,7 +297,7 @@ The three parameter sets vary only the module rank and the compression parameter
 - [FIPS 205 — Stateless Hash-Based Digital Signature Standard](https://doi.org/10.6028/NIST.FIPS.205)
 - [CRYSTALS-Kyber — Algorithm Specifications and Supporting Documentation](https://pq-crystals.org/kyber/)
 - [FIPS 202 — SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions](https://doi.org/10.6028/NIST.FIPS.202)
-- [NIST SP 800-227 — Recommendations for Key-Encapsulation Mechanisms](https://csrc.nist.gov/publications/sp)
+- [NIST SP 800-227 — Recommendations for Key-Encapsulation Mechanisms](https://doi.org/10.6028/NIST.SP.800-227)
 - [NIST Post-Quantum Cryptography Standardization](https://csrc.nist.gov/projects/post-quantum-cryptography)
 - [Claude Code](https://claude.com/product/claude-code)
 

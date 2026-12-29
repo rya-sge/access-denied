@@ -2,13 +2,14 @@
 layout: post
 title: "Solidity Verifier Contract - Security Checklist"
 date:   2025-11-28
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 locale: en-GB
 lang: en
 categories: blockchain solidity ZKP
 tags: solidity zkp zk-snark verifier
 description: "Checklist for reviewing a Solidity zk-SNARK verifier contract: public-input bounds, proof validation, pairing order, verification key and the vk_x sum."
 isMath: true
+isMermaid: true
 image: /assets/article/blockchain/zkp/2025-11-28-solidity-verifier-contract-security-checklist-mindmap.png
 ---
 
@@ -249,13 +250,43 @@ Therefore, verify:
 
 ## Conclusion
 
-A Solidity verifier is correct only when every layer holds. Public inputs must be range-checked against the scalar field `r`, proof points must be valid base-field (and where required, subgroup) elements, and the embedded verification key must match the trusted setup exactly, since a structurally wrong key enables cross-circuit forgery. Beyond the contract itself, soundness depends on the circuit being fully constrained and on the consuming protocol not treating "proof verified" as "action authorized". The checklist below summarizes the points to review.
+A Solidity verifier is correct only when every layer holds, from the inputs it receives to the protocol that consumes its answer. The points to review are the following.
 
-![Solidity verifier security checklist mindmap]({{site.url_complet}}/assets/article/blockchain/zkp/2025-11-28-solidity-verifier-contract-security-checklist-mindmap.png)
+- **Public inputs.** Every public input must be range-checked against the scalar field, `0 ≤ pub < r`, before it enters `vk_x`; a value of `r` or more is reduced modulo `r` and can be used to bypass circuit constraints.
+- **Proof points.** The coordinates of `A`, `B` and `C` must be valid base-field elements, below `q`, and where required subgroup elements. Relying on precompile failure alone is not portable, because that behaviour depends on the chain and the precompile version.
+- **Verification key.** The embedded α, β, γ, δ and IC points must match the trusted setup exactly. A wrong key makes every proof fail, and a structurally wrong one (shifted IC indices, swapped G2 components, a key from another circuit) enables cross-circuit forgery.
+- **The `vk_x` sum and the pairing.** `vk_x = IC[0] + Σ(pub[i] * IC[i+1])` must use the right indices, the order of the public signals and the right field, and the pairing arguments must follow the scheme's layout, with `A` negated where the protocol requires it.
+- **Gas and compiler.** The number of inputs must be strictly bounded, with no user-controlled loop, and the pragma narrowed to a recent 0.8.x release.
+- **Tests.** Negative tests cover corrupted proof elements, `pub = r - 1`, `r` and `r + 1`, off-curve or wrong-subgroup points and reordered proof elements.
+- **Beyond the contract.** Soundness also depends on the circuit being fully constrained, on proofs not being reusable in unintended contexts, and on the consuming protocol not treating "proof verified" as "action authorized".
+
+The diagram summarises the checks a proof passes through, in the order of this article: solid arrows lead to the next check, and each dashed arrow leads to what goes wrong when that check is missing.
+
+```mermaid
+flowchart TD
+    S["Proof and public inputs reach the verifier"]
+    S --> P1["Each public input checked below r"]
+    P1 -.->|"missing"| F1["Wraparound modulo r bypasses circuit constraints"]
+    P1 --> P2["Coordinates of A, B, C checked below q, subgroup where required"]
+    P2 -.->|"missing"| F2["Behaviour left to the precompile, which differs across chains"]
+    P2 --> P3["VK constants match the trusted setup"]
+    P3 -.->|"structurally wrong"| F3["Cross-circuit verification: proofs of another circuit verify"]
+    P3 --> P4["vk_x indices, signal order, pairing order and negation of A correct"]
+    P4 -.->|"wrong"| F4["Pairing equation can hold for invalid proofs"]
+    P4 --> OK["Proof accepted: it satisfies the circuit"]
+    OK --> L["Still required: fully constrained circuit, replay protection, verification not taken as authorization"]
+    L -.->|"missing"| F5["A valid proof of a false or reused statement is accepted"]
+```
+
+The mindmap below summarises the checklist.
+
+![Mindmap of the Solidity verifier security checklist covering public-input bound checks, proof-element validation, verification-key consistency, gas and loops, Solidity version, testing and system-level context]({{site.url_complet}}/assets/article/blockchain/zkp/2025-11-28-solidity-verifier-contract-security-checklist-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the checklist uses, from the proof system and its curve to the attacks a faulty verifier allows.
 
 | Term | Definition |
 |------|------------|
@@ -306,6 +337,21 @@ The ECADD, ECMUL, and pairing precompiles (EIP-196 / EIP-197) do reject some mal
 
 No. A correct verifier only proves that a submitted proof satisfies the circuit. The circuit itself may be under-constrained, letting a prover "prove" something false. Separately, the contract consuming the verifier may treat verification as authorization, lack replay protection so a valid proof can be reused, or mishandle the commitment to public signals. Verifier correctness is necessary but not sufficient; the whole protocol must follow defense in depth.
 
+## Gaps
+
+The following points are not settled by the article or by the sources it cites, and are worth checking before relying on the checklist.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article states that it was mainly written by ChatGPT from the listed references, and its claims were not checked passage by passage against those sources. | A summarised claim can drift from what its source says. | Each section against the sources in the References, starting with the [SoK on SNARK-based systems](https://arxiv.org/html/2402.15293v1). |
+| The sentence saying that missing public-input bounds "has been repeatedly highlighted in both practical security write-ups and academic work" names no write-up or paper. | A reader cannot see which incidents or results support it. | The [SoK on SNARK-based systems](https://arxiv.org/html/2402.15293v1) and the [OXORIO post](https://blog.oxor.io/common-vulnerabilities-in-zk-proof-5ba7620dfa2f), to cite the passage that supports it. |
+| The article does not quote what the precompile specifications require. On Ethereum they reject such inputs: ECADD and ECMUL fail on a point off the curve or on a coordinate equal to or above the base-field modulus, and the pairing precompile also checks that each G2 point has the prime group order, so a G2 point outside the subgroup fails. (The EIPs name the base-field modulus `p` and the group order `q`, where this article writes `q` and `r`.) | On Ethereum an explicit check mostly gives a clearer revert; on a chain whose precompile departs from these EIPs it adds protection. | [EIP-196](https://eips.ethereum.org/EIPS/eip-196), section Invalid input, created 2017-02-02, and [EIP-197](https://eips.ethereum.org/EIPS/eip-197), sections Specification and Encoding, created 2017-02-06; both accessed 2026-12-29. |
+| The chain-dependent precompile behaviour rests on one forum thread, whose content the article does not summarise. | The article does not say which chain or version differs from Ethereum, or how. | The [ZK Nation precompile upgrade discussion](https://forum.zknation.io/t/zip-11-v28-precompile-upgrade/679). |
+| The prerequisites recall general background: a Groth16 proof is three points accepted when a product of four pairings equals one, and BN254 has cofactor 1 on G1 and a large cofactor on G2. The cofactor point is confirmed by EIP-197, which says that checking the curve equation suffices for G1 while G2 also needs an order check; the Groth16 points were not re-read against the paper. | The Groth16 summary carries no source. | The Groth16 paper (no URL cited in the article) and [EIP-197](https://eips.ethereum.org/EIPS/eip-197), accessed 2026-12-29. |
+| The mindmap disagrees with the body twice. It writes `vk_x = IC0 + sum(pub[i] * IC[i])`, while the body, with `pub` indexed from 0, correctly writes `IC[i+1]`; and it says "Pin pragma (^0.8.20)", while the body explains that a caret range sets a minimum version and does not pin the compiler. | The cover image repeats the off-by-one and the pinning confusion the checklist warns against. | Sections "Correctness of the Linear Combination" and "Solidity Versioning and Language Safety Features" of this article; the mindmap needs `IC[i+1]` and "Narrow pragma to a recent 0.8.x". |
+| The article does not say whether common generated verifiers already range-check public inputs or which pragma they emit; the `>=0.7.0 <0.9.0` example is not tied to a generator version. | A reviewer needs to know which checks the generated code adds and which must be added by hand. | The Groth16 verifier template of the snarkjs version in use (no URL cited in the article), alongside the [circom proving guide](https://docs.circom.io/getting-started/proving-circuits/). |
+| The gas section gives no cost figure for a verification or per public input. | The bound on the number of inputs cannot be set without one. | The gas-cost sections of [EIP-196](https://eips.ethereum.org/EIPS/eip-196) and [EIP-197](https://eips.ethereum.org/EIPS/eip-197), and any later repricing on the target chain. |
+
 ## References
 
 - [arXiv - SoK: What Don’t We Know? Understanding Security of SNARK-Based Systems](https://arxiv.org/html/2402.15293v1)
@@ -321,3 +367,4 @@ No. A correct verifier only proves that a submitted proof satisfies the circuit.
 
 - [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
+- [Tornado Cash Circuits - Overview]({{site.url_complet}}/2025/11/19/tornado-cash-overview/)

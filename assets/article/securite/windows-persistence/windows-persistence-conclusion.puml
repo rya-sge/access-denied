@@ -1,0 +1,41 @@
+@startuml
+title Two persistence paths from a compromised Domain Controller, and the control that breaks each
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "Strong authentication and\ncredential protection\n(earlier articles)" as PREV #FFFFFF
+rectangle "Precondition:\nDC compromised, SYSTEM,\nprivileged access to LSASS" as PRE
+
+rectangle "Golden Ticket:\nsteal the krbtgt hash once" as GT1
+rectangle "Forge a TGT for any identity,\noffline, from anywhere" as GT2
+rectangle "Stateless KDC accepts any TGT\nencrypted with the krbtgt key" as GT3
+rectangle "Durable until\nkrbtgt is rotated" as GT4
+
+rectangle "Skeleton Key:\npatch LSASS in memory" as SK1
+rectangle "Master password works\nfor any account;\nreal passwords still work" as SK2
+rectangle "Volatile:\nlost at DC reboot" as SK3
+
+rectangle "Monitor LSASS debug access;\nLSA Protection, Credential Guard" as D1 #FFFFFF
+rectangle "Rotate the krbtgt password twice\n(two-key history), yearly and\nwhen an administrator leaves" as D2 #FFFFFF
+
+PREV ..> PRE : tries to prevent
+PRE --> GT1
+GT1 --> GT2
+GT2 --> GT3
+GT3 --> GT4
+PRE --> SK1
+SK1 --> SK2
+SK2 --> SK3
+D1 ..> PRE : raises the cost of\nthe shared precondition
+D2 ..> GT4 : invalidates\nforged TGTs
+
+legend right
+  Solid arrows: attack steps
+  Dashed arrows: defensive controls (white boxes)
+endlegend
+@enduml

@@ -2,7 +2,7 @@
 layout: post
 title: "Smart Contract Security on Cardano: What the eUTXO Model Removes and What Remains"
 date:   2026-07-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
@@ -17,6 +17,17 @@ A deployed validator is immutable, or nearly so, and it usually guards value, wh
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes a reader who knows smart contracts on an account-based chain such as Ethereum, and uses the following Cardano mechanisms without deriving them.
+
+- **UTXO, datum and redeemer.** Value sits in unspent outputs that a transaction consumes whole. An output at a script address carries a datum, its state, and the spender supplies a redeemer, an argument that selects an action; [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/) covers the model.
+- **Validator and script context.** A validator is a pure function that sees the whole transaction (inputs, outputs, minted value, signatories, validity interval) and only accepts or rejects it. It runs once for each script input being spent.
+- **Continuing output.** A protocol keeps state by spending its script UTXO and recreating one at the same address with an updated datum. Several of the vulnerabilities below are failures to check that recreated output.
+- **Minting policy, policy ID and asset name.** A token is identified by the policy ID of the script that authorizes minting and burning, together with an asset name. One policy can cover many asset names.
+- **Payment and staking credentials.** A Cardano address combines a payment part, which controls spending, and an optional staking part, which controls delegation and rewards. The staking-control and franken-address issues come from checking only the first.
+- **Withdraw-zero pattern.** A protocol can attach a staking script and trigger it with a reward withdrawal of zero, so that one global check runs once per transaction instead of once per input. The missed-input and certificate-deregistration rows refer to this design.
 
 ## Two layers of security, and one that is not the contract's
 
@@ -100,6 +111,8 @@ The defense is to bound worst-case cost: parameterize scripts, cap iteration, an
 
 ### Others worth knowing
 
+The table lists six further classes, each with its catalogue identifier and the mistake behind it.
+
 | Vulnerability | Identifier | Essence |
 |---|---|---|
 | Insufficient staking control | `insufficient-staking-control` | Ignoring the staking part of an address enables reward redirection and franken-addresses. |
@@ -130,17 +143,27 @@ Security is layered, from cheapest to strongest, and each layer catches what the
 
 ## Conclusion
 
-Cardano's eUTXO model removes a set of attack classes that dominate account-based security: reentrancy cannot occur because no script can call another mid-execution, double-spends are prevented by the ledger, determinism removes MEV based on execution-time state, and native assets avoid a per-token contract surface. Those guarantees are structural, not the product of careful coding.
+Cardano's eUTXO model removes some attack classes by its structure and leaves a model-specific set to the developer.
 
-The vulnerabilities that remain are specific to the model and are the developer's responsibility. Double satisfaction, datum hijacking, token forgery, missing UTXO authentication, time-bound handling, and resource exhaustion all reduce to the same discipline: validate the whole transaction against explicit invariants, and never trust that a UTXO, datum, or output is well-formed or authorized because it is present.
+- **Removed by design.** Reentrancy cannot occur because no script can call another mid-execution, the ledger prevents double-spends, and native assets avoid a per-token contract surface. These guarantees come from the model, not from careful coding.
+- **MEV is only reduced.** Determinism removes MEV based on execution-time state, but a block producer still chooses between two transactions spending the same UTXO, and a DEX batcher that orders user orders can sandwich them.
+- **Left to the developer.** Double satisfaction, datum hijacking, token forgery, missing UTXO authentication, time-bound handling and resource exhaustion all reduce to one discipline: validate the whole transaction against explicit invariants, and never trust that a UTXO, datum or output is well-formed or authorized because it is present.
+- **Defensive patterns** encode that discipline: beacon tokens, value preservation, datum continuity, deadline enforcement and minimal on-chain logic.
+- **Layered verification** confirms it before deployment, from unit tests through property-based testing and audit to formal verification, each layer catching what the previous one cannot.
 
-The established patterns encode that discipline: beacon tokens, value preservation, datum continuity, deadline enforcement and minimal logic. Layered verification, from unit tests through property-based testing and audit, confirms it before deployment. The mindmap below collects the removed classes, the remaining ones, the patterns, and the verification layers.
+The diagram below lays out the remaining classes as a chain of checks a validator makes, each ending in the failure its omission causes.
+
+![Chain of validator checks from a transaction spending a script UTXO: beacon-tagged output, authenticated UTXO, datum continuity, pinned minting, validity-range deadlines and bounded cost, each missing check leading to its attack]({{site.url_complet}}/assets/article/blockchain/cardano/cardano-security-conclusion-summary-activity.png)
+
+The mindmap below collects the removed classes, the remaining ones, the patterns, and the verification layers.
 
 ![Mindmap summarizing Cardano contract security: attack classes removed by the eUTXO model, vulnerabilities that remain, defensive patterns, and verification layers]({{site.url_complet}}/assets/article/blockchain/cardano/cardano-smart-contract-security.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the model terms and the vulnerability names the article relies on.
 
 | Term | Definition |
 |------|------------|
@@ -198,6 +221,20 @@ Closing that gap needs property-based testing to probe invariants against random
 
 Assurance for real value comes from these layers together, not from the model plus unit tests alone.
 
+## Gaps
+
+The points below are not settled by the article's cited sources, and are worth checking before using it as an audit reference.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article follows the developer portal's security documentation and vulnerability catalogue, but links only the [portal's home page](https://developers.cardano.org/). | A reader cannot find the catalogue entries behind each class. | Locate the security and vulnerability pages on the portal and link them from the introduction. |
+| The identifiers in the "Others worth knowing" table (`insufficient-staking-control`, `missed-input` and the rest) are not attributed to a named catalogue. | Without the catalogue, a reader cannot read each class's full description or example. | Match each identifier against the portal's catalogue and against [MLabs, Common Plutus Security Vulnerabilities](https://www.mlabs.city/blog/common-plutus-security-vulnerabilities). |
+| The MLabs, Invariant0 and Mesh references are listed but not cited at any claim in the body. | It is unclear which statements each source supports. | Read [the MLabs post](https://www.mlabs.city/blog/common-plutus-security-vulnerabilities) and the [Invariant0 analyses](https://medium.com/@invariant0), and cite them where they apply. |
+| Background claims carry no source: reentrancy as the cause of the 2016 DAO hack, and the protocol's double-spend protection being "stronger than the account model's reliance on nonce tracking". | Both are stated as fact; the second is a comparison the article does not argue. | Find a primary post-mortem for the DAO incident, and either support the comparison or soften it. |
+| The MEV caveat (block-producer choice and batcher sandwiching) rests on one source, [Optim Finance, Transaction chaining background](https://optim-finance.gitbook.io/optim-finance/guides/transaction-chaining/background). | The size of the residual MEV risk on Cardano is not quantified. | Look for a measurement or incident report on DEX batcher ordering. |
+| The formal-verification bullet names Agda for the ledger specification but no tool for the Haskell or Aiken toolchains, and the "thousands of random inputs" figure has no source. | A reader cannot act on "well-suited to these techniques" without a named tool, and the sample count depends on the tool. | Name the verification tool and the property-test runner meant, with their documentation. |
+| The conclusion mindmap (also the cover image) has a node "Determinism kills MEV / front-running", which contradicts the body: the article itself says MEV is reduced, not removed, because a block producer still chooses between two transactions spending the same UTXO and a DEX batcher can sandwich the orders it sequences. | A reader who sees only the cover image takes away the opposite of the article's conclusion. | The section "What the eUTXO model removes by design" and the FAQ of this article, and the Optim Finance page cited in the row above; the mindmap node should read "Determinism reduces MEV (ordering remains)". |
+
 ## References
 
 - [Cardano developer portal](https://developers.cardano.org/)
@@ -205,7 +242,6 @@ Assurance for real value comes from these layers together, not from the model pl
 - [Common Plutus Security Vulnerabilities (MLabs)](https://www.mlabs.city/blog/common-plutus-security-vulnerabilities)
 - [Invariant0 security analysis](https://medium.com/@invariant0)
 - [Mesh (code examples)](https://github.com/MeshJS/mesh)
-- [Claude Code](https://claude.com/product/claude-code)
 
 ### Related articles
 
@@ -213,3 +249,8 @@ Assurance for real value comes from these layers together, not from the model pl
 - [Writing Cardano Smart Contracts with Aiken]({{site.url_complet}}/2026/07/16/aiken-smart-contracts-cardano/)
 - [A Categorized Guide to Cardano Improvement Proposals]({{site.url_complet}}/2026/07/16/cardano-cip-categories/)
 - [Cardano Smart Contracts in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/22/cardano-smart-contracts-flashcards/)
+- [Aptos Move Security Checklist]({{site.url_complet}}/2025/10/21/aptos-move-security-checklist/)
+
+### Tooling used
+
+- [Claude Code](https://claude.com/product/claude-code)

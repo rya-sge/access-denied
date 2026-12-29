@@ -2,12 +2,12 @@
 layout: post
 title: "Writing Cardano Smart Contracts with Aiken"
 date:   2026-07-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
 tags: cardano aiken smart-contracts plutus eutxo validator uplc
-description: A technical guide to Aiken, the smart-contract language for Cardano. Covers the eUTXO validator model, the single-binary toolchain, Plutus V3 validator handlers, parameterized minting policies, the built-in test runner, and the CIP-57 blueprint deployment flow.
+description: "A guide to Aiken, the Cardano smart-contract language: eUTXO validators, Plutus V3 handlers, parameterized minting, built-in tests and CIP-57 blueprints."
 image: /assets/article/blockchain/cardano/aiken-smart-contracts-cardano.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ Aiken is a programming language and toolchain for writing smart contracts on Car
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes a reader who knows what a blockchain and a smart contract are, and relies on the following Cardano mechanisms without deriving them.
+
+- **UTXO ledger.** Value sits in unspent transaction outputs, and a transaction consumes existing outputs whole and creates new ones. Cardano's extension of this model, eUTXO, is covered in depth in [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/).
+- **Script address and script hash.** An output can be locked by a script instead of a key, and the address is derived from the hash of the compiled script. Any change to the compiled script, including a different parameter value, therefore yields a different address.
+- **Native tokens, policy ID and asset name.** A Cardano token is identified by a policy ID, the hash of the minting script that authorizes its creation and destruction, together with an asset name. One policy can cover many asset names.
+- **Required signers.** A transaction lists the key hashes that must sign it, and a validator can read that list (`extra_signatories` in Aiken) to check that a given party approved the transaction.
+- **Two-phase validation.** A node validates a transaction in two phases: the first checks its structural rules, and only the second runs the scripts it involves. The validator evaluation in this article is that second phase.
+- **Plutus versions.** Plutus V1, V2 and V3 are successive versions of the interface between the ledger and on-chain scripts. Each defines what a script receives, and V3 is the one that adds the governance-related script purposes.
 
 ## The execution model Aiken targets
 
@@ -247,15 +258,29 @@ These are cross-language properties of the model, not of Aiken specifically. A v
 
 ## Conclusion
 
-Aiken is a focused tool: an on-chain language plus a single-binary toolchain for Cardano validators. It compiles to the same UPLC as every other Cardano language, so it changes the developer experience rather than the on-chain semantics, and its output is compact with predictable costs. A validator is a pure predicate over a transaction, structured as one handler per Plutus V3 purpose, and compile-time parameters turn one source file into many independent on-chain instances such as one-shot minting policies. The build produces a CIP-57 blueprint that off-chain code consumes directly.
+Aiken is a focused tool: an on-chain language plus a single-binary toolchain for Cardano validators.
 
-Two limits are worth restating. The compiler removes reentrancy, unbounded loops, and non-determinism by construction, but it cannot supply a check the author forgot, so an eUTXO security review remains a separate step. And the language is on-chain only by design; transaction construction stays in the off-chain library of your choice. The mindmap below summarizes the pieces covered here.
+- **Same target as every Cardano language.** Aiken compiles to UPLC, so it changes the developer experience rather than the on-chain semantics, and its output is compact with predictable costs.
+- **A validator is a pure predicate** over a transaction, structured as one handler per Plutus V3 purpose, with an `else` fallback for the purposes it does not handle.
+- **Compile-time parameters** turn one source file into many independent on-chain instances, each with its own script address or policy ID, such as one-shot minting policies.
+- **Tests double as cost measurements.** The built-in runner reports the CPU and memory units each test consumes, against the same budget the ledger enforces.
+- **The build produces a CIP-57 blueprint** (`plutus.json`) that off-chain code consumes directly, in place of the Aiken source.
+- **The compiler removes** reentrancy, unbounded loops and non-determinism by construction, but it cannot supply a check the author forgot, so an eUTXO security review remains a separate step.
+- **The language is on-chain only by design.** Transaction construction stays in the off-chain library of your choice.
+
+The diagram below follows a validator from its source to the node's verdict, with the limit of what the compiler guarantees.
+
+![Flow from an Aiken validator source through aiken check and aiken build to the CIP-57 blueprint, parameter application, off-chain transaction building and node evaluation, with a note on what the compiler does not catch]({{site.url_complet}}/assets/article/blockchain/cardano/aiken-conclusion-summary-concept.png)
+
+The mindmap below summarizes the pieces covered here.
 
 ![Mindmap summarizing Aiken on Cardano: eUTXO model, language and UPLC target, toolchain, validator handlers, parameters, testing, and deployment artifact]({{site.url_complet}}/assets/article/blockchain/cardano/aiken-smart-contracts-cardano.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses most, from the ledger model to the build artifact.
 
 | Term | Definition |
 |------|------------|
@@ -308,6 +333,19 @@ Unit tests confirm the checks a validator does perform behave as intended. They 
 
 These follow from the model rather than from Aiken, and the compiler cannot flag them. A review against the known eUTXO vulnerability classes checks for the constraints that should exist and do not, which testing of existing logic will not surface.
 
+## Gaps
+
+The points below are not settled by the sources this article cites, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| Commands, handler purposes and examples were checked against Aiken `v1.1.23` only. | A later release can rename a command, change a flag or alter the `hello_world` and `gift_card` examples. | Compare the command table and the purposes with the CLI and AST sources of the current [aiken-lang/aiken repository](https://github.com/aiken-lang/aiken). |
+| The language comparison table (Plinth scripts larger, Plutarch hardest to use, Aiken output small and fast) gives no measurements. | The table reads as a ranking, but no figure in the article supports the size or performance order. | Read the cross-compiler results in [UPLC-CAPE](https://github.com/IntersectMBO/UPLC-CAPE), already listed in the references. |
+| The "lawyer and judge" metaphor is attributed to the developer-portal guide, but the exact page is not linked. | A reader cannot check the wording or its context. | Find the page under the [Cardano developer portal smart-contracts section](https://developers.cardano.org/docs/smart-contracts/) and link it. |
+| The five eUTXO vulnerability classes in the security section carry no source in this article. | The names follow a published catalogue, but the reader is not told which one. | Read the companion article [Smart Contract Security on Cardano]({{site.url_complet}}/2026/07/16/cardano-smart-contract-security/) and the catalogue it cites. |
+| The list of off-chain libraries (Lucid Evolution, Mesh, cardano-serialization-lib, Blaze, PyCardano) is not sourced or dated. | Library maintenance changes quickly, and a reader may pick an abandoned one. | Check each project's repository activity, starting from [Awesome Aiken](https://github.com/aiken-lang/awesome-aiken). |
+| The benchmark mode of `aiken bench` is described in one sentence, without its syntax or default sample count; the property-test sample count is not given either. | A reader cannot write a benchmark or size a property test from the article alone. | Read the testing pages of the [Aiken documentation](https://aiken-lang.org). |
+
 ## References
 
 ### Aiken language and toolchain
@@ -334,6 +372,7 @@ These follow from the model rather than from Aiken, and the compiler cannot flag
 - [CIP-113 Programmable Tokens on Cardano]({{site.url_complet}}/2026/08/26/cip-113-programmable-tokens-cardano/)
 - [Merkle Patricia Forestry on Cardano — How It Differs From Other Merkle Trees]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
 - [Cardano Smart Contracts in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/22/cardano-smart-contracts-flashcards/)
+- [Cardano On-Chain Governance: The Voltaire Era and CIP-1694]({{site.url_complet}}/2026/07/16/cardano-voltaire-governance-cip-1694/)
 
 ### Tooling used
 

@@ -2,14 +2,15 @@
 layout: post
 title: Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu
 date: 2026-05-12
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography
 tags: canton daml privacy blockchain fhe zcash railgun besu consensus
-description: Canton Network is a privacy-preserving Layer-1 blockchain using Daml smart contracts and two-layer consensus. Learn its architecture, privacy model, and how it compares to Ethereum, Railgun, Zcash, Zama fhEVM, and Besu.
+description: "Canton Network's Daml contracts, synchronizers, two-layer consensus and sub-transaction privacy, compared with Ethereum, Railgun, Zcash, Zama fhEVM and Besu."
 image: /assets/article/blockchain/canton/canton-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 Canton Network is a Layer-1 blockchain designed for privacy-preserving, multi-party workflows. Unlike Ethereum, where every transaction is globally visible, Canton enforces selective disclosure at the protocol level: each party sees only the portions of a transaction they are entitled to see. This article explains Canton's architecture, its two-layer consensus mechanism, and its privacy model, then places it in context against Ethereum/EVM, Railgun, Zcash, Zama fhEVM, and Ethereum Besu.
@@ -17,6 +18,16 @@ Canton Network is a Layer-1 blockchain designed for privacy-preserving, multi-pa
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article compares Canton with several other systems and relies on the following mechanisms without explaining them.
+
+- **UTXO and extended UTXO.** In a UTXO ledger, state is a set of outputs that each transaction consumes and replaces, and an output can be spent only once. The extended model attaches data and validation logic to each output; [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/) covers it, and Canton's contracts follow the same consume-once pattern.
+- **Byzantine fault tolerance (BFT).** A BFT protocol lets a set of nodes agree on one order of messages even when some of them are faulty or malicious, up to a bound, usually fewer than one third of the nodes. Canton's sequencer and Besu's QBFT/IBFT2 both belong to this family.
+- **Finality.** A transaction is final when it can no longer be reverted. Under proof of work it is probabilistic, becoming less likely to be reverted as blocks accumulate; under a BFT protocol, or Canton's mediator verdict, it is immediate once the decision is taken.
+- **zk-SNARKs, commitments and nullifiers.** A zk-SNARK is a short proof that a computation was done correctly without revealing its inputs. Zcash and Railgun use them with note commitments, which hide a value, and nullifiers, which mark a note as spent without saying which one.
+- **Fully homomorphic encryption and threshold decryption.** FHE allows computing on ciphertexts without decrypting them. In a threshold scheme the decryption key is split into shares held by several nodes, so that no single node can decrypt; the Zama fhEVM comparison relies on both.
 
 ## The Problem Canton Solves
 
@@ -150,6 +161,8 @@ Choices on contracts are either **consuming**, the default, where the contract i
 
 ### Transaction Flow
 
+The table follows one transaction from the application's command to the commit, with the component that acts at each step.
+
 | Step | Component | Action |
 |------|-----------|--------|
 | 1. Submit | Application | Sends command to validator via Ledger API |
@@ -209,6 +222,8 @@ The combination of the two layers provides the following guarantees:
 
 ### Comparison with Other Consensus Approaches
 
+The table compares who orders and who validates transactions in four families of systems, and the privacy each obtains.
+
 | Approach | Ordering | Validation | Privacy |
 |----------|----------|------------|---------|
 | Traditional Blockchain | All validators | All validators | None |
@@ -234,6 +249,8 @@ The sequencer sees encrypted blobs and routing metadata only. The mediator sees 
 
 ### Visibility Rules Summary
 
+The table repeats, from the privacy side, what each contract role sees.
+
 | Role | Visibility |
 |------|------------|
 | Signatory | Always sees the contract and all events on it |
@@ -248,6 +265,8 @@ The sequencer sees encrypted blobs and routing metadata only. The mediator sees 
 - Validators store only their hosted parties' data; there is no global state replication
 
 ### Privacy Design Patterns
+
+The table lists four patterns a Daml model uses to decide who sees a contract.
 
 | Pattern | Description |
 |---------|-------------|
@@ -359,6 +378,8 @@ Besu benefits from full EVM compatibility and the existing Solidity toolchain. C
 
 ### Summary
 
+The table puts the six systems side by side on the dimensions used in the comparisons above.
+
 | Dimension | Ethereum | Railgun | Zcash | fhEVM | Besu (Private) | Canton |
 |-----------|----------|---------|-------|-------|----------------|--------|
 | Privacy mechanism | None | ZK shielded pool | ZK shielded payments | FHE on encrypted state | Private transaction groups | Sub-transaction views |
@@ -387,19 +408,113 @@ Network environments follow a progression from local development to production:
 
 ## Conclusion
 
-Canton Network occupies a distinct position in the blockchain landscape. Its sub-transaction privacy is not achieved by hiding values with cryptographic proofs or by restricting the participant set (as in permissioned blockchains), but by a structural protocol design: transactions are decomposed into views and distributed only to entitled parties, while the infrastructure that coordinates ordering never has access to the content it sequences.
+Canton Network reaches sub-transaction privacy through its protocol design, not by hiding values with cryptographic proofs or by restricting the participant set as permissioned blockchains do.
 
-The two-layer consensus (Proof of Stakeholder for correctness combined with BFT sequencing for ordering) enables immediate finality without global state replication, giving Canton both its privacy model and its scalability characteristics.
+- **Views to entitled parties only.** Transactions are decomposed into views and distributed only to entitled parties, while the infrastructure that coordinates ordering never has access to the content it sequences.
+- **Two-layer consensus.** Proof of Stakeholder for correctness, combined with BFT sequencing for ordering, gives immediate finality without global state replication, which is the source of both Canton's privacy model and its scalability characteristics.
+- **Properties enforced at the protocol level.** For regulated financial infrastructure, multi-party business workflows and applications where data residency and selective disclosure are requirements, Canton enforces those properties in the protocol rather than leaving them to application-layer conventions.
+- **Trade-offs.** Canton has no EVM compatibility, a different programming model (Daml) and a smaller ecosystem than Ethereum.
+- **Target use cases.** Canton targets syndicated lending, trade finance, tokenized securities and cross-institution settlement, where the compliance and privacy properties of the architecture justify those trade-offs.
 
-For regulated financial infrastructure, multi-party business workflows, and any application where data residency and selective disclosure are first-class requirements, Canton provides an architecture where those properties are enforced at the protocol level rather than delegated to application-layer conventions.
+The diagram summarises Canton's two design choices, what each gives, what they cost, and the use cases they target.
 
-The trade-offs are real: no EVM compatibility, a different programming model (Daml), and a smaller ecosystem than Ethereum. Canton targets syndicated lending, trade finance, tokenized securities and cross-institution settlement. For those use cases, the trade-offs are justified by the compliance and privacy properties the architecture provides.
+```mermaid
+flowchart LR
+    C1["Views: each party receives only its part of the transaction"] --> G1["Sub-transaction privacy"]
+    C1 --> G2["No global state replication"]
+    C2["Synchronizer orders encrypted messages only"] --> G1
+    C3["Two-layer consensus: Proof of Stakeholder + BFT sequencing"] --> G3["Immediate finality (mediator verdict)"]
+    C3 --> G2
+    G1 --> U["Regulated multi-party workflows: syndicated lending, trade finance, tokenized securities, settlement"]
+    G3 --> U
+    C1 -.-> K1["No EVM compatibility"]
+    C3 -.-> K2["Daml programming model"]
+    K1 -.-> K3["Smaller ecosystem than Ethereum"]
+    classDef choice fill:#EEF5FF,stroke:#4A78B5,color:#000
+    classDef gain fill:#EAF6F0,stroke:#2E8B67,color:#000
+    classDef cost fill:#FDEEEE,stroke:#B54A4A,color:#000
+    class C1,C2,C3 choice
+    class G1,G2,G3,U gain
+    class K1,K2,K3 cost
+```
 
-![canton-mindmap]({{site.url_complet}}/assets/article/blockchain/canton/canton-mindmap.png)
+Blue boxes are design choices, green boxes what they give and the use cases they serve, and red boxes, reached by dashed arrows, what they cost.
 
----
+![Mindmap of Canton Network covering its architecture (validators, synchronizers, Global Synchronizer), ledger model, two-layer consensus, privacy, Daml contracts and comparisons with five other systems]({{site.url_complet}}/assets/article/blockchain/canton/canton-mindmap.png)
 
----
+## Annex
+
+### Key Terms
+
+The table defines Canton's vocabulary, from the identities and roles of the ledger model to the consensus and network components.
+
+| Term | Definition |
+|------|------------|
+| **Party** | An on-ledger identity in Canton, identified by a name and a fingerprint of its public key, with explicit authorization semantics. |
+| **Signatory** | A party that must authorize the creation and archival of a contract and always sees the contract and all events on it. |
+| **Observer** | A passive party that sees a contract and the consuming choices exercised on it, but not its non-consuming choices unless it is also a controller. |
+| **Controller** | A party allowed to exercise a given choice; it sees the choices it controls and their consequences. |
+| **Stakeholder** | A signatory or observer of a contract, that is, a party entitled to see it. |
+| **Validator (participant node)** | The node that hosts parties, stores their contracts and executes Daml logic; it sees all data of the parties it hosts. |
+| **Active Contract Set (ACS)** | The set of active contracts a validator stores for its hosted parties, used to detect double spends locally. |
+| **Multi-hosting** | Hosting one party on several validators, with an m-of-n threshold of confirming participant nodes. |
+| **Synchronizer** | The coordination layer, made of a sequencer and a mediator, that orders transactions and reaches consensus without storing or decrypting content. |
+| **Sequencer** | The synchronizer component that orders and routes encrypted messages and assigns the timestamps used as ledger time. |
+| **Mediator** | The synchronizer component that collects confirmation verdicts and declares a transaction committed or aborted. |
+| **Global Synchronizer** | The public synchronizer of Canton Network, operated by Super Validators with BFT consensus and governed by the Global Synchronizer Foundation. |
+| **Daml** | The functional language in which Canton contracts are written as templates with data, parties and choices. |
+| **Choice (consuming / non-consuming)** | An action on a contract; a consuming choice archives the contract on exercise, a non-consuming choice leaves it active. |
+| **View** | The part of a transaction tree sent, encrypted, to the parties entitled to see it. |
+| **Proof of Stakeholder** | The validation layer in which only the stakeholders of the contracts involved validate and confirm a transaction. |
+| **Divulgence** | Parties to a transaction learning about the contracts it references, which a design has to account for deliberately. |
+| **Canton Coin (CC)** | The native utility token of Canton Network, used to pay the transaction fees called "traffic". |
+
+## Frequently Asked Questions
+
+**Q: What do the sequencer and the mediator see of a transaction?**
+
+The sequencer sees encrypted blobs and routing metadata only, and the mediator sees informee lists and confirmation outcomes only. Neither decrypts the transaction content, and the synchronizer stores no transaction data.
+
+**Q: How does Canton prevent double spends without a global state?**
+
+Each confirming participant checks that the input contracts are still active in its local Active Contract Set, and the sequencer's total order serializes conflicting transactions. Because a contract can be archived exactly once, a second transaction consuming the same contract fails.
+
+**Q: What is the difference between a consuming and a non-consuming choice, and who sees each?**
+
+A consuming choice, the default, archives the contract on exercise and is used for state transitions and transfers. A non-consuming choice leaves the contract active and is used for reads, queries and notifications. Observers see consuming choices but not non-consuming ones, unless they are also controllers.
+
+**Q: Why is choosing a validator a trust decision?**
+
+The hosting validator sees all data of the parties it hosts. A party can be hosted on several validators, and the mediator then requires a configurable m-of-n threshold of them to confirm.
+
+**Q: In a single transaction where Alice pays Bob and Bob pays Charlie, who sees what?**
+
+- **Alice** sees her payment to Bob, but not Bob's payment to Charlie or Charlie's identity.
+- **Bob** sees both payments, since he is involved in both.
+- **Charlie** sees his receipt from Bob, but not Alice's involvement or the source of funds.
+
+**Q: When is Zama fhEVM a better fit than Canton, and the reverse?**
+
+fhEVM fits when computation must stay private even from the parties directly involved, as in a sealed auction where neither bidder knows the other's bid until resolution. Canton fits when each party of a multi-party workflow must see its own portion of shared state but not the others', as in a trade settlement where buyer and seller each see their leg.
+
+**Q: How does Canton's privacy model differ from Besu's privacy groups?**
+
+Besu shares a private state among predefined groups of nodes, which suits bilateral or small-group consortiums. It does not extend naturally to cases where different parties should see different subsets of the same atomic transaction, which is what Canton's view decomposition provides.
+
+## Gaps
+
+The points below are stated in the article without a cited source, are time-sensitive, or are in tension with other parts of the text.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The BFT sequencer is said to be based on ISS and to tolerate "up to 1/3" Byzantine nodes. Canton's own documentation states the bound as strictly fewer than one third (`3f + 1 ≤ N`), so "up to 1/3" overstates it, and it describes the BFT Orderer as inspired by ISS and Narwhal rather than an implementation of ISS. The article does not say whether the Global Synchronizer runs the BFT Orderer in production. | The safety claim of the ordering layer depends on the protocol and its exact bound. | The BFT Trust Model in [Canton: Ordering and consensus](https://docs.canton.network/overview/reference/ordering-consensus) and the BFT Orderer architecture page of the [Canton Network Documentation](https://docs.canton.network/) (undated pages, accessed 2026-12-29). |
+| "No metadata leakage about parties not entitled to see an action" and "Full sub-transaction" privacy sit next to the statement that the sequencer sees routing metadata and the mediator sees informee lists. | A reader may take the privacy claim as covering metadata. | Check what the sequencer and mediator learn in the [Canton Protocol Specification](https://docs.canton.network/overview/reference/canton-protocol-specification). |
+| Contract keys are described as "planned for Canton 3.5"; the post records no date for this statement. | A roadmap item may have shipped or moved since. | Check the current release notes in the [Canton Network Documentation](https://docs.canton.network/). |
+| The Zama fhEVM figures (13-node threshold KMS, gateway as an Arbitrum rollup, 20 M HCU per transaction) are not tied to a page or version. | They are configuration values that change between releases. | Check them in the [Zama fhEVM Documentation](https://docs.zama.ai/fhevm) and the linked Zama articles. |
+| The "Quantum resistance" rows (TFHE-rs "post-quantum secure", Canton "depends on underlying scheme") have no source, and the article does not name Canton's signature and encryption schemes. | The comparison is not checkable without the schemes. | Look up the cryptographic schemes in the [Canton Protocol Specification](https://docs.canton.network/overview/reference/canton-protocol-specification). |
+| Zcash is described as using Groth16 "with Sapling/Orchard circuits". This is wrong for Orchard: ZIP 224 states that Orchard uses the Halo 2 proving system with PLONKish arithmetization instead of Groth16 and R1CS. Groth16 is the Sapling proof system. | A wrong proof system in the comparison misleads the reader, and Halo 2 needs no trusted setup, which is one of the differences the comparison is about. | [ZIP 224: Orchard Shielded Protocol](https://zips.z.cash/zip-0224) (created 2021-02-27, status Final, accessed 2026-12-29). |
+| Railgun is called an "L2 privacy overlay" in the table, while the text calls it a privacy layer deployed on EVM chains. | "L2" suggests a separate chain with its own consensus. | Check the deployment model on [Railgun](https://railgun.org/) and in the linked RAILGUN article. |
+| Ethereum's finality is given as "Probabilistic then near-instant (post-Merge)" without a source. Under proof of stake, Casper FFG finalises a checkpoint once a later checkpoint is justified by two thirds of the stake, which takes about two epochs (64 slots of 12 seconds, around 13 minutes) in normal conditions, so "near-instant" is not accurate. | The comparison of finality is one of the table's main rows. | The Finality section of [ethereum.org: Proof-of-stake](https://ethereum.org/en/developers/docs/consensus-mechanisms/pos/) (undated page, accessed 2026-12-29). |
 
 ## References
 
@@ -420,3 +535,5 @@ The trade-offs are real: no EVM compatibility, a different programming model (Da
 - [Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/)
 - [RAILGUN: Privacy Infrastructure for DeFi]({{site.url_complet}}/2025/10/28/railgun-overview/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
+- [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/)
+- [Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)

@@ -1,0 +1,45 @@
+@startuml
+title GKR in brief: what the protocol gives, and what composition adds
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FBF8FF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "Claim: circuit C outputs v on input x" as CLAIM
+
+package "Three ingredients of the reduction" {
+  rectangle "Multilinear extension\none field element stands for\na table of 2^m gate values" as MLE
+  rectangle "Sum-check protocol\na claimed sum becomes\none oracle query in v rounds" as SC
+  rectangle "Line-restriction trick\nkeeps one open claim\nfrom output layer to inputs" as LINE
+}
+
+rectangle "Verifier cost depends on input size\nand circuit depth, not circuit size" as COST
+
+package "Not given by GKR alone" {
+  rectangle "Zero knowledge\n(hiding the witness)" as ZK
+  rectangle "Extractability\n(committing the prover to a witness)" as EXT
+}
+
+rectangle "Committed masking polynomial\n(sum-check runs on g + rho * p)" as MASK
+rectangle "Polynomial commitment scheme" as PCS
+rectangle "zkSNARKs pairing a sum-check reduction\nwith a commitment: Spartan, Hyrax, Libra" as SNARK
+
+CLAIM --> MLE
+CLAIM --> SC
+CLAIM --> LINE
+MLE --> COST
+SC --> COST
+LINE --> COST
+COST ..> ZK : missing
+COST ..> EXT : missing
+MASK --> ZK : adds
+PCS --> EXT : adds
+ZK --> SNARK
+EXT --> SNARK
+@enduml

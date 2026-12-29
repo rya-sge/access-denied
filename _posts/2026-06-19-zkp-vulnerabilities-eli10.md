@@ -2,7 +2,7 @@
 layout: post
 title: "How Zero-Knowledge Proofs Get Hacked — Explained for a 10-Year-Old"
 date: 2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography security ZKP eli10
@@ -10,11 +10,12 @@ tags: zkp zero-knowledge-proof vulnerability analogy explainer
 description: A simple guide to the main ways zero-knowledge proof systems have been broken, explained with everyday analogies about magic locks, bakers, and inspectors.
 image: /assets/article/blockchain/zkp/2026-06-19-zkp-vulnerabilities-eli10-mindmap.png
 isMath: false
+isMermaid: true
 ---
 
 Imagine a safe that can tell you "yes, this person knows the right combination" without ever showing anyone the combination. That sounds useful. But what if the safe had a hidden flaw that let a burglar claim to know the combination even when they did not? That is what happened, several times, to a type of computer technology called a zero-knowledge proof. This article explains what went wrong, using simple everyday examples.
 
-> This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and the custom skill `create-article-eli10`
+> This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
@@ -167,15 +168,53 @@ Imagine a magical bank vault. The vault uses a ZK proof system so that only the 
 
 In the real incidents above, each of these five steps failed at least once: bug 1 broke step 1, bug 2 broke step 2, and so on up to bug 5, which broke step 5. In each case, someone was able to pretend they had the right PIN and withdraw money they did not own.
 
-The good news is that four of the five bugs were found by security researchers before attackers found them. Those researchers were paid rewards to find the bugs early, which saved hundreds of millions of dollars.
+The good news is that bugs 2 and 3 were found by security researchers before any attacker used them. Those researchers were paid rewards to find the bugs early. One of the systems they protected, zkSync Era, held about 1.9 billion dollars at the time.
 
 ---
 
-## Summary
+## Conclusion
 
 Zero-knowledge proof systems let you prove you know a secret without revealing the secret. Real systems have been broken in five main ways: forgetting to set up the random secret, letting the prover peek at the test questions, creating form fields without checking what goes in them, the inspector rubber-stamping every proof, and the main blockchain processing fewer transactions than the proof covers. Some of these bugs were exploited and money was stolen. Others were found by researchers first and fixed safely.
 
-![ZK proof bugs (ELI10) mindmap]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-vulnerabilities-eli10-mindmap.png)
+The diagram below sorts the five bugs by what happened next. Each box in the middle is one kind of bug; its arrow leads to whether attackers used it or researchers found it first.
+
+```mermaid
+flowchart TD
+    Z["ZK proof: prove you know a secret without showing it"]
+    Z --> B1["Bug 1: the random secret was never set up"]
+    Z --> B2["Bug 2: the prover peeks at the test questions"]
+    Z --> B3["Bug 3: a slot is filled in but never checked"]
+    Z --> B4["Bug 4: the inspector stamps every proof"]
+    Z --> B5["Bug 5: the main chain processes fewer transactions than the proof covers"]
+    B1 --> X["Used by attackers: money stolen"]
+    B4 --> X
+    B5 --> X
+    B2 --> F["Found by researchers first: fixed before any theft"]
+    B3 --> F
+```
+
+![Mindmap of the five ZK proof bugs for young readers: default secret, peeking at the test questions, unchecked slots, the rubber-stamp inspector and the teacher who grades one page, each with its real incidents]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-vulnerabilities-eli10-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table gives the grown-up word for each idea in this article, with a plain-language meaning.
+
+| Term | Definition |
+|------|------------|
+| **Zero-knowledge proof (ZK proof)** | A way to prove you know a secret, such as a password or a hidden number, without showing the secret itself. |
+| **Prover** | The one who makes the proof, like the baker who shows the cookies but keeps the recipe. |
+| **Verifier** | The program that checks the proof, called the inspector in this article. If it says "valid", the proof is accepted. |
+| **Setup ceremony** | A step where secret random numbers are made and then thrown away before the system is used. Veil Cash and FoomCash skipped it and kept the factory default. |
+| **Challenge** | A random question the inspector asks the prover. The prover must not know it in advance. |
+| **Hash** | A math blender: ingredients go in, a smoothie comes out, and nobody can un-blend it. ZK systems use its output as the challenge. |
+| **Frozen Heart** | The bug where the prover can change one of its values after seeing the challenge, because that value was left out of the blender. |
+| **Constraint** | A rule that forces a slot in the proof to hold the right value. A slot without one can hold anything ("assigned but not constrained"). |
+| **ZK rollup** | A mini-blockchain that bundles many transactions and sends one proof to a bigger blockchain. |
+| **Bridge** | A system that moves money between two blockchains. Several of the bugs in this article were in ZK bridges. |
+| **Bug bounty** | A reward paid to someone who finds a security problem and reports it instead of using it. |
+| **White-hat** | A security researcher who acts like a friendly burglar: they find the way in and give the money back. |
 
 ---
 
@@ -224,6 +263,23 @@ No software is guaranteed to have zero bugs. However, the chance of having impor
 
 None of these guarantees perfection, but together they have already prevented several major thefts.
 
+## Gaps
+
+Some points in this article rest on sources it does not link, or simplify the facts more than a reader checking them should accept; the table lists them for the author to verify.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The September 2023 Aztec Connect claim-proof bug (the $450,000$ reward and the "malicious manager" who could give one user the whole pool) is cited from a HackMD post-mortem with no link. | The reward and the attack described in bug 3 cannot be checked from this article. | Find the HackMD write-up and the Immunefi bugfix review named in the technical companion, [Zero-Knowledge Proof Vulnerabilities]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/), and link them. |
+| The first Solana ZK ElGamal bug (April 2025) is counted in bug 2, but only the June 2025 post-mortem is in the references. | The "twice within 60 days" claim rests on a source this article does not list. | Add Solana's May 2025 post-mortem, which the technical companion article links. |
+| Bug 2 says Frozen Heart "was found again many more times" after 2022 without naming where. | A reader cannot tell which cases are meant beyond the six zkVMs and the Solana program. | Compare with [The Frozen Heart Vulnerability in Bulletproofs (Trail of Bits)](https://blog.trailofbits.com/2022/04/15/the-frozen-heart-vulnerability-in-bulletproofs/) and the companion's list (SnarkJS, gnark, Dusk PLONK). |
+| The FAQ says the zkSync Era finders "likely saved close to two billion dollars" and that the money at risk was "hundreds of millions to nearly two billion dollars" in each bounty case. | The technical companion gives about $5$M of TVL at risk for the Aztec claim-proof bug, and says the zkSync Era attack also needed control of the sequencer and a 21-hour delay. | Check each amount against [ChainLight's zkSync Era write-up](https://blog.chainlight.io/uncovering-a-zk-evm-soundness-bug-in-zksync-era-f3bc1b2a66d8) and [Immunefi's zkSync Lite review](https://medium.com/immunefi/zksync-insufficient-proof-verification-bugfix-review-dcd57944d0e2). |
+| Bug 4 says the ZKSwap attacker withdrew about five million dollars "in roughly thirteen minutes". | The companion article gives thirteen minutes between the exploit contract's deployment and the first withdrawal, which is not the length of the whole drain. | Read the timeline in [Blockaid's ZKSwap analysis](https://www.blockaid.io/blog/how-zkswaps-5m-exploit-couldve-been-prevented-with-onchain-monitoring). |
+| The FAQ calls the Veil Cash and FoomCash attackers "white-hats" who returned most of the money. | The companion article says one FoomCash actor kept about $320$K as a bounty and the net loss was about $420$K, which is more mixed than the FAQ suggests. | Check [Rekt News, Default Settings](https://rekt.news/default-settings) and [Rekt News, The Unfinished Proof](https://rekt.news/the-unfinished-proof). |
+| Bug 1 says every ZK proof system needs a setup ceremony before use. | Only proof systems with a trusted setup need one, such as Groth16, which Veil Cash and FoomCash used; transparent systems such as STARKs and Halo have no secret setup at all, so the sentence would be true with "this kind of ZK proof system". | [Ben-Sasson, Bentov, Horesh, Riabzev, "Scalable, transparent, and post-quantum secure computational integrity" (ePrint 2018/046)](https://eprint.iacr.org/2018/046) (2018, not opened for this review) and [Bowe, Grigg, Hopwood, "Recursive Proof Composition without a Trusted Setup" (ePrint 2019/1021)](https://eprint.iacr.org/2019/1021) (2019, not opened for this review) |
+| Bug 1 says the Veil Cash attacker "published a description of how it worked" and that the FoomCash attacker read it six days later. | The write-up Rekt News points to is an analysis by CoinsBench, not by the attacker, and "six days" is the gap between the two attacks (20 and 26 February 2026). Rekt also notes that the Veil Cash attacker returned the funds. | [Rekt News, "The Unfinished Proof"](https://rekt.news/the-unfinished-proof) (2026-03-04, accessed 2026-12-29) |
+| Bug 2 says Trail of Bits "discovered" Frozen Heart in 2022. | Trail of Bits named the bug class and disclosed it in seven code libraries, but writes that it did not discover it and credits earlier work by Bernhard, Pereira and Warinschi. | [Trail of Bits, "Coordinated disclosure of vulnerabilities affecting Girault, Bulletproofs, and PlonK"](https://blog.trailofbits.com/2022/04/13/part-1-coordinated-disclosure-of-vulnerabilities-affecting-girault-bulletproofs-and-plonk/) (2022-04-13, accessed 2026-12-29) |
+| The FAQ says Aztec Connect was exploited "after three years" of inactivity. | Aztec Connect stopped taking deposits on 21 March 2023 but kept its sequencer running until 31 March 2024, so in June 2026 it had been without its operator for about two years and two months. | [Aztec Connect sunset, Aztec documentation](https://docs.aztec.network/aztec_connect_sunset) (undated, accessed 2026-12-29) |
+
 ## References
 
 - [Veil Cash / FoomCash — Rekt News Default Settings](https://rekt.news/default-settings)
@@ -240,3 +296,7 @@ None of these guarantees perfection, but together they have already prevented se
 ### Related articles
 
 - [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
+- [Zero-Knowledge Proof Hacks — A Documented Record of Exploits and Vulnerabilities (2023–2026)]({{site.url_complet}}/2026/06/19/zkp-hacks-history/)
+- [Zero-Knowledge Proof Failures in Cross-Chain Bridges — Exploits, Vulnerabilities, and Bug Bounties]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/)
+- [Main Concept Behind Zero-Knowledge Proof]({{site.url_complet}}/2024/06/17/zero-knowledge-proof-main-concepts/)
+- [The GKR Protocol — How to Check a Million Calculations Without Doing Them]({{site.url_complet}}/2026/06/19/gkr-protocol-explained/)

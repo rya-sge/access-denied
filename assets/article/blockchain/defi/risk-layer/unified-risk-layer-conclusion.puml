@@ -1,0 +1,37 @@
+@startuml
+title From price oracles to a protocol-owned risk layer
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+skinparam ArrowColor #2E7D32
+
+rectangle "Oracle stack delivers prices;\nprice is only one input\nto a protocol's risk" as P #FFF3E0
+
+rectangle "On-chain governance:\nneutral but slow" as R1
+rectangle "Delegated operators:\nefficient but trust-based" as R2
+rectangle "On-chain controllers:\nreal-time but narrow data" as R3
+
+rectangle "Unified risk layer:\ningest signals, apply a methodology,\nemit risk-managed prices or responses" as U
+
+rectangle "Aave: governance (2020),\nmanual stewards (2023),\nrisk oracles (2024)" as A1
+rectangle "Cost of the first risk oracles:\nopaque operator-run black box" as A2 #FFF3E0
+rectangle "Methodology on Chainlink CRE:\nlogic visible to the protocol\nand auditors, owned by the protocol" as C
+
+rectangle "Pendle PT on Aave:\nprice and liquidation parameters\nfollow the time-varying risk" as T
+rectangle "Recovers the collateral efficiency\na flat conservative discount\nleaves unused" as T2
+
+P --> R1
+P --> R2
+P --> R3
+R1 --> U : each meets one\nof three requirements
+R2 --> U
+R3 --> U
+U --> A1 : Aave's path toward it
+A1 --> A2
+A2 --> C : removed by
+C --> T : flagship use case
+T --> T2
+@enduml

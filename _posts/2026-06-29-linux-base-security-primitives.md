@@ -2,14 +2,14 @@
 layout: post
 title: GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux security
 tags: linux security posix permissions acl capabilities suid sgid chattr pam ssh
 series: linux-sos
 series_order: 1
-description: A technical walkthrough of the base GNU/Linux security primitives - login and authentication, POSIX file permissions, ACLs, extended attributes, and capabilities - with their adversary models and trade-offs.
+description: Login and authentication, POSIX file permissions, ACLs, extended attributes and capabilities on GNU/Linux, each with its adversary model and trade-offs.
 image: /assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives.png
 isMath: false
 ---
@@ -269,15 +269,27 @@ Authentication sits before all of these as the gate that establishes identity. S
 
 ## Conclusion
 
-The base security of GNU/Linux is a stack of primitives layered over a deliberately simple UNIX foundation. Authentication, whether on a terminal, over telnet or SSH, or through PAM, verifies identity through a shared secret. POSIX permissions assign `rwx` rights to owner, group, and other, with the first-matching-class rule and the sticky, SGID, and SUID bits adjusting execution and directory behaviour. ACLs add per-user and per-group entries with masks and defaults; extended attributes add immutability and append-only behaviour; capabilities split root into narrow units.
+The base security of GNU/Linux is a stack of primitives layered over a deliberately simple UNIX foundation. The primitives differ in granularity and in the adversaries they stop:
 
-The primitives differ in granularity and in the adversaries they stop: SUID rests on the root/user duality that capabilities exist to break, and an immutable flag does not hold against root. Choosing among them is a matter of matching the primitive to a stated threat model rather than assuming any single one is sufficient.
+- **Authentication**, whether on a terminal, over telnet or SSH, or through PAM, verifies identity through a shared secret.
+- **POSIX permissions** assign `rwx` rights to owner, group, and other, with the first-matching-class rule and the sticky, SGID, and SUID bits adjusting execution and directory behaviour.
+- **ACLs** add per-user and per-group entries with masks and defaults.
+- **Extended attributes** add immutability and append-only behaviour, but an immutable flag does not hold against root.
+- **Capabilities** split root into narrow units, which breaks the root/user duality that SUID rests on.
 
-![GNU/Linux base security mindmap]({{site.url_complet}}/assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives.png)
+Choosing among them is a matter of matching the primitive to a stated threat model rather than assuming any single one is sufficient.
+
+The diagram summarises the two granularity axes, file access and privilege, and the two limits that send the choice back to the threat model.
+
+![Authentication leads to two axes from coarse to fine, permissions to ACLs to attributes and root/user to SUID to capabilities, with the immutable-flag and SUID limits leading to the threat model]({{site.url_complet}}/assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives-conclusion.png)
+
+![Mindmap of GNU/Linux base security covering the MULTICS heritage, login and authentication, POSIX permissions, ACLs, extended attributes, capabilities and their ordering by granularity]({{site.url_complet}}/assets/article/securite/linux-base-security/2026-06-29-linux-base-security-primitives.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for authentication, file permissions, ACLs, attributes and capabilities.
 
 | Term | Definition |
 |------|------------|
@@ -298,7 +310,7 @@ The primitives differ in granularity and in the adversaries they stop: SUID rest
 | **Immutable flag (`i`)** | A flag that forbids modifying, deleting, renaming or linking a file; root can clear it. |
 | **Append-only flag (`a`)** | A flag that allows data to be added to a file but not overwritten or truncated, suited to logs. |
 | **Capability** | One of about forty units into which Linux splits root's privileges, each grantable to a file or a process on its own. |
-| **Capability sets** | The Permitted, Effective and Inheritable sets attached to a process, which decide which capabilities it may use, uses now, and passes across `exec`. |
+| **Capability sets** | The five sets attached to each thread: Permitted, Effective and Inheritable, which decide which capabilities it may use, uses now, and passes across `exec`, plus Bounding and Ambient. |
 | **`CAP_SYS_ADMIN`** | An overloaded capability that bundles so many operations that holding it is close to holding root. |
 
 ## Frequently Asked Questions
@@ -339,6 +351,10 @@ The article follows a lecture, and these points were not checked against current
 |-----|----------------|------------------------|
 | The lecture slides behind the article are not public, so most claims rest on them alone. | A reader cannot check the source of the adversary models and trade-offs. | The man pages cited below, for each primitive. |
 | Kernel restrictions on SUID, such as the `nosuid` mount option and the `no_new_privs` flag, are not covered. | They are the usual mitigations for the SUID risk the article describes. | [mount(8)](https://man7.org/linux/man-pages/man8/mount.8.html) and [prctl(2)](https://man7.org/linux/man-pages/man2/prctl.2.html) (`PR_SET_NO_NEW_PRIVS`). |
+| The count of 41 capabilities is taken from the capabilities(7) page, whose version is not recorded. Checked on 2026-12-29: the Linux 7.0 UAPI header defines `CAP_LAST_CAP` as `CAP_CHECKPOINT_RESTORE`, number 40, so capabilities 0 to 40 make 41. | The list grows with kernel releases, so the number a reader sees depends on the kernel and on the page's date. | [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html) (Linux man-pages 6.20, 2026-09-17, accessed 2026-12-29) and `capsh --print` on the target kernel. |
+| The ACL trade-offs "file access is slower" and "copying a file can lose its ACL" are stated without a measurement or the tool involved. The copy claim holds for default options: GNU `cp` keeps ACLs only when it preserves the mode (`-p`, `-a` or `--preserve=mode`), and then only if the target filesystem allows it; `rsync` needs `-A` and GNU `tar` needs `--acls`. The speed claim is not measured. | A reader who copies with default options loses the ACL silently. | [GNU coreutils manual, cp invocation](https://www.gnu.org/software/coreutils/manual/html_node/cp-invocation.html) (undated, accessed 2026-12-29); [rsync(1)](https://download.samba.org/pub/rsync/rsync.1) (undated, accessed 2026-12-29); [GNU tar manual, Extended File Attributes](https://www.gnu.org/software/tar/manual/html_node/Extended-File-Attributes.html) (undated, accessed 2026-12-29); [acl(5)](https://man7.org/linux/man-pages/man5/acl.5.html) (undated, accessed 2026-12-29). |
+| The dates (GNU 1983, Linux 1991, SSH 1995) and the sticky bit's earlier role of keeping program text in swap come from the lecture, not from a cited source. | They were not checked against a historical source. | The [GNU Project](https://www.gnu.org/gnu/about-gnu.html) page for 1983; no source for the SSH date or the sticky bit history was checked for this pass. |
+| The prerequisites on directory permission semantics, `/etc/shadow` and privileged ports below 1024 come from general knowledge, not from the lecture. | They are standard background, but no source read for the article states them. | The man pages path_resolution(7) and shadow(5) (no link checked for this pass), and the `CAP_NET_BIND_SERVICE` and `CAP_NET_RAW` entries of [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html). |
 
 ## References
 
@@ -357,3 +373,7 @@ The article follows a lecture, and these points were not checked against current
 ### Related articles
 
 - [How Fail2Ban Works — Architecture, Privilege Model and Residual Risk]({{site.url_complet}}/2026/09/03/fail2ban-architecture-privilege-model/)
+- [System Calls, Binary Images and Processes - How a Program Reaches the Kernel]({{site.url_complet}}/2026/09/16/system-calls-binary-image-process/)
+- [The Process Control Block, fork/exec/waitpid/exit and the Context Switch]({{site.url_complet}}/2026/09/16/process-control-block-fork-exec-context-switch/)
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)
+- [La sécurité du protocole Telnet]({{site.url_complet}}/2022/02/05/telnet-securite/)

@@ -2,14 +2,14 @@
 layout: post
 title: "Windows Advanced Authentication - Smartcards, Virtual Smartcards and Hello for Business"
 date:   2026-06-30
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security network
 tags: windows authentication smartcard tpm kerberos ntlm windows-hello pkinit
 series: windows-sos
 series_order: 1
-description: How Windows replaces passwords with smartcards, TPM-backed virtual smartcards and Windows Hello for Business, the Kerberos PKINIT flow behind them, and why NTLM and ticket theft still apply.
+description: How smartcards, TPM virtual smartcards and Windows Hello for Business replace Windows passwords through Kerberos PKINIT, and why NTLM and ticket theft remain.
 image: /assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication.png
 isMath: false
 ---
@@ -21,6 +21,17 @@ Passwords remain the weakest link in most enterprise authentication systems. Win
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes a reader who knows what a password and a digital signature are, and uses the following Windows and Kerberos background without deriving it:
+
+- **Active Directory domain.** A Windows domain keeps its user accounts in Active Directory, and its domain controllers authenticate users; each domain controller also runs the Kerberos Key Distribution Center (KDC).
+- **Kerberos tickets.** A client first proves its identity to the KDC and receives a Ticket Granting Ticket (TGT), then presents the TGT to obtain a service ticket for each service it uses. After logon, holding a valid ticket is what grants access, which is why a stolen ticket can be replayed.
+- **NTLM and the NT hash.** NTLM is the older Windows challenge-response protocol, in which the client proves knowledge of the NT hash, a hash of the user's password. Because the hash itself acts as the credential, an attacker who steals it can authenticate without the password (pass-the-hash).
+- **Public key infrastructure (PKI).** A certificate authority signs certificates that bind a public key to an identity. A relying party, here the KDC, accepts a certificate that chains to a CA it trusts and has not been revoked.
+- **Trusted Platform Module (TPM).** A TPM is a cryptoprocessor built into the machine that generates and uses keys internally. The article relies on two of its properties: private keys that cannot be exported, and rate-limiting of PIN guesses.
+- **Authentication factors.** Factors are grouped as something you know, such as a password or PIN, something you have, such as a card or a device, and something you are, a biometric. Combining two kinds gives two-factor authentication.
 
 ## Why passwords fail
 
@@ -50,7 +61,7 @@ A smartcard is a small embedded system: a processing unit with its own RAM, ROM 
 
 The same isolation principle underlies virtual smartcards and Windows Hello, so it is worth stating as an architecture. The figure below shows the boundary that the private key never crosses.
 
-![Smartcard and TPM credential isolation]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/smartcard-architecture-concept.png)
+![Credential isolation: LSASS asks the Cryptography API for a signature, the on-board engine signs inside the cryptoprocessor with a non-exportable key unlocked by PIN, and only the signature comes out]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/smartcard-architecture-concept.png)
 
 The Local Security Authority Subsystem Service (LSASS) drives authentication on the client but delegates the actual signing to the cryptoprocessor through the Cryptography API. Only the resulting signature and the public certificate ever leave the secure boundary.
 
@@ -62,7 +73,7 @@ To support public-key credentials, a pre-authentication extension named **PKINIT
 
 The sequence below traces a smartcard logon from PIN entry to a usable service ticket.
 
-![Smartcard logon via Kerberos PKINIT]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/pkinit-smartcard-logon-workflow.png)
+![Sequence of a smartcard logon: PIN entry, the card signs the pre-authentication data, the KDC validates the certificate and returns a TGT with PAC_CREDENTIAL_INFO, then an ordinary service ticket request]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/pkinit-smartcard-logon-workflow.png)
 
 The important observation is that PKINIT only changes *pre-authentication*. Once the TGT is issued, the rest of the exchange is ordinary Kerberos: the same tickets, the same session keys, the same downstream behaviour as a password logon.
 
@@ -108,7 +119,7 @@ Deploying a TPM virtual smartcard is a short, repeatable procedure:
 
 The activity diagram below shows the flow, including the hard dependency on a provisioned TPM.
 
-![TPM virtual smartcard deployment]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/virtual-smartcard-deployment-workflow.png)
+![Deployment steps of a TPM virtual smartcard: configure a CA, create and publish a logon template, create the virtual card, enroll the certificate; without a provisioned TPM the deployment fails]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/virtual-smartcard-deployment-workflow.png)
 
 The deployment still requires PKI, which is the one cost that virtual smartcards do not remove. What they do remove is the physical card, the reader and the associated logistics.
 
@@ -141,7 +152,35 @@ Smartcards, virtual smartcards and Windows Hello for Business share one design m
 
 The boundary of these mechanisms is equally clear. They protect the act of authenticating, not the tokens it produces. NTLM credentials can still appear in the PAC for compatibility, and Kerberos tickets remain exactly as exposed as before. Read in 2026, this 2021 material describes a front-door control whose residual gaps (NTLM and ticket theft) are what later work on NTLM deprecation, FIDO2 and passkeys set out to close.
 
-![Windows Advanced Authentication mindmap]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication.png)
+The diagram summarises what replacing the password with a hardware-held key removes, what the three mechanisms still depend on, and the two exposures that remain after logon.
+
+![Summary: a non-exportable hardware key replaces the password and removes guessable passwords and phishing; smartcard, virtual smartcard and Hello for Business depend on PKI; after PKINIT, NTLM hashes and Kerberos tickets stay exposed]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication-conclusion.png)
+
+![Mindmap of Windows advanced authentication covering password issues, smartcards and PKINIT, virtual smartcards, Windows Hello for Business and the gaps that remain]({{site.url_complet}}/assets/article/securite/windows-advanced-authentication/2026-06-30-windows-advanced-authentication.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms the article uses, from the Kerberos and NTLM background to the Windows-specific structures.
+
+| Term | Definition |
+|------|------------|
+| **Smartcard** | A small embedded system with its own processor and memory that stores a non-exportable private key and signs challenges on board, unlocked by a PIN. |
+| **Kerberos** | The default Windows domain authentication protocol (RFC 4120), in which the KDC issues tickets that the client presents instead of re-sending its credentials. |
+| **Key Distribution Center (KDC)** | The Kerberos service on a domain controller that validates the user's pre-authentication and issues TGTs and service tickets. |
+| **Ticket Granting Ticket (TGT)** | The ticket the KDC issues after pre-authentication, which the client then presents to obtain service tickets. |
+| **Pre-authentication** | The first Kerberos step, in which the user proves its identity to the KDC; standard Kerberos uses a key derived from the password. |
+| **PKINIT** | The Kerberos pre-authentication extension of RFC 4556, extended by Microsoft in MS-PKCA, that replaces the password-derived key with a signature from the user's private key and a certificate. |
+| **Privilege Attribute Certificate (PAC)** | The Microsoft extension that carries authorization data inside Kerberos tickets. |
+| **PAC_CREDENTIAL_INFO** | The PAC structure through which the domain controller returns a usable NT hash in the PKINIT response, so that NTLM-only applications keep working. |
+| **NT hash** | The password-derived hash that NTLM authentication requires; a smartcard logon never computes it on the client. |
+| **LSASS** | The Local Security Authority Subsystem Service, which drives authentication on the Windows client and delegates signing to the cryptoprocessor through the Cryptography API. |
+| **Trusted Platform Module (TPM)** | A cryptoprocessor built into the machine that generates, seals and uses keys internally and rate-limits PIN guesses. |
+| **Virtual smartcard** | A smartcard emulated by the TPM, with non-exportable keys, isolated cryptography and anti-hammering, which behaves like a card that is always inserted. |
+| **Anti-hammering** | Rate-limiting and eventual blocking of repeated PIN guesses, the TPM equivalent of a card's lockout after failed attempts. |
+| **Windows Hello for Business** | The lock-screen credential that keeps an asymmetric key on the TPM like a virtual smartcard and adds biometric unlock (fingerprint, face, iris) beside the PIN. |
+| **Pass-the-hash and pass-the-ticket** | Reuse of a stolen NT hash or Kerberos ticket to authenticate as the user; switching the logon credential to a smartcard does not remove either. |
 
 ## Frequently Asked Questions
 
@@ -177,6 +216,21 @@ Securing a domain therefore also requires retiring NTLM and protecting tickets, 
 
 Cryptographically they are nearly the same: both store an asymmetric key on the TPM and present a signature to the domain. The difference is the unlock factor. Windows Hello for Business adds biometric gestures (fingerprint, face, iris) alongside the PIN. The biometric stays on the device and only releases the TPM-held key; it is never sent to the domain, so there is still no secret to phish, and the logon experience improves.
 
+## Gaps
+
+These points rest on the 2021 lecture alone, were added as background, or describe a state that may have changed since; they are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| Most of the article rests on the lecture *SOS 2021 - 07 Windows Advanced Authentication* (HEIG-VD, May 2021), which targets Windows 10. | No public URL is known for the lecture, so a reader cannot check its wording, and Windows behaviour may have changed since. | Compare each mechanism with the current [Microsoft Learn Windows Hello for Business](https://learn.microsoft.com/en-us/windows/security/identity-protection/hello-for-business/) documentation. |
+| The return of an NT hash in `PAC_CREDENTIAL_INFO` is stated without a section reference. MS-PAC section 2.6.1 confirms that the buffer carries the user's encrypted credentials, encrypted with the AS reply key, and is included only when PKINIT is used; section 2.6.2 says it holds security-package-specific supplemental credentials. The NTLM-specific structure was not opened in this revision. | It is the article's main reason why smartcards leave NTLM exposure in place. | [Microsoft, MS-PAC 2.6.1 PAC_CREDENTIAL_INFO](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-pac/cc919d0c-f2eb-4f21-b487-080c486d85fe) (updated 2024-06-07, accessed 2026-12-29) and [MS-PAC 2.6.2 PAC_CREDENTIAL_DATA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-pac/4927158e-c9d5-493d-a3f6-1826b88d22ba) (undated, accessed 2026-12-29). |
+| The PKINIT sequence diagram shows the KDC checking revocation (CRL or OCSP), a step the text does not describe or source. RFC 4556 defines the errors `KDC_ERR_REVOKED_CERTIFICATE` and `KDC_ERR_REVOCATION_STATUS_UNKNOWN`, so a revocation check is part of the protocol; whether Windows uses a CRL, OCSP or both was not checked. | Revocation checking decides whether a lost card can still log on. | [RFC 4556](https://datatracker.ietf.org/doc/html/rfc4556) (June 2006, accessed 2026-12-29) and [MS-PKCA](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-pkca/d0cf1763-3739-4be3-a31a-ed0860891735) (undated, accessed 2026-12-29). |
+| The lockout after three failed PIN attempts is given as typical, with no source for the value or for the TPM's anti-hammering thresholds. | Lockout values drive help-desk load and the guessing margin an attacker has. | The current [Microsoft Learn Virtual Smart Card Overview](https://learn.microsoft.com/en-us/windows/security/identity-protection/virtual-smart-cards/virtual-smart-card-overview) (updated 2026-10-08, accessed 2026-12-29) names anti-hammering but gives no count or threshold; check the card vendor's documentation. |
+| The article does not give the current status of TPM virtual smartcards. Microsoft's overview now opens with a warning that encourages customers using virtual smart cards to move to Windows Hello for Business or FIDO2 security keys, and recommends those two for new installations. Virtual smart cards are not on the deprecated-features list. The overview has moved: the previous-versions URL in the References returns HTTP 404. | A reader planning a deployment needs to know that Microsoft steers new deployments away from the feature. | [Microsoft Learn, Virtual Smart Card Overview](https://learn.microsoft.com/en-us/windows/security/identity-protection/virtual-smart-cards/virtual-smart-card-overview) (updated 2026-10-08, accessed 2026-12-29) and [Microsoft Learn, Deprecated features in the Windows client](https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features) (updated 2026-12-14, accessed 2026-12-29). |
+| The post-2021 update (cloud Kerberos trust through Microsoft Entra ID, FIDO2 security keys and passkeys without enterprise PKI) is not tied to a specific page. | These are the claims most likely to change, and they are the article's account of what closed the 2021 gaps. | Read the deployment model pages under [Microsoft Learn Windows Hello for Business](https://learn.microsoft.com/en-us/windows/security/identity-protection/hello-for-business/). |
+| The article describes the NTLM deprecation without a date or version. Microsoft's deprecated-features list dates it to June 2024 and covers all NTLM versions (LANMAN, NTLMv1, NTLMv2); NTLM still works in the next releases, and NTLMv1 has been removed since Windows 11 version 24H2 and Windows Server 2025. | A reader cannot tell which Windows versions still accept NTLM by default. | [Microsoft Learn, Deprecated features in the Windows client](https://learn.microsoft.com/en-us/windows/whats-new/deprecated-features) (updated 2026-12-14, accessed 2026-12-29) and [Microsoft, The evolution of Windows authentication](https://techcommunity.microsoft.com/blog/windows-itpro-blog/the-evolution-of-windows-authentication/4015650) (not read: the page redirected to a Microsoft sign-in on 2026-12-29). |
+| The prerequisites were added in the December 2026 revision, not from the lecture. They were checked on 2026-12-29: the KDC runs on every domain controller and the TGT is traded for service tickets (Microsoft's Kerberos overview); pass-the-hash and pass-the-ticket reuse a stolen hash or ticket without the password (MITRE ATT&CK T1550.002 and T1550.003); a TPM is a tamper-resistant secure crypto-processor (Microsoft's TPM overview); know, have and are are the factor kinds of NIST SP 800-63B-4. | Background that is wrong would mislead the reader before the body starts. | [Microsoft Learn, Kerberos authentication overview](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview) (updated 2026-09-15, accessed 2026-12-29), [MITRE ATT&CK T1550.002](https://attack.mitre.org/techniques/T1550/002/) and [T1550.003](https://attack.mitre.org/techniques/T1550/003/) (undated, accessed 2026-12-29), [Microsoft Learn, Trusted Platform Module technology overview](https://learn.microsoft.com/en-us/windows/security/hardware-security/tpm/trusted-platform-module-overview) (updated 2026-10-21, accessed 2026-12-29), [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) (August 2025, accessed 2026-12-29). |
+
 ## References
 
 - [RFC 4120 - The Kerberos Network Authentication Service (V5)](https://datatracker.ietf.org/doc/html/rfc4120)
@@ -191,3 +245,4 @@ Cryptographically they are nearly the same: both store an asymmetric key on the 
 ### Related articles
 
 - [Four ATT&CK Techniques for Getting Into Accounts - Valid Accounts, Brute Force, Password Guessing and Password Spraying]({{site.url_complet}}/2026/09/09/mitre-attack-valid-accounts-brute-force/)
+- [Recover your passwords with Hashcat]({{site.url_complet}}/2022/11/13/hashcat-summary/)

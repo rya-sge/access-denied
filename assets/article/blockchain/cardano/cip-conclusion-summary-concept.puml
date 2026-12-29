@@ -1,0 +1,53 @@
+@startuml
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontSize 13
+skinparam component {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+title Reading a CIP: two header fields
+
+[CPS\nstates a problem, no solution] as CPS
+[CIP header] as HDR
+
+rectangle "Category: where it applies (9 buckets)" {
+  [Protocol internals\nLedger, Consensus, Network, Plutus] as INT
+  [Ecosystem standards\nWallets, Tokens, Metadata, Tools] as ECO
+  [Process\nMeta] as META
+  [Own sub-process\nPlutus: CIP-0035, Ledger: CIP-0084] as SUB
+}
+
+rectangle "Status: how mature it is (3 values, no Draft)" {
+  [Proposed\naccepted design, not yet in effect] as PRO
+  [Active\nin effect per its Path to Active] as ACT
+  [Inactive\nabandoned or superseded] as INA
+}
+
+CPS --> HDR : answered by one\nor more CIPs
+HDR --> INT
+HDR --> ECO
+HDR --> META
+INT --> SUB
+HDR --> PRO
+PRO --> ACT
+PRO --> INA
+ACT --> INA : superseded
+
+note bottom of ACT
+  Reader's filter: pick the one or two
+  categories that match the task,
+  read the Active proposals first,
+  check the status before depending on one.
+  Counts reflect commit 23b89bd and drift.
+end note
+@enduml

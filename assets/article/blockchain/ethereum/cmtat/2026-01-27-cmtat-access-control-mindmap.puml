@@ -1,0 +1,46 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #4A78B5
+  }
+  :depth(1) {
+    BackgroundColor #4A78B5
+    FontColor white
+  }
+}
+</style>
+* Flexible access control\nin CMTAT
+** Motivation
+*** Separation of concerns
+*** Reusable modules
+*** Policy chosen per deployment
+*** Separate audit of overrides
+** Architecture
+*** Functional modules
+**** PauseModule
+*** Base contracts
+**** CMTATBaseAccessControl
+*** Deployable contracts
+**** CMTATUpgradeable
+** Pattern
+*** Modifier, e.g. onlyPauseManager
+*** Internal virtual hook\n_authorizePause()
+*** Base contract overrides the hook
+** Default policy: RBAC
+*** onlyRole(MINTER_ROLE), BURNER_ROLE...
+*** DEFAULT_ADMIN_ROLE
+** Alternative policies
+*** Ownable / onlyOwner
+*** OpenZeppelin AccessManager\ncanCall(caller, this, selector)
+*** Hybrid: role or owner
+*** External policy contract
+** Guidelines
+*** Modules stay policy-agnostic
+*** NatSpec @custom:access-control
+*** Small, explicit overrides
+*** Change the base, not the modules
+** Origin
+*** OpenZeppelin AccessManaged\nrestricted + _checkCanCall
+@endmindmap

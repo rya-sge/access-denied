@@ -2,12 +2,12 @@
 layout: post
 title: "The GKR Protocol — How to Check a Million Calculations Without Doing Them"
 date:   2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP eli10
 tags: zkp interactive-proof gkr sum-check multilinear-extension analogy
-description: An intuitive guide to the GKR protocol through everyday analogies. Learn how a verifier can check a massive computation by asking a few clever questions, without re-running a single step.
+description: "A plain-language guide to the GKR protocol: a cookie game, a rubber sheet and a chocolate factory show how to check a huge computation without redoing it."
 image: /assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol-explained.png
 isMath: true
 ---
@@ -105,6 +105,8 @@ Here is the useful fact. Two different tables always give two different rubber s
 
 So if you want to know whether two enormous tables are identical, you do not compare them entry by entry. You measure the height of both sheets at one random spot. A table of a million values gets checked with a single number.
 
+> **The grown-up name.** The rule that two different sheets almost never share a height at a random spot is the **Schwartz-Zippel lemma**. It bounds how often a polynomial that is not zero lands on zero at a random point. The rubber sheet itself is a **polynomial** (a formula built only from adding and multiplying), and "how curvy the maths is" from the cookie game is its **degree**.
+
 ## What Does a Chocolate Factory Have to Do with Computing?
 
 The computations GKR handles are shaped like **layered arithmetic circuits**. A chocolate factory is a fair picture of one.
@@ -138,6 +140,8 @@ Every machine takes two things from the stage above and does one of two jobs:
 The **wiring plan** says which machine feeds which. That plan is public: anybody can look it up. What is expensive is the pile of intermediate values flowing through the pipes, because working those out means running the whole factory.
 
 One detail matters for later. Chocolate flows downward, from ingredients to bar. The inspection runs the other way, from the bar back up toward the ingredients.
+
+> **The grown-up name.** Each stage is a **layer** of the circuit, each machine is a **gate**, the ingredients are the circuit's **inputs** and the bar is its **output**. The rubber sheets of the wiring plan are called **wiring predicates**: they say which gates feed which.
 
 ## How Does the Inspector Play the Game?
 
@@ -189,6 +193,8 @@ The line trick fixes this. Picture the two machines the inspector is asking abou
 The manager describes what the rubber sheet looks like along that line, which takes only a handful of numbers. The inspector checks that the description matches her two questions at the two ends. Then she picks a random spot somewhere along the line and keeps only the question at that spot.
 
 Two questions in, one question out, every time. The inspector never carries more than one.
+
+> **The grown-up name.** The technical write-up calls this step the **line-restriction trick**, because it looks at the rubber sheet only along the straight line through the two points. The single question the inspector carries is an **evaluation claim** (a claim about the height of a sheet at one point).
 
 ### How the inspection ends
 
@@ -251,11 +257,17 @@ The GKR protocol replaces "redo the work" with "play a short game". Three ideas 
 
 None of this makes cheating impossible, and it is worth being precise about that. It makes cheating so unlikely that you would expect to wait longer than the age of the universe to see it happen once. In exchange, a checker with a phone can verify work that took a data centre to produce. That is why GKR is now used inside blockchain proof systems and inside tools for checking computations run on somebody else's computer.
 
-![GKR protocol explained in plain words, summary mindmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol-explained.png)
+The diagram puts these ideas side by side: the three tricks, the order of play that keeps cheating unlikely, and why a small checker can trust a big computation.
+
+![The manager's claim is checked with three ideas: the rubber sheet, the cookie game where the inspector picks her number after each answer, and the line trick that keeps one question, so a phone can check data-centre work and cheating stays very unlikely]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/gkr-eli10-conclusion.png)
+
+![Mindmap of GKR in plain words covering the problem, the cookie game, the smooth surface, the chocolate factory, the inspection game, why it is fast, keeping secrets and where it is used]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/gkr/2026-06-19-gkr-protocol-explained.png)
 
 ## Annex
 
 ### Key Terms
+
+The table gives each technical word next to the picture the article used for it.
 
 | Term | Definition |
 |------|------------|
@@ -286,7 +298,7 @@ The rubber sheet closes the loophole, because changing even one entry in the tab
 
 That is exactly the attack the game is built to stop, and the defence is the order of play. You pick your random number only after the baker has already sent their answer for that round.
 
-They cannot see the future, so they are locked in. If they lied, they cannot go back and adjust a message you have already received. The chance of them simply getting lucky is roughly 1 in $$10^{37}$$ per round.
+They cannot see the future, so they are locked in. If they lied, they cannot go back and adjust a message you have already received. The chance of them simply getting lucky, over the whole game, is roughly 1 in $$10^{37}$$.
 
 **Q: What goes wrong if you skip the line trick?**
 
@@ -306,6 +318,18 @@ Picture the cookie version. You finish the game completely convinced that the to
 
 It lets small devices trust big ones. A phone, or a blockchain smart contract with a tight budget, can accept the result of a computation that a large server carried out, without repeating it. Blockchain rollups use exactly this to prove that thousands of off-chain transactions were processed correctly. The proof libraries built on GKR's ideas, such as Spartan and Libra, produce these proofs in milliseconds on ordinary hardware for practical problem sizes.
 
+## Gaps
+
+The points below are statements the article makes without a source, or simplifications worth checking against the technical material.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The Conclusion says GKR is now used inside blockchain proof systems, and the last FAQ answer says rollups use it to prove off-chain transactions, without naming a system. Deployed GKR-based provers do exist, such as Polyhedra's Expander and Scroll's Ceno zkVM, but none of the sources checked describes GKR as the proof system of a production rollup. | A reader who wants an example has nothing to look up, and not every rollup proof system is built on GKR. | [Expander](https://github.com/PolyhedraZK/Expander) and [Ceno](https://github.com/scroll-tech/ceno) repositories (undated, accessed 2026-12-29); name a rollup and its documentation, or soften "rollups use exactly this". |
+| The last FAQ answer says Spartan and Libra produce proofs "in milliseconds on ordinary hardware". | No figure or benchmark is given, and proving time depends heavily on the size of the computation. | Check the benchmark sections of [Spartan, ePrint 2019/550](https://eprint.iacr.org/2019/550) and [Libra, ePrint 2019/317](https://eprint.iacr.org/2019/317). |
+| The Conclusion says a cheat would take longer than the age of the universe to appear once, which depends on how many proofs are attempted per second. | The cheating chance per proof is derived in the cookie section, but the time comparison is not. | Derive the comparison from the 1 in $$10^{37}$$ bound and an assumed proof rate, or keep only the per-proof figure. |
+| The zero-knowledge section adds independent noise to each message so that totals are unchanged, and says the inspector still ends up certain and learns nothing. That recipe does not work as written: each answer is checked against the previous answer at the inspector's random number, where the earlier noise does not cancel, so an honest manager would fail unless the inspector were told the noise. Real constructions have the prover commit to one random masking polynomial at the start, the inspector picks a random multiplier, and the whole game is played on the original polynomial plus that multiple of the mask. | The simplification hides that zero knowledge here needs a cryptographic commitment, which makes the result an argument that relies on that commitment, and protects only against an inspector who follows the rules. | [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html), Section 13.3 "Zero-Knowledge via Masking Polynomials" (2022, manuscript of 18 July 2023, accessed 2026-12-29); the [technical companion article]({{site.url_complet}}/2026/06/19/gkr-protocol/), whose Gaps table gives the same correction. |
+| The reference to Lund, Fortnow, Karloff and Nisan (1992), where the cookie game comes from, has no link. | The source of the central idea cannot be opened from the article. | Add the public URL of *Algebraic Methods for Interactive Proof Systems* (JACM 1992). |
+
 ## References
 
 - Goldwasser, S., Kalai, Y. T., Rothblum, G. N.: [*Delegating Computation: Interactive Proofs for Muggles*](https://dl.acm.org/doi/10.1145/2699436). STOC 2008 / JACM 2015. (The original GKR paper.)
@@ -318,3 +342,4 @@ It lets small devices trust big ones. A phone, or a blockchain smart contract wi
 
 - [FRI Explained Like I'm Ten — How to Check a Million Numbers by Peeking at Twenty]({{site.url_complet}}/2026/09/14/fri-proximity-proofs-eli10/)
 - [The GKR Protocol — Delegating Computation with Interactive Proofs]({{site.url_complet}}/2026/06/19/gkr-protocol/)
+- [How Zero-Knowledge Proofs Get Hacked — Explained for a 10-Year-Old]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)

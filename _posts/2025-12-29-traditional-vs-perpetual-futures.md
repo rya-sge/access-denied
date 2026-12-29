@@ -2,13 +2,14 @@
 layout: post
 title: "Traditional Futures vs. Perpetual Futures: A Technical Comparison"
 date:   2025-12-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 locale: en-GB
 lang: en
 categories: defi blockchain
 tags: defi futures perpetual derivatives funding-rate trading
 description: "Traditional futures versus crypto perpetual futures: no-arbitrage pricing, mark-to-market settlement, the funding rate mechanism and liquidation."
 isMath: true
+isMermaid: true
 image: /assets/article/blockchain/defi/perpetual-futures/2025-12-29-traditional-vs-perpetual-futures-mindmap.png
 ---
 
@@ -227,6 +228,8 @@ A position with positive PNL is ranked by $$\text{PNL\%} \times \text{Effective 
 
 ## Market Behaviour and Use Cases
 
+The table sets the two instruments side by side, from who trades them to how each is anchored, settled and funded.
+
 | Feature | **Traditional Futures** | **Perpetual Futures** |
 | --- | --- | --- |
 | **Participants** | Institutional traders, hedgers | Retail and professional crypto traders |
@@ -262,14 +265,38 @@ Traditional futures and perpetual futures share the core properties of a derivat
 
 - Traditional futures rely on time-based convergence: the basis decays to zero as the contract approaches its delivery date, and the no-arbitrage price $$F(0,T) = S(0)e^{rT}$$ ties the contract to spot.
 - Perpetual futures rely on funding-based anchoring: a recurring payment between longs and shorts keeps the contract price near spot in the absence of any expiry.
+- Traditional futures are marked to market daily through a clearing house, and a margin call follows when equity falls below the maintenance requirement; perpetuals are margined continuously and liquidate automatically once equity falls below the liquidation threshold.
+- When the insurance fund cannot absorb liquidation losses, perpetual venues such as Bybit and Binance auto-deleverage positions on the opposite side, ranked by profitability and effective leverage.
 
 The perpetual model provides continuous liquidity and avoids contract rollovers, which suits crypto markets, at the cost of funding-rate volatility and continuous liquidation risk. As perpetual contracts extend beyond digital assets, the distinction between time-based convergence and funding-based anchoring is the structural detail that traders and risk managers need to track.
 
-![Traditional vs perpetual futures mindmap]({{site.url_complet}}/assets/article/blockchain/defi/perpetual-futures/2025-12-29-traditional-vs-perpetual-futures-mindmap.png)
+The diagram summarises how each instrument stays tied to spot, how it settles, and what the perpetual design gives and costs.
+
+```mermaid
+flowchart TD
+    Q["How does the contract price stay tied to spot?"]
+    Q --> TF["Traditional future: fixed expiry T"]
+    Q --> PF["Perpetual future: no expiry"]
+    TF --> TC["Time-based convergence: basis decays to zero at T"]
+    TC --> TP["No-arbitrage price F(0,T) = S(0) e^rT"]
+    TF --> TS["Daily mark-to-market, margin call below maintenance"]
+    PF --> FA["Funding payment between longs and shorts keeps price near spot"]
+    PF --> PS["Continuous margining, automatic liquidation"]
+    PS --> ADL["Insurance fund exhausted: auto-deleveraging by ranking"]
+    FA --> G["Gives: continuous liquidity, no rollovers"]
+    FA --> C1["Costs: funding-rate volatility"]
+    PS --> C2["Costs: continuous liquidation risk"]
+```
+
+The mindmap groups the article's topics: foundations, the forward contract, traditional and perpetual futures, pricing, and risk and liquidation.
+
+![Mindmap of traditional versus perpetual futures covering no-arbitrage foundations, forward contracts, exchange-traded futures, perpetual funding, cost-of-carry pricing and liquidation with auto-deleveraging]({{site.url_complet}}/assets/article/blockchain/defi/perpetual-futures/2025-12-29-traditional-vs-perpetual-futures-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the pricing, settlement and liquidation terms used above, from the general notions to the perpetual-specific ones.
 
 | Term | Definition |
 |------|------------|
@@ -309,7 +336,7 @@ Funding works in both directions:
 - **Perpetual above spot.** The funding rate is positive and longs pay shorts. Holding a long position becomes costly, which discourages further buying and pushes the price down.
 - **Perpetual below spot.** The rate is negative and shorts pay longs, which pushes the price up.
 
-The payment equals the position notional times the funding rate and is exchanged each interval, commonly every 8 hours. Persistent deviations therefore become progressively expensive to hold, and arbitrageurs are paid to close the gap.
+The payment equals the position notional times the funding rate and is exchanged each interval, commonly every 8 hours. Persistent deviations therefore become progressively expensive to hold, and arbitrageurs are paid to trade the perpetual back toward spot.
 
 **Q: What is "marking to market", and how does its tempo differ between the two instruments?**
 
@@ -334,6 +361,21 @@ When interest rates are stochastic, the two prices diverge because a future's da
 
 In practice the gap is small for short-dated contracts and widens with maturity and rate volatility.
 
+## Gaps
+
+Several statements in the article come from general knowledge or from venue pages that this revision did not re-read, and the sources leave some values open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article gives the sign and direction of the funding rate but not how a venue computes it (interest component, premium index, caps). | A reader cannot reproduce a funding payment from the article alone, and the formula differs between venues. | The funding section of the [BitMEX Perpetual Contracts Guide](https://www.bitmex.com/app/perpetualContractsGuide), cited in the references but not quoted in the body. |
+| The 8-hour funding interval and the example rate of 0.01% per interval carry no source. | Intervals and rates are venue parameters, and the article gives no venue or date for them. | The current funding parameters in the [BitMEX Perpetual Contracts Guide](https://www.bitmex.com/app/perpetualContractsGuide) and on the other venues the article names. |
+| The maximum leverage of "up to 100×" and the unrealised PnL refresh "every few seconds" have no cited source. | Both figures drive the volatility-sensitivity argument and are set per venue and per market. | The leverage tiers and mark-price update rules in each venue's documentation; no single public page is cited in the post. |
+| The cost-of-carry formula with storage cost $$c$$ and convenience yield $$y$$ is not among the theorems the article cites from the lecture notes (Theorems 6.1 and 6.3 cover an asset with no income and no holding cost). | The generalised relation is stated without a source, so its notation and assumptions are not checked against one. | Whether the [STK-MAT3700 lecture notes](https://www.uio.no/studier/emner/matnat/math/STK-MAT3700/h22/lecture-notes/lecture6__7_forvard_future_contract_option.pdf) cover dividends or carry costs, or a derivatives textbook that does (no public URL known). |
+| The FAQ answer on stochastic interest rates (futures above or below the forward depending on the rate-price correlation) does not come from the cited notes, which only treat a constant rate. It agrees with the standard result that the futures-forward gap depends on how the futures price co-moves with interest rates, so the futures price exceeds the forward when the underlying rises with rates. | It is the one answer that goes beyond the body, and the post cites no source for it. | J. C. Cox, J. E. Ingersoll and S. A. Ross, ["The relation between forward prices and futures prices"](https://doi.org/10.1016/0304-405X%2881%2990002-7), Journal of Financial Economics 9(4), pp. 321-346, December 1981, accessed 2026-12-29. |
+| The prerequisites (continuous compounding, index price aggregated from several spot exchanges, insurance fund) recall background from general knowledge. | The index-price construction and insurance-fund rules vary between venues. | The index-price and insurance-fund pages of [Bybit](https://www.bybit.com/en/help-center/article/Auto-Deleveraging-ADL) and [Binance](https://www.binance.com/en/support/faq/detail/360033525471), starting from the ADL pages already cited. |
+| The Binance ranking details (leverage-PNL quantile as rank divided by total user count) were not re-read for this revision. | The ranking is a venue rule quoted from a help page, which may have changed since publication. | [Binance, "What Is Auto-Deleveraging (ADL) and How Does It Work?"](https://www.binance.com/en/support/faq/detail/360033525471). |
+| The Conclusion's remark that perpetual contracts "extend beyond digital assets" is not developed or sourced in the body. | It suggests a market trend the article does not document. | Examples of perpetuals on non-crypto underlyings (equities, commodities, foreign exchange) on a named venue; none is cited. |
+
 ## References
 
 - [University of Oslo STK-MAT3700 — Forward and Future Contract. Option. (Lecture 6/7)](https://www.uio.no/studier/emner/matnat/math/STK-MAT3700/h22/lecture-notes/lecture6__7_forvard_future_contract_option.pdf)
@@ -351,3 +393,5 @@ In practice the gap is small for short-dated contracts and widens with maturity 
 - [Understanding Hyperliquid - The Vocabulary, from Beginner to Advanced]({{site.url_complet}}/2026/09/09/hyperliquid-glossary/)
 - [Risk of Ethena's USDe and sUSDe - Backing Venues, Depeg Priors and a Leveraged PT Position]({{site.url_complet}}/2026/10/11/ethena-usde-risk-backing-venues-leveraged-positions/)
 - [Hyperliquid HIPs in Practice - Risks, Failure Scenarios and Market Quality]({{site.url_complet}}/2026/10/26/hyperliquid-hip-risks-market-quality/)
+- [Credit Default Swaps - Overview]({{site.url_complet}}/2025/05/30/credit-default-swap-overview/)
+- [Velo - BTC chart Overview]({{site.url_complet}}/2025/10/21/velo-btc-chart/)

@@ -1,0 +1,49 @@
+@startuml
+title SLH-DSA: how the layers fit, why no state is needed, and what it costs
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 10
+}
+skinparam package {
+  BorderColor #7A5BB5
+  FontColor #4B3A73
+}
+skinparam ArrowColor #4B3A73
+
+package "Four layered constructions" {
+  rectangle "Message digest" as md
+  rectangle "FORS\nfew-time signature\nthat signs the digest" as fors
+  rectangle "Hypertree\nd layers of XMSS trees" as ht
+  rectangle "XMSS\nMerkle tree over\nWOTS+ public keys" as xmss
+  rectangle "WOTS+\none-time hash-chain\nsignature" as wots
+  rectangle "PK.root\none public root\n(public key 32 to 64 B)" as root
+}
+
+package "Statelessness" {
+  rectangle "Pseudorandom choice\nof the FORS key" as pick
+  rectangle "FORS absorbs the few\ncollisions that occur" as tol
+  rectangle "No signer state\nup to 2^64 signatures" as sl
+}
+
+package "Trade-off" {
+  rectangle "Security rests on the\nhash function alone" as sec
+  rectangle "Gives: no lattice assumption,\nstandardized alongside ML-DSA" as gives #EAF6F0
+  rectangle "Costs: 8 to 50 KB signatures\nand slow signing" as costs #FDEEEE
+  rectangle "12 parameter sets:\nSHA2 or SHAKE, category,\nsmall or fast" as params
+}
+
+md --> fors : signed by
+fors --> ht : public key\ncertified by
+wots --> xmss : leaves of
+xmss --> ht : stacked into
+ht --> root : reduces to
+pick --> sl
+fors ..> tol
+tol --> sl
+sec --> gives
+sec --> costs
+params --> costs : chooses the\npoint on
+@enduml

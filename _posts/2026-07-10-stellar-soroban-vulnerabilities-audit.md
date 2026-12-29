@@ -2,7 +2,7 @@
 layout: post
 title: "Three Vulnerabilities from the OpenZeppelin Stellar Contracts Audits"
 date:   2026-07-10
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security
@@ -19,6 +19,17 @@ This article works through three of them. They were chosen for diversity rather 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The next section recalls the Soroban execution model the findings share; the bullets below cover the other background they rely on.
+
+- **Audit finding identifiers.** Each finding is cited as the audited version followed by a severity letter and a number: `v0.5.0 C-01` is read here as the first Critical finding of the v0.5.0 audit, and `H-01` as the first High one.
+- **Authorisation with `require_auth`.** A Soroban function proves that an address approved the call by invoking `require_auth()` on it, and the host rejects the transaction otherwise. A function that never calls it can be invoked by anyone, which is what made the recovery bug exploitable.
+- **Permissioned real-world-asset tokens.** An RWA token checks every holder against an identity verifier and gives an operator powers that an ordinary token lacks, such as freezing an address or forcing a transfer. Account recovery is one of these powers: it moves a lost wallet's balance to a replacement wallet.
+- **Ed25519 and P-256 public keys.** An Ed25519 public key is 32 bytes. A P-256 key, the curve behind the ES256 algorithm that most WebAuthn passkeys use, is 65 bytes in uncompressed form (a prefix byte and two 32-byte coordinates). The aliasing bug turns on these fixed lengths.
+- **Threshold and weighted signing.** A multisig rule requires *M* distinct signers out of *N*, and a weighted rule requires the weights of the signers present to reach a total. Both assume that each signer is backed by an independent key.
+- **Unsigned integer underflow in Rust.** Subtracting a larger `u32` from a smaller one panics when overflow checks are enabled and wraps around to a value near `u32::MAX` when they are not. Vulnerability 3 describes the wrap-around case, as the v0.2.0 audit report does, although the library's own release profile enables overflow checks.
 
 ## Reading a Soroban audit
 
@@ -80,7 +91,7 @@ When `from == to`, the destination read happens **after** the source write, so i
 
 ### The fix
 
-The remediation in PR #432 rewrote recovery to route through `forced_transfer`, which calls `Base::update`, and added the identity-continuity check that sibling finding C-02 required. The current `recover_balance` fetches the recovery target from the identity verifier, refuses to proceed unless it matches, and only then moves funds through the canonical path:
+The remediation in PR #432 rewrote recovery to route through `forced_transfer`, which calls `Base::update`, and added the identity-continuity check that sibling finding C-02 (recovery between wallets of different identities) required. The current `recover_balance` fetches the recovery target from the identity verifier, refuses to proceed unless it matches, and only then moves funds through the canonical path:
 
 ```rust
 pub fn recover_balance(e: &Env, old_account: &Address, new_account: &Address) -> bool {
@@ -223,7 +234,43 @@ The three findings are a supply-invariant break, a cryptographic-identity break,
 
 Reading these reports against the fixed source is a practical way to build a mental model of how Soroban contracts fail. The full set of findings, indexed by class, is available in the repository's `audits/` directory.
 
-![Mindmap summarising the three Soroban vulnerabilities, their mechanics, and the cross-cutting lessons]({{site.url_complet}}/assets/article/blockchain/stellar/stellar-soroban-vulnerabilities-audit.png)
+Each finding, the check that was missing, and the fix that landed:
+
+- **Self-recovery inflation (v0.5.0 C-01, Critical).** Recovery wrote balances directly instead of calling `Base::update`, so `(A, A)` doubled `A`'s balance with `total_supply` unchanged; the fixes, PR #380 and PR #432, route recovery through `forced_transfer` and require the identity verifier's recovery target to match.
+- **Signer aliasing (v0.5.0 C-03, Critical).** The verifiers truncated over-long key bytes while the account keyed signers on the full bytes, so one key could pose as several signers; PR #384 makes the key a fixed-size `BytesN<32>`.
+- **Revocation underflow (v0.2.0 H-01, High).** Revoking with `live_until_ledger = 0` computed `0 - sequence` on `u32` and made the call panic, and a test at sequence zero hid it; PR #170 returns early on revocation and rejects a stale or over-large expiry before subtracting.
+- **Fixes need review too.** The v0.5.0 re-audit found that fixes for two earlier mapping and counter bugs introduced new invariant violations.
+
+The diagram follows each finding from the missing check to the failure it caused, and to the rule its fix illustrates.
+
+![Three Soroban audit findings as chains: a direct balance write leads to untracked inflation, fixed by the canonical update path; truncated key bytes lead to one key posing as several signers, fixed by BytesN; an unguarded u32 subtraction makes revocation impossible, fixed by guards before subtracting]({{site.url_complet}}/assets/article/blockchain/stellar/soroban-vulnerabilities-conclusion.png)
+
+![Mindmap of three Soroban audit findings covering self-recovery inflation, signer aliasing, the approve_for_all TTL underflow, and the cross-cutting lessons]({{site.url_complet}}/assets/article/blockchain/stellar/stellar-soroban-vulnerabilities-audit.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the audit, Soroban and smart-account vocabulary the three findings use.
+
+| Term | Definition |
+|------|------------|
+| **Differential audit** | A review of the changes between a new commit and a previously audited base, rather than of the whole codebase. |
+| **Invariant** | A property that must hold after every operation, such as the sum of balances equalling the total supply. |
+| **`i128` and `u32`** | The signed 128-bit type used for token amounts and the unsigned 32-bit type used for ledger sequences and TTLs. |
+| **Ledger sequence** | The number of the current ledger, which Soroban uses as its clock for expiries and TTLs. |
+| **TTL (Time-To-Live)** | The number of ledgers a storage entry stays live; `extend_ttl` can only raise it. |
+| **Storage tiers** | Soroban's `instance`, `persistent` and `temporary` storage; an expired persistent entry is archived, an expired temporary entry is deleted. |
+| **`Base::update`** | The library's canonical balance-movement function, which handles mint, burn, transfer and total-supply accounting in one place. |
+| **Forced transfer** | A privileged RWA operation that moves a holder's balance without the holder's signature, used here by account recovery. |
+| **Identity verifier** | The contract an RWA token queries to check that an address is an eligible holder and, after the fix, which address a lost wallet may be recovered to. |
+| **Smart account** | A Soroban contract account that composes signers, context rules and policies to decide whether a call is authorised. |
+| **Signer** | In the smart-account framework, a `(verifier_contract, key_bytes)` pair whose whole value is the signer's identity. |
+| **Verifier contract** | The contract that checks a signature for one scheme, such as Ed25519 or WebAuthn, on behalf of a smart account. |
+| **Signer aliasing** | Registering several signer identities that are all backed by one real key, so that one signature counts several times. |
+| **`BytesN<N>`** | The Soroban fixed-length byte type; a value of any other length cannot be deserialised into it. |
+| **`approve_for_all`** | The non-fungible token function that lets an owner approve an operator for all its tokens until `live_until_ledger`, with `0` meaning revoke. |
+| **`Env::default()`** | The Soroban test environment constructor, whose ledger sequence starts at `0` unless the test sets it. |
 
 ## Frequently Asked Questions
 
@@ -265,6 +312,19 @@ A differential audit reviews the changes between a new commit and a previously-a
 
 The OpenZeppelin Stellar audits are differential, and the v0.5.0 re-audit demonstrated the risk directly: the fixes for two earlier findings introduced new invariant bugs of their own. It is why a remediation that changes a data structure should be treated as new code needing its own review, not as a settled matter.
 
+## Gaps
+
+The points below were not settled by the article's sources, or rest on details the article does not give.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The corpus totals (seven differential audits, 143 findings, 4 Critical, 12 High, 35 Medium, 55 Low, 37 notes) are not broken down per report. | A reader cannot check the counts or see which audit contributed which findings. | Recount from the [audit reports](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits), one report at a time. |
+| The fixes are named by pull request (#432, #384, #170) without links or merge commits. The repository history gives the merge commits: #432 is `19cc228` (2025-10-06), #384 is `4ff84b4` (2025-10-04) and #170 is `de2c2cc` (2025-04-24). The history also shows that the switch of `recovery_address` to `forced_transfer` landed in PR #380 (`ac1c767`, 2025-10-04), the PR the v0.5.0 report gives as the fix for C-02, and that PR #432 added the recovery-target check; the body credits both changes to #432. | A reader cannot open the diff that the fix sections quote, and the body's attribution of the two recovery changes is inverted relative to the history. | [Commit `19cc228`](https://github.com/OpenZeppelin/stellar-contracts/commit/19cc228) and [commit `ac1c767`](https://github.com/OpenZeppelin/stellar-contracts/commit/ac1c767) (2025-10-06 and 2025-10-04, accessed 2026-12-29), and the C-01 and C-02 entries of the [v0.5.0 audit report](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits) (accessed 2026-12-29). |
+| The v0.5.0 re-audit's two fixes that introduced new invariant violations are not identified. | The closing lesson about reviewing fixes rests on findings the article does not name. | Read the v0.5.0 report among the [audit reports](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits) for the re-audit findings on mapping and counter fixes. |
+| Vulnerability 3 describes the `u32` subtraction as wrapping to a value near `u32::MAX` and the host then panicking. That is the v0.2.0 report's own wording (H-01), but the library's workspace `Cargo.toml` has set `overflow-checks = true` in `[profile.release]` since v0.1.0, and Rust test builds check overflow by default. In the library's own build the subtraction therefore panics in Rust before any TTL reaches the host; the wrap-around path applies only to a contract compiled without overflow checks. | The transaction reverts in both cases, so the impact (revocation impossible) is unchanged, but the mechanism the article describes is not the one the library's own build would hit. | `[profile.release]` in [`Cargo.toml` at tag `v0.2.0`](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.2.0/Cargo.toml) (accessed 2026-12-29); [The Rust Reference: integer overflow](https://doc.rust-lang.org/reference/behavior-not-considered-unsafe.html#integer-overflow) (undated page, accessed 2026-12-29). |
+| The FAQ says the original recovery tests "presumably" never passed `lost_wallet == new_wallet`. | The claim is an inference, not something the audit or the code is quoted as stating. | Read the RWA test files at the audited commit in [`packages/tokens/src/rwa`](https://github.com/OpenZeppelin/stellar-contracts/tree/main/packages/tokens/src/rwa). |
+| The code was checked at commit `1e51389`, but the audited base and HEAD commits of each finding are not listed. | The vulnerable snippets cannot be matched to the exact revision the reviewers saw. | Take the commit range from each report's scope section in the [audit reports](https://github.com/OpenZeppelin/stellar-contracts/tree/main/audits). |
+
 ## References
 
 ### Audit reports and repository
@@ -281,8 +341,13 @@ The OpenZeppelin Stellar audits are differential, and the v0.5.0 re-audit demons
 - [SEP-41 Token Interface](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0041.md)
 - [Soroban authorization model](https://developers.stellar.org/docs/learn/fundamentals/contract-development/authorization)
 
-### Related reading
+### Related articles
 
 - [Soroban State Archival — Storage Semantics and Security Implications]({{site.url_complet}}/2026/04/15/soroban-state-archival/)
 - [Deploying a SEP-41 Fungible Token on Stellar with OpenZeppelin]({{site.url_complet}}/2026/07/09/stellar-fungible-token-openzeppelin-sep41/)
+- [ERC-1271 and ERC-7913 Signature Verification — OpenZeppelin, Solady, Coinbase Smart Wallet, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/)
+- [Stellar Classic Assets — How They Work, and How They Map to ERC-20 and ERC-7943]({{site.url_complet}}/2026/10/15/stellar-classic-assets-erc20-erc7943/)
+
+### Tools
+
 - [Claude Code](https://claude.com/product/claude-code)

@@ -1,0 +1,41 @@
+@startuml
+title Hardware-held keys: what they remove, what still depends on them, what stays exposed
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+  RoundCorner 10
+}
+skinparam ArrowColor #7A2E2E
+
+rectangle "Password\n(a secret the user knows)" as pwd
+rectangle "Non-exportable private key in hardware,\nunlocked locally by PIN or biometric,\nnever transmitted" as key
+rectangle "Removes: guessable passwords\nand phishing of a known secret" as removes #EAF6F0
+
+rectangle "Physical smartcard" as card
+rectangle "TPM virtual smartcard" as vsc
+rectangle "Windows Hello\nfor Business" as whfb
+rectangle "All three depend on PKI" as pki
+
+rectangle "Kerberos PKINIT\n(pre-authentication only)" as pkinit
+rectangle "TGT and service tickets\nidentical to a password logon" as tickets
+rectangle "Ticket theft unaffected" as theft #F4CCCC
+rectangle "PAC_CREDENTIAL_INFO\nreturns an NT hash" as pac
+rectangle "NTLM exposure remains" as ntlm #F4CCCC
+rectangle "Later work: NTLM deprecation,\nFIDO2, passkeys" as later #EEF5FF
+
+pwd --> key : replaced by
+key --> removes
+key --> card : held in
+card --> vsc : lower operational cost,\nsame guarantees
+vsc --> whfb : adds biometric unlock
+whfb --> pki
+key --> pkinit : accepted by the domain through
+pkinit --> tickets
+tickets --> theft
+pkinit --> pac : for NTLM compatibility
+pac --> ntlm
+later ..> theft : sets out to close
+later ..> ntlm : sets out to close
+@enduml

@@ -2,12 +2,12 @@
 layout: post
 title: "ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)"
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
 tags: cryptography post-quantum lattice ml-dsa dilithium fips-204 digital-signature
-description: How ML-DSA (FIPS 204) builds a post-quantum digital signature from module lattices, the Fiat-Shamir with Aborts construction, rejection sampling, and the three NIST parameter sets.
+description: How ML-DSA (FIPS 204) builds a post-quantum signature from module lattices with Fiat-Shamir with Aborts, rejection sampling and three parameter sets.
 image: /assets/article/cryptographie/lattice/2026-06-29-ml-dsa-fips-204-post-quantum-signatures.png
 isMath: true
 ---
@@ -18,13 +18,23 @@ ML-DSA is the digital signature scheme standardized by NIST in [FIPS 204](https:
 
 [TOC]
 
+## What you need to know first
+
+The article assumes hash functions, public-key signatures and modular arithmetic, and relies on the following without developing them:
+
+- **Lattices and short vectors.** A lattice is the set of integer linear combinations of a few basis vectors. SIS and LWE are both questions about short vectors in such a set, and the norm bounds that appear throughout ML-DSA are what "short" means in practice. [Lattice-Based Cryptography - The Short Integer Solution (SIS) Problem]({{site.url_complet}}/2025/04/23/short-integer-solution/) works through SIS.
+- **Centred representatives and the infinity norm.** FIPS 204 writes $$m \bmod^{\pm} q$$ for the representative of $$m$$ modulo $$q$$ that lies around zero, between $$-(q-1)/2$$ and $$(q-1)/2$$ for an odd $$q$$. The infinity norm $$\lVert \mathbf w \rVert_\infty$$ is the largest absolute value among those centred coefficients, and every rejection and verification check below compares it with a bound.
+- **Extendable-output functions.** SHAKE128 and SHAKE256, from FIPS 202, are hash functions whose output can be made as long as the caller asks. The notation $$\mathsf{H}(x, 64)$$ means 64 bytes of SHAKE256 output, and the same property lets a 32-byte seed be stretched into the whole matrix $$\mathbf{A}$$. [SHAKE128 — The Extendable-Output Function of the SHA-3 Standard (FIPS 202)]({{site.url_complet}}/2026/08/24/shake128-extendable-output-function-fips-202/) covers the construction.
+- **Nonce reuse in Schnorr-type signatures.** In ECDSA and Schnorr signatures, two signatures made with the same per-signature random value give two equations from which the private key can be solved. The hedged-signing section draws the same lesson for the mask $$\mathbf{y}$$; [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/) describes the ECDSA side.
+- **Side-channel and fault attacks.** A side-channel attack reads secrets from physical leakage of a computation, such as its timing or power draw; a fault attack disturbs the computation and learns from the wrong output. The choice between hedged and deterministic signing is argued against these two threats, and [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/) describes fault injection.
+
 ## In Plain Terms
 
 Strip away the algebra and ML-DSA comes down to five moves:
 
 1. **Key generation** hides a small secret inside a noisy public equation $$\mathbf{t} = \mathbf{A}\mathbf{s}_1 + \mathbf{s}_2$$. The equation is public, the small secret $$\mathbf{s}_1, \mathbf{s}_2$$ is not, and recovering it is a lattice problem no quantum computer is known to solve.
 
-2. **Signing** throws in a random "mask", builds a commitment from it, and hashes that commitment together with the message to get a challenge — a lattice version of the classic Schnorr trick.
+2. **Signing** throws in a random "mask", builds a commitment from it, and hashes that commitment together with the message to get a challenge: a lattice version of the classic Schnorr trick.
 
 3. **Rejection sampling** keeps the secret from leaking. The response mixes the mask with the secret, so publishing it as-is would slowly reveal the secret. Instead the signer only releases a response that lands in a safe range, and otherwise throws it away and retries (about 4–5 tries on average).
 
@@ -104,7 +114,7 @@ The fix is **rejection sampling**: the signer only releases $$\mathbf{z}$$ when 
 
 Conditioned on passing the test, the distribution of $$\mathbf{z}$$ is independent of the secret. This is the **Fiat-Shamir with Aborts** paradigm: the signer may abort and retry an attempt many times before it produces a publishable signature. The expected number of iterations is small, between 3.85 and 5.1 for the standardized parameters (FIPS 204, Table 1), but it is not fixed.
 
-![ML-DSA Fiat-Shamir with Aborts identification protocol]({{site.url_complet}}/assets/article/cryptographie/lattice/fiat-shamir-aborts-protocol.png)
+![Fiat-Shamir with Aborts: the signer commits to the high bits of w = Ay, hashes them with mu into c, answers z = y + c s1 or restarts, and the verifier checks the norm and hash]({{site.url_complet}}/assets/article/cryptographie/lattice/fiat-shamir-aborts-protocol.png)
 
 ML-DSA layers several engineering refinements on top of this core idea:
 
@@ -176,7 +186,7 @@ $$
 
 The activity diagram below traces one pass through the loop, including the three points at which the attempt can be discarded.
 
-![ML-DSA signing rejection sampling loop]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-dsa-signing-loop.png)
+![Signing loop: derive mu and the mask seed, then repeat mask, commitment, challenge and response until the z, r0 and hint checks pass, and encode the signature]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-dsa-signing-loop.png)
 
 ## Verification
 
@@ -214,7 +224,7 @@ $$
 
 The norm check confirms the response is short, and the hash equality confirms that the reconstructed commitment is consistent with the challenge that the signer hashed. The sequence diagram summarizes the exchange of derived values.
 
-![ML-DSA verification flow]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-dsa-verification.png)
+![Verification flow: decode the key and signature, regenerate A, recompute mu and c, rebuild w1 with UseHint, then check the norm of z and the challenge hash]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-dsa-verification.png)
 
 ## Parameter Sets and Sizes
 
@@ -279,21 +289,25 @@ where $$\mathsf{OID}$$ is the object identifier of the pre-hash function, such a
 
 ## Conclusion
 
-ML-DSA recasts the Schnorr signature over module lattices. Its security reduces to MLWE for key recovery and to SelfTargetMSIS for forgery, and it achieves SUF-CMA security against quantum adversaries. 
+ML-DSA recasts the Schnorr signature over module lattices. The body established five points about it:
 
-The signing algorithm follows the Fiat-Shamir with Aborts pattern: it samples a mask, forms a commitment, derives a challenge by hashing, computes a response, and uses rejection sampling to strip the secret-dependent bias before release, retrying until an attempt passes. 
+- Its security reduces to MLWE for key recovery and to SelfTargetMSIS for forgery, and it achieves SUF-CMA security against quantum adversaries.
+- The signing algorithm follows the Fiat-Shamir with Aborts pattern: it samples a mask, forms a commitment, derives a challenge by hashing, computes a response, and uses rejection sampling to strip the secret-dependent bias before release, retrying until an attempt passes.
+- Key compression and the verifier's hint keep the public key small while preserving exact verification.
+- The three parameter sets trade size for security category, and the choice between hedged and deterministic signing, together with the pure and pre-hash message formats, lets implementers match the scheme to their platform and threat model.
+- The main practical cost relative to elliptic-curve signatures is size: kilobyte-scale keys and signatures in place of the tens of bytes used today.
 
-Key compression and the verifier's hint keep the public key small while preserving exact verification. 
+The diagram summarises these points: the two hard problems, the signing loop with its retry, the compression that the hint corrects, and the implementer's choices with their cost in size.
 
-The three parameter sets trade size for security category, and the choice between hedged and deterministic signing, together with the pure and pre-hash message formats, lets implementers match the scheme to their platform and threat model. 
+![Summary of ML-DSA: MLWE and SelfTargetMSIS, the mask-challenge-response loop with rejection and retry, compression corrected by the hint, parameter, signing and format choices, kilobyte cost]({{site.url_complet}}/assets/article/cryptographie/lattice/ml-dsa-conclusion-summary-concept.png)
 
-The main practical cost relative to elliptic-curve signatures is size: kilobyte-scale keys and signatures in place of the tens of bytes used today.
-
-![ML-DSA FIPS 204 mindmap]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-06-29-ml-dsa-fips-204-post-quantum-signatures.png)
+![Mindmap of ML-DSA covering its context, the MLWE and SelfTargetMSIS problems, the ring and NTT, the construction, key generation, signing, verification and parameter sets]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-06-29-ml-dsa-fips-204-post-quantum-signatures.png)
 
 ## Annex
 
 ### Key Terms
+
+The table starts with the background the standard assumes, such as Shor's algorithm, LWE and SIS, then defines the objects of the construction (mask, commitment, challenge, hint) and the variants FIPS 204 defines.
 
 | Term | Definition |
 |------|------------|
@@ -352,6 +366,20 @@ Both variants derive the mask from $$\rho'' = \mathsf{H}(K \,\|\, rnd \,\|\, \mu
 
 With deterministic signing, every internal value is a fixed function of the key and message, so an attacker who can induce a hardware fault and observe the corrupted output can compare it against the known correct computation, which makes fault attacks and certain side-channel attacks easier. The fresh randomness in the hedged variant breaks that repeatability without weakening the mathematics, which is why FIPS 204 makes it the default and warns against deterministic signing on platforms exposed to physical attacks.
 
+## Gaps
+
+These points are not settled by the article or its sources, or come from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The prerequisites on lattices, nonce reuse in ECDSA and Schnorr, and side-channel and fault attacks come from general knowledge, not from FIPS 204. | A wrong background statement would mislead the reader before the body starts. | The [SIS article]({{site.url_complet}}/2025/04/23/short-integer-solution/), the [ECDSA overview]({{site.url_complet}}/2024/10/23/ecdsa-overview/) and a textbook treatment of side channels; the centred representative and infinity norm are defined in [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), Section 2.3. |
+| The statement that ML-DSA is the recommended general-purpose post-quantum signature cites no NIST document. NIST's announcement of the three standards supports it: FIPS 204 is "intended as the primary standard for protecting digital signatures", and SLH-DSA is "intended as a backup method in case ML-DSA proves vulnerable". FIPS 204 itself makes no such recommendation. | A recommendation needs its issuer and date, since guidance changes as new standards appear. | NIST, [NIST Releases First 3 Finalized Post-Quantum Encryption Standards](https://www.nist.gov/news-events/news/2024/08/nist-releases-first-3-finalized-post-quantum-encryption-standards), 13 August 2024, updated 29 August 2025, accessed 2026-12-29. |
+| The body says ML-DSA is designed to be SUF-CMA, while the Conclusion says it achieves SUF-CMA against quantum adversaries; the security proof is not discussed. FIPS 204 Section 3.1 uses the weaker wording: ML-DSA "is designed to be" SUF-CMA, and "it is expected" that an adversary cannot create additional valid signatures. | The strength of the guarantee depends on the reduction from SelfTargetMSIS and MLWE and on its model, which the article does not describe. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), Sections 3.1 and 3.2 and the papers they cite, and the security analysis in the [CRYSTALS-Dilithium specification](https://pq-crystals.org/dilithium/). |
+| The article does not say how the parameter sets were matched to categories 2, 3 and 5. | The category claim rests on concrete lattice-reduction cost estimates, not on the table of parameters alone. | The concrete security estimates in the [CRYSTALS-Dilithium specification](https://pq-crystals.org/dilithium/). |
+| The signing loop is described as unbounded, with only its expected number of iterations. FIPS 204 Appendix C says an implementation that caps the loop "shall not use a limit lower than" Table 3, which gives 814 iterations for ML-DSA.Sign_internal. | An implementation that caps the loop must not set the cap too low, or it will reject valid signing attempts. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), Appendix C (Loop Bounds), Table 3. |
+| HashML-DSA is shown with three example pre-hash functions. FIPS 204 has no closed list either: Algorithm 4 gives the OIDs of SHA-256, SHA-512 and SHAKE128 and adds that HashML-DSA "may be used with other hash functions or XOFs", provided the digest offers at least $$\lambda$$ bits of collision and second-preimage strength. SHA-256, with 128 bits of collision strength, therefore only fits ML-DSA-44. | Two parties must agree on the pre-hash function and its OID to interoperate, and a short digest lowers the security of ML-DSA-65 and ML-DSA-87. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), Sections 5.4 and 5.4.1, Algorithm 4. |
+| Side-channel protection of an implementation (constant-time arithmetic, protection of intermediate values) is mentioned only for deterministic signing. | A leaky implementation can expose the key even when the underlying lattice problems stay hard. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), Section 3.6 (Additional Requirements), and the [ML-DSA in Rust article]({{site.url_complet}}/2026/08/25/ml-dsa-rust-implementation-quantus/) for one implementation. |
+
 ## References
 
 - [FIPS 204 — Module-Lattice-Based Digital Signature Standard](https://doi.org/10.6028/NIST.FIPS.204)
@@ -375,3 +403,4 @@ With deterministic signing, every internal value is a fixed function of the key 
 - [Post-Quantum Migration Deadlines by Country - What Each Issuer Requires and When]({{site.url_complet}}/2026/12/04/post-quantum-migration-deadlines-by-country/)
 - [From Post-Quantum Deadlines to a Migration Roadmap - Inventory, Hybrids, Parameter Sets and Suppliers]({{site.url_complet}}/2026/12/04/post-quantum-migration-roadmap-inventory-hybrids-suppliers/)
 - [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)
+- [Lattice-Based Cryptography - The Short Integer Solution (SIS) Problem]({{site.url_complet}}/2025/04/23/short-integer-solution/)

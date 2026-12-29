@@ -2,14 +2,15 @@
 layout: post
 title: "Zero-Knowledge Proof Failures in Cross-Chain Bridges — Exploits, Vulnerabilities, and Bug Bounties"
 date: 2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security ZKP defi
 tags: zkp zero-knowledge-proof cross-chain bridge exploit bug-bounty rollup
-description: An analysis of security incidents in ZK-rollup bridges from 2023 to 2026, covering confirmed exploits, circuit-level vulnerability disclosures, and bug bounties targeting ZK withdrawal and settlement mechanisms.
+description: Confirmed exploits, circuit-level disclosures and bug bounties in ZK-rollup bridges from 2023 to 2026, with the bridge layer that failed in each case.
 image: /assets/article/blockchain/zkp/2026-06-19-zkp-cross-chain-bridge-hacks-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 ZK-rollup bridges are the settlement mechanism through which layer-2 (L2) transactions become final on layer-1 (L1). Unlike optimistic bridges, which use fraud proofs and a challenge window, ZK-rollup bridges use cryptographic proofs to assert the validity of state transitions on-chain. When these proofs are accepted by the L1 verifier, funds move. This article examines the confirmed exploits, disclosed vulnerabilities, and bug bounties that have targeted the ZK proof and settlement components of cross-chain ZK bridges from 2023 to 2026.
@@ -17,6 +18,18 @@ ZK-rollup bridges are the settlement mechanism through which layer-2 (L2) transa
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills.
 
 [TOC]
+
+## What you need to know first
+
+The incidents below assume a few mechanisms of ZK proof systems and rollup contracts that the article uses without deriving them.
+
+- **Arithmetic circuit, witness and constraints.** A ZK proof shows that a set of private values, the witness, satisfies a list of equations, the constraints, of a circuit. A witness variable that no constraint mentions can take any value, which is what "under-constrained" means in every circuit bug below. The [zk-SNARK overview]({{site.url_complet}}/2025/07/29/zk-snark-overview/) covers the circuit-to-proof pipeline.
+- **Public inputs.** The values the on-chain verifier checks the proof against. The proof says nothing about any other calldata field, so a parameter that drives L1 logic but is not a public input is not covered by the proof.
+- **Soundness.** The property that a false statement cannot obtain an accepted proof, except with negligible probability. A missing constraint does not break the proof system; it changes the statement being proven, so a "valid" proof can describe an invalid state.
+- **Field elements, limbs and range checks.** Circuits compute in a prime field, here BN254, whose elements are smaller than the 256-bit words of an EVM-style machine. Larger values are split into smaller pieces (limbs), and each limb needs a range check so the pieces cannot recombine into a different number.
+- **Sequencer and prover.** The sequencer orders L2 transactions into batches; the prover produces the proof for each batch. In the systems below both are run by the operator, which is why several bugs needed control of that backend to exploit.
+- **Emergency exit (Exodus Mode).** A fallback path that lets each user withdraw on L1 by proving their own balance against the state root of the last verified L2 block, without the operator. It runs rarely, which matters for the ZKSwap case.
+- **Upgradeable proxy.** A contract that forwards calls with `delegatecall` to a replaceable implementation contract; whoever controls the upgrade path controls the code. See [Programming proxy contracts with OpenZeppelin]({{site.url_complet}}/2022/10/31/proxy-contract-summary/).
 
 ## How ZK-Rollup Bridges Work
 
@@ -52,6 +65,8 @@ This article documents incidents in which one of these layers failed.
 ---
 
 ## Summary Table
+
+The table lists the six incidents with their date, the loss or value at risk, and the bridge layer that failed.
 
 | # | Protocol | Date | Loss / At Risk | Layer of Failure |
 |---|----------|------|----------------|-----------------|
@@ -308,10 +323,10 @@ where $$T$$ is `total_input`, $$O_a$$ and $$O_b$$ are `bridge_output_a` and `bri
 
 Two constraint failures in the TurboPlonk circuit combined into a multiple-spend vulnerability:
 
-**Failure 1 — Limb width too wide:**  
+**Failure 1: limb width too wide.**  
 `limbs[3].create_range_constraint(68)` applied a 68-bit range check to the top limb of the decomposed value. Given the actual maximum of `user_output` relative to `total_input` and `MAX_INPUT_BITS`, the correct bound was significantly narrower. This left room for limb values that summed beyond the true maximum.
 
-**Failure 2 — Remainder unconstrained:**  
+**Failure 2: remainder unconstrained.**  
 The `remainder` variable was computed but had no range constraint. No constraint enforced `remainder < bridge_output_b`. A malicious sequencer could choose any `remainder` value, and the proportional formula would accept a correspondingly inflated `user_output` (up to `total_input`) without the proof failing.
 
 ```
@@ -398,7 +413,52 @@ These incidents show that a correct ZK proof is a necessary but insufficient con
 
 The disclosed vulnerabilities demonstrate that production ZK bridge circuits contain exploitable soundness errors, and that bug bounty programs are a functional mechanism for finding them before exploitation. Three circuit bugs were fixed before exploitation: the Aztec Connect claim proof, the zkSync Era RAM permutation and the zkSync Lite mantissa. Together they covered an at-risk value exceeding $1.9$B.
 
-![ZK Bridge Security mindmap]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-cross-chain-bridge-hacks-mindmap.png)
+The diagram summarises these claims: a valid proof is not enough on its own, the two cases that show it, the rule that follows, and what the bug bounties caught.
+
+```mermaid
+flowchart TD
+    Q["Is a valid ZK proof enough to secure a bridge?"]
+    Q --> N["No: necessary but insufficient"]
+    N --> A["Aztec Connect, June 2026: the proof did not commit to numRealTxs"]
+    N --> E["zkSync Era RAM permutation: upper bits of withdrawal amounts unconstrained"]
+    A --> R["Rule: the proof must commit to every parameter that moves funds on L1"]
+    E --> R
+    Q --> L["Each layer of a ZK bridge has failed in production"]
+    L --> B["Bug bounties found three circuit bugs before exploitation"]
+    B --> B1["Aztec Connect claim proof"]
+    B --> B2["zkSync Era RAM permutation"]
+    B --> B3["zkSync Lite mantissa"]
+    B --> V["At-risk value above 1.9 billion dollars"]
+```
+
+![Mindmap of ZK bridge security covering the three confirmed exploits, the three disclosed bugs with their bounties, and the attack surface by circuit, settlement and lifecycle layer]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-cross-chain-bridge-hacks-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms the incident write-ups rely on, from the general ZK vocabulary to the names specific to these systems.
+
+| Term | Definition |
+|------|------------|
+| **ZK-rollup bridge** | The L1 contract set that accepts L2 batches with a validity proof and releases funds on L1 once the proof verifies. |
+| **Validity proof** | A ZK proof that a batch of L2 transactions is a valid state transition, checked on L1 instead of waiting for a fraud-proof challenge window. |
+| **Verifier contract** | The L1 contract that checks a proof against its public inputs and returns accept or reject. |
+| **Public input** | A value the verifier checks the proof against; calldata outside the public inputs is not bound by the proof. |
+| **Circuit** | The set of constraints that encodes the statement a proof attests to, such as "this batch is valid". |
+| **Witness** | The private values a prover assigns to the circuit's variables when generating a proof. |
+| **Constraint** | An equation over circuit variables that every accepted proof must satisfy. |
+| **Under-constrained witness** | A witness variable whose value no constraint fixes, so a prover can choose it freely and still produce an accepted proof. |
+| **Soundness** | The guarantee that a false statement cannot obtain an accepted proof except with negligible probability. |
+| **Range constraint** | A constraint that bounds a variable to a number of bits, such as the 68-bit check on the top limb in the Aztec claim proof. |
+| **Limb** | One of the smaller pieces a large value is split into so that it fits the proof system's field. |
+| **`LinearCombination`** | A zkSync Era circuit object holding a weighted sum of variables; it constrains nothing until it is enforced, for example with `enforce_zero`. |
+| **`AllocatedNum::alloc()`** | The `franklin-crypto` call that creates a witness variable with no constraint on its value. |
+| **Exodus Mode** | ZKSwap's emergency path letting users prove an L2 balance and withdraw it on L1 without the batch mechanism. |
+| **`numRealTxs`** | The Aztec Connect calldata parameter that bounded the L1 settlement loop and was not a public input of the proof. |
+| **Sequencer** | The operator component that orders L2 transactions into batches. |
+| **Prover backend** | The software that computes witnesses and proofs; the zkSync Era PoC modified it to substitute forged high bits. |
+| **TVL** | Total value locked, the value held by a protocol's contracts and therefore exposed to a bug. |
 
 ## Frequently Asked Questions
 
@@ -456,6 +516,22 @@ The dormant period does not reduce exploit risk; it often increases it, because:
 
 The correct practice for a deprecated ZK bridge is to pause the contract, drain user funds to individual claimants or a safe multisig, and document a final state root. Leaving a dormant bridge on-chain with user funds is operationally equivalent to maintaining the full attack surface without the corresponding oversight.
 
+## Gaps
+
+The points below are open in the article's sources or rest on sources the article does not link; check them before relying on the figures.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The specific ZKSpace proxy vulnerability is unknown, and the only source is a news article | The article classes ZKSpace as a proxy-layer failure without a post-mortem to confirm it | Any later ZKSpace or security-firm write-up; the current source is [ainvest.com](https://www.ainvest.com/news/zkspace-proxy-contract-exploited-4-million-stolen-2507/) |
+| The Aztec Connect claim proof bug (bounty, TVL, fix dates, 68-bit limb) is cited to a HackMD write-up and an Immunefi review without links | Incident 6 and its row in the summary table rest on sources a reader cannot open from the article | Find and link the HackMD write-up by lucash-dev and Immunefi's Aztec multiple-spend bugfix review (URLs not known here) |
+| The Aztec Connect June 2026 figures ($2.28$M total, $2.19$M on day 1, ~$88$K on day 2, laundering status) | The SlowMist title gives $2.19$M, and the laundering status changes over time | [SlowMist analysis](https://slowmist.medium.com/analysis-of-the-2-19-million-asset-theft-from-aztec-connect-d867c59b1fc6) and [Rekt News](https://rekt.news/aztec-connect-rekt), with the date of the status |
+| The `verifyExitProof()` listing is a reconstruction, not the deployed source | Blockaid shows the deployed function in `VerifierExit.sol` as `verifyExitProof(bytes32 _rootHash, uint32 _accountId, address _owner, uint16 _tokenId, uint128 _amount, uint256[] calldata _proof) external view returns (bool)`: `return true;` first, then a SHA-256 commitment over the five leaf fields, `getVkExit()` and `verify(proof, vk)`. The listing here (a `storedBlockInfo` argument and a per-token key) and the companion hacks article's `(proof, publicInput)` version both differ from it | [Blockaid, "How ZKSwap's $5$M Exploit Could've Been Prevented with Onchain Monitoring"](https://www.blockaid.io/blog/how-zkswaps-5m-exploit-couldve-been-prevented-with-onchain-monitoring) (2025-07-23, accessed 2026-12-29) |
+| Incident 4 gives "Reported: September 15, 2023 (disclosure published September 19, 2023)" | ChainLight found the bug on 15 September 2023 and reported it to Matter Labs on 19 September; its public write-up came later. The companion hacks article has these dates right. ChainLight's page answered with a bot challenge, so the dates come from a report quoting it, which also calls the 50,000 USDC the first bounty for a zkSync Era circuit bug | [ChainCatcher, "ChainLight received a $50,000$ bounty from Matter Labs"](https://www.chaincatcher.com/en/article/2105177) (2023-11-03, accessed 2026-12-29), quoting [ChainLight's write-up](https://blog.chainlight.io/uncovering-a-zk-evm-soundness-bug-in-zksync-era-f3bc1b2a66d8) |
+| Aztec's sequencer shutdown (March 31, 2024) and deposit closure (March 2023), and the mindmap's "Deprecated 3 years" | The documentation confirms deposits stopped on 21 March 2023 and the sequencer ran until 31 March 2024. By June 2026 that is about three years and three months since deposits closed but about two years and two months since the sequencer stopped, which is what the body's "more than two years earlier" counts | [Aztec Connect sunset, Aztec documentation](https://docs.aztec.network/aztec_connect_sunset) (undated, accessed 2026-12-29) |
+| That decentralised prover networks make backend-dependent bugs more exploitable | An inference in the article, not a claim from the cited sources | The zkSync prover decentralisation plans (not cited here) |
+| The "ZK circuit soundness (undiscovered in prod)" row of the comparison table lists ZKSwap and Aztec Connect, which the article says were not circuit bugs | The row label and its footnotes disagree, which affects the loss totals by failure mode | Re-read the classification against incidents 1 and 2 |
+| The background in "What you need to know first" (field sizes, Exodus Mode, sequencer and prover roles, proxies) comes from general knowledge | It was added in a later revision without a source | A ZK-rollup reference such as the zkSync or ZKSwap documentation |
+
 ## References
 
 - [Aztec Connect Exploit Analysis — SlowMist](https://slowmist.medium.com/analysis-of-the-2-19-million-asset-theft-from-aztec-connect-d867c59b1fc6)
@@ -474,3 +550,6 @@ The correct practice for a deprecated ZK bridge is to pause the contract, drain 
 - [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
 - [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
 - [Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
+- [Zero-Knowledge Proof Hacks — A Documented Record of Exploits and Vulnerabilities (2023–2026)]({{site.url_complet}}/2026/06/19/zkp-hacks-history/)
+- [Programming proxy contracts with OpenZeppelin | Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
+- [How Zero-Knowledge Proofs Get Hacked — Explained for a 10-Year-Old]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)

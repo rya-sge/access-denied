@@ -1,0 +1,34 @@
+@startuml
+title Where first-loss capital sits: at the endpoint or along the attack graph
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEE8D5
+  BorderColor #657B83
+  FontColor #073642
+}
+skinparam ArrowColor #657B83
+
+rectangle "Composable incident:\ncause upstream (bridge, signer, oracle),\nloss lands at the lending endpoint" as Q #FFD9B3
+
+rectangle "Endpoint insurance:\njunior pools and first-loss\ntranches at each protocol" as E1
+rectangle "Backstops the destination;\nshared factors stay uninsured\n(tragedy of the commons)" as E2
+rectangle "Costly and poorly targeted:\nevery asset covered against\nevery incident" as E3
+
+rectangle "Attack-graph coverage:\ncapital placed on factors\nalong the attack path" as G1
+rectangle "Attribute each loss to factors\nby their share of the malicious flow\n(L_i = f_i * L)" as G2
+rectangle "Allocate a fixed budget B\nby optimisation" as G3
+rectangle "Capital matched to risk;\nno endpoint over-provisioning" as G4
+rectangle "Per-path, CDS-like instruments\nthat are easier to price" as G5
+rectangle "Formal guarantees on which\ncompositions are safe" as G6
+
+Q --> E1 : insure where\nthe loss lands
+E1 --> E2
+E2 --> E3
+Q --> G1 : insure where\nthe risk moves
+G1 --> G2
+G2 --> G3
+G3 --> G4
+G4 --> G5
+G5 --> G6
+@enduml

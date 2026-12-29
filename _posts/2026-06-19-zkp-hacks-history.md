@@ -2,14 +2,15 @@
 layout: post
 title: "Zero-Knowledge Proof Hacks — A Documented Record of Exploits and Vulnerabilities (2023–2026)"
 date: 2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi ZKP
 tags: zkp zero-knowledge-proof exploit hack vulnerability bug-bounty
-description: A chronological record of confirmed hacks, disclosed vulnerabilities, and bug bounties in zero-knowledge proof protocols from 2023 to 2026, with technical root cause analysis for each incident.
+description: Confirmed hacks, disclosed vulnerabilities and bug bounties in zero-knowledge proof systems from 2023 to 2026, with the technical root cause of each one.
 image: /assets/article/blockchain/zkp/2026-06-19-zkp-hacks-history-mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 Zero-knowledge proof (ZKP) systems have been deployed in production with billions of dollars in TVL since 2021. As adoption has grown, so has the number of security incidents touching ZK cryptography directly or ZK-rollup infrastructure. This article documents the confirmed exploits, disclosed vulnerabilities, and notable bug bounties from 2023 to 2026, organized chronologically with technical root cause analysis.
@@ -18,13 +19,25 @@ Zero-knowledge proof (ZKP) systems have been deployed in production with billion
 
 [TOC]
 
+## What you need to know first
+
+The incident write-ups use a handful of proof-system mechanisms without deriving them; each is recalled here in a few sentences.
+
+- **Circuit, witness and constraints.** A ZK proof shows that private values, the witness, satisfy the equations of a circuit. A witness variable that no equation fixes can take any value, and the proof still verifies; incidents 1 to 3 are of this kind. The [zk-SNARK overview]({{site.url_complet}}/2025/07/29/zk-snark-overview/) walks through the pipeline.
+- **Fiat-Shamir transform and transcript.** An interactive proof becomes non-interactive when the verifier's random challenges are replaced by a hash of everything sent so far, the transcript. If a prover-controlled value is left out of that hash, the prover can choose it after seeing the challenge and fit a false statement to it; incidents 12 to 14 are of this kind.
+- **Groth16 trusted setup and verification key.** Groth16 needs a per-circuit setup whose secret randomness produces the verification key, including the elements written $$\gamma$$ and $$\delta$$. Skipping the contribution step leaves default values in the key, which is what Veil Cash and FoomCash deployed.
+- **Pedersen commitments and range proofs.** A [Pedersen commitment]({{site.url_complet}}/2025/11/22/pedersen-commitment/) hides an amount while letting others add commitments together. A range proof, such as a [Bulletproof]({{site.url_complet}}/2024/08/13/bulletproof-zero-knowledge-proof/), shows the hidden amount lies in an allowed interval, so a negative or wrapped-around value cannot create money; the Haven Protocol entry depends on this.
+- **ZK-rollup settlement.** A ZK-rollup posts batches to L1 with a validity proof, and the L1 contract releases funds only for what the proof's public inputs cover. The companion article on [ZK bridge failures]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/) details incidents 5, 9 and 10 from that angle.
+- **Confidential transfers on Solana.** Token-2022's confidential-transfer extension keeps balances encrypted, and a native program, the ZK ElGamal Proof program, checks the proofs that accompany each transfer.
+- **Accumulator inflation.** A lending pool that tracks interest in an accumulator can be skewed when a market starts empty and accepts donations; rounding on small deposits then favours the attacker. zkLend's loss came from this, not from any proof.
+
 ## Scope and Classification
 
 Incidents are grouped into three categories:
 
-- **Part I — Direct ZK Cryptography Exploits:** the vulnerability resided in the ZK proof system (circuit, verification key, proof transcript, settlement boundary).
-- **Part II — ZK-Rollup Protocol Exploits:** the bug was in surrounding contract logic rather than the proof itself, but ZK infrastructure was integral to the attack surface.
-- **Part III — Disclosed Vulnerabilities (No Exploitation):** responsibly disclosed, patched before exploitation, and in several cases rewarded with a bug bounty.
+- **Part I, Direct ZK Cryptography Exploits:** the vulnerability resided in the ZK proof system (circuit, verification key, proof transcript, settlement boundary).
+- **Part II, ZK-Rollup Protocol Exploits:** the bug was in surrounding contract logic rather than the proof itself, but ZK infrastructure was integral to the attack surface.
+- **Part III, Disclosed Vulnerabilities (No Exploitation):** responsibly disclosed, patched before exploitation, and in several cases rewarded with a bug bounty.
 
 The **ZK Bug?** column in the summary table uses three values:
 
@@ -35,6 +48,8 @@ The **ZK Bug?** column in the summary table uses three values:
 ---
 
 ## Summary Table
+
+The table lists the fifteen incidents with their date, the loss or value at risk, the failure class, and whether the proof system itself was at fault.
 
 | # | Protocol | Date | Loss / Risk | Category | ZK Bug? |
 |---|----------|------|-------------|----------|---------|
@@ -396,7 +411,59 @@ Detection occurred within 24 hours via Socket's supply chain monitoring. This in
 
 Across the 15 incidents documented here, eight involved a direct vulnerability in the ZK proof system: trusted setup, Fiat-Shamir binding, circuit soundness, proof verification bypass or settlement boundary. The remaining seven involved the surrounding protocol infrastructure on ZK chains or ecosystems. The total value lost in confirmed exploits is approximately $19$M at the application layer, with an additional $1.9$B+ in peak at-risk TVL for the three largest disclosed vulnerabilities.
 
-![ZKP hacks 2023–2026 mindmap]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-hacks-history-mindmap.png)
+The patterns section supports five points that hold across the record:
+
+- Trusted setup failures happen at deployment: Veil Cash and FoomCash shipped Groth16 verification keys with $$\gamma = \delta = G_{2,\text{gen}}$$ because the ceremony step never ran, and standard Solidity audits do not inspect deployed verification keys.
+- Fiat-Shamir binding errors recur independently: SnarkJS, gnark and Dusk in 2022, Solana's ZK ElGamal program twice in 2025, and six zkVMs in 2025 and 2026, each time with a prover-controlled value missing from the transcript.
+- Under-constrained witnesses are silent in code review: the Aztec Connect claim proof, the zkSync Era RAM permutation and the zkSync Lite mantissa all accepted proofs for values no constraint fixed.
+- Deprecated contracts remain exploitable: immutable contracts on Ethereum do not expire, and Aztec Connect was drained in June 2026 while deprecated and inactive.
+- ZK branding does not imply ZK security: zkLend's $9.57$M precision loss and ZKSpace's proxy exploit did not touch any proof system, and the dYdX package compromise was a supply-chain attack.
+
+The diagram groups the incidents by where the failure sat and the pattern each one illustrates.
+
+```mermaid
+flowchart LR
+    I["15 incidents, 2023 to 2026"]
+    I --> D["Failure in the ZK proof system"]
+    I --> S["Failure outside any proof system"]
+    D --> T["Trusted setup step skipped: Veil Cash, FoomCash"]
+    D --> F["Value missing from the Fiat-Shamir transcript: Solana ZK ElGamal twice, six zkVMs"]
+    D --> U["Under-constrained witness: Aztec claim proof, zkSync Era, zkSync Lite"]
+    D --> V["Verification bypassed or settlement unbound: ZKSwap, HermesVault, Aztec Connect"]
+    S --> Z["ZK branding without ZK security: zkLend, ZKSpace"]
+    S --> SC["Package supply chain: dYdX"]
+    V --> DEP["Deprecated contracts stay exploitable"]
+```
+
+![Mindmap of the ZKP hacks from 2023 to 2026, grouped into direct ZK exploits, ZK-chain contract bugs, and disclosed bugs with bounties, with the failure class and loss of each incident]({{site.url_complet}}/assets/article/blockchain/zkp/2026-06-19-zkp-hacks-history-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms used across the fifteen incident write-ups, starting with general proof-system vocabulary.
+
+| Term | Definition |
+|------|------------|
+| **Circuit** | The set of constraints encoding the statement a ZK proof attests to. |
+| **Witness** | The private values a prover assigns to the circuit's variables. |
+| **Under-constrained witness** | A witness variable no constraint fixes, so a prover can choose it and still produce an accepted proof. |
+| **Range constraint** | A constraint bounding a variable to a number of bits, such as the 68-bit check on the top limb in the Aztec claim proof. |
+| **R1CS** | Rank-1 constraint system, the constraint format in which `AllocatedNum::alloc()` adds a variable with no constraint on it. |
+| **Fiat-Shamir transform** | Replacing a verifier's random challenges with a hash of the proof transcript, which makes an interactive proof non-interactive. |
+| **Transcript** | The sequence of values hashed to derive each challenge; every prover-controlled value must be in it before the challenge is derived. |
+| **Frozen Heart** | Trail of Bits' 2022 name for Fiat-Shamir transcript omissions, found in SnarkJS, gnark and Dusk Network's Plonk. |
+| **Groth16** | A pairing-based SNARK whose verification key comes from a per-circuit trusted setup. |
+| **Trusted setup** | The ceremony that generates a proof system's parameters from secret randomness that must then be discarded. |
+| **Verification key** | The public parameters an on-chain verifier uses to check proofs; for Groth16 it includes $$\gamma$$ and $$\delta$$. |
+| **Pedersen commitment** | A commitment $$C = v \cdot G + r \cdot H$$ that hides an amount $$v$$ with a blinding value $$r$$. |
+| **Bulletproof range proof** | A proof that a committed amount lies in $$[0, 2^{64})$$, used by Monero-derived chains such as Haven to prevent inflation. |
+| **ZK ElGamal Proof program** | Solana's native program that verifies the proofs behind Token-2022 confidential transfers. |
+| **zkVM** | A virtual machine whose execution is proven with a ZK proof, such as Jolt, Nexus or Ceno in the OtterSec disclosures. |
+| **Exodus Mode** | ZKSwap's emergency exit path, whose verifier returned `true` without checking the proof. |
+| **`numRealTxs`** | The Aztec Connect calldata parameter that bounded the L1 settlement loop and was not bound by the proof. |
+| **Accumulator** | zkLend's `lending_accumulator`, the interest index the attacker inflated to exploit rounding. |
+| **Supply-chain attack** | Compromising a dependency, here dYdX's npm and PyPI packages, to reach the software that uses it. |
 
 ## Frequently Asked Questions
 
@@ -442,6 +509,28 @@ No. Bulletproofs as a cryptographic construction are secure under the discrete l
 
 Specifically, the consensus validation did not correctly enforce that all committed transaction amounts fell within the valid range $$[0, 2^{64})$$. A valid Bulletproof range proof guarantees that the committed value lies in the range only if the verifier correctly enforces all proof components. If the enforcement logic has a gap, transactions with amounts outside the range may pass validation even though the proof system itself is sound.
 
+## Gaps
+
+Several entries rest on a single database line or on sources the article names without linking, and some totals do not add up; these are the points to check.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The Haven Protocol entry (date, unlimited mint, modular wrap-around mechanism) rests only on a database entry | The wrap-around explanation is not given in any cited source, and no Haven post-mortem is linked | The Haven Protocol entry of the [SlowMist Hacked database](https://hacked.slowmist.io/) and any Haven post-mortem (not opened for this pass) |
+| HermesVault's key-reset mechanism is undisclosed | The article lists three possible paths (governance, upgrade, parameter mutation) without a source for any | The HermesVault entry of the [SlowMist Hacked database](https://hacked.slowmist.io/) and any HermesVault statement |
+| The Conclusion's counts and total: "eight" direct ZK incidents and "seven" others, and about $19$M lost | The summary table marks twelve incidents ✅, and the listed losses add up to about $21$M (FoomCash net) or $23$M (gross) | Recount from the summary table and restate the classification rule used for the Conclusion |
+| The Aztec Connect claim proof bug is cited to a HackMD write-up and an Immunefi review without links | Incident 1 (bounty, TVL, fix dates, limb widths) cannot be checked from the article | Find and link the HackMD write-up by lucash-dev and Immunefi's Aztec multiple-spend bugfix review (URLs not known here) |
+| The "under-constrained witness" pattern names the Aztec claim proof, whose body describes a too-wide range check and an unbounded remainder rather than `AllocatedNum::alloc()` or an unenforced `LinearCombination` | The pattern's "single footprint" claim may cover only two of the three bugs | Incident 1 against the HackMD write-up, incidents 2 and 3 against [ChainLight](https://blog.chainlight.io/uncovering-a-zk-evm-soundness-bug-in-zksync-era-f3bc1b2a66d8) and [Immunefi](https://medium.com/immunefi/zksync-insufficient-proof-verification-bugfix-review-dcd57944d0e2) |
+| Veil Cash: the verifier is said to degenerate "when $$\gamma = 1$$" after stating $$\gamma = \delta = G_{2,\text{gen}}$$, and Rekt's "first confirmed live exploit of ZK cryptography" | The forgery works because $$\gamma$$ and $$\delta$$ are equal and public, not because either is "1": with $$\gamma = \delta$$ the last two pairings combine into $$e(L + C, \gamma)$$, so choosing $$C = -L$$ for any public input $$L$$, $$A = \alpha$$ and $$B = \beta$$ (both printed in the verification key) satisfies the check with no witness. "$$\gamma = 1$$" is shorthand for the discrete logarithm of the generator. The "first" claim is Rekt's own | Groth16's verification equation in [Groth, "On the Size of Pairing-Based Non-Interactive Arguments" (EUROCRYPT 2016, ePrint 2016/260)](https://eprint.iacr.org/2016/260) (2016, not opened for this review), and [Rekt News, "Default Settings"](https://rekt.news/default-settings) (2026-03-06, accessed 2026-12-29) |
+| The FAQ says the Veil Cash post-mortem the FoomCash attackers read "was published by Rekt News six days before the FoomCash attack" | Rekt's two articles came after both attacks (4 and 6 March 2026). The write-up Rekt points to is CoinsBench's analysis of the Veil Cash exploit, whose date Rekt does not give; Rekt says someone read it and scaled the attack up, without naming who; "six days" is the gap between the two attacks (20 and 26 February) | [Rekt News, "The Unfinished Proof"](https://rekt.news/the-unfinished-proof) (2026-03-04, accessed 2026-12-29) and the CoinsBench analysis it links |
+| Trail of Bits' 2022 "Frozen Heart" disclosures are named without a link | The recurrence pattern dates the bug class from them. Trail of Bits disclosed the class in seven repositories (SnarkJS, gnark and Dusk's PLONK among them) and states that it did not discover it, crediting Bernhard, Pereira and Warinschi | [Trail of Bits, "Coordinated disclosure of vulnerabilities affecting Girault, Bulletproofs, and PlonK"](https://blog.trailofbits.com/2022/04/13/part-1-coordinated-disclosure-of-vulnerabilities-affecting-girault-bulletproofs-and-plonk/) (2022-04-13, accessed 2026-12-29) |
+| The Solana bug #1 bounty is "undisclosed" and the patch versions come from the post-mortem | The amounts in the bounty FAQ treat both Solana disclosures as unquantified | [Solana post-mortem, May 2025](https://solana.com/news/post-mortem-may-2-2025) and [June 2025](https://solana.com/news/post-mortem-june-25-2025) |
+| The background in "What you need to know first" (Fiat-Shamir, Groth16 setup, Pedersen and range proofs, Token-2022, accumulator inflation) comes from general knowledge | It was added in a later revision without a source | The site's zk-SNARK, Pedersen commitment and Bulletproof articles, and the [Solana post-mortem, May 2025](https://solana.com/news/post-mortem-may-2-2025) for Token-2022 |
+| Incident 15 gives the dYdX target as "dYdX v4 (StarkWare ZK-rollup backend)" | dYdX v4 is a sovereign chain built with the Cosmos SDK and CometBFT, with no proof system in its trust model; only the earlier dYdX v3 settled on StarkEx. The incident is a supply-chain attack on a non-ZK protocol | [dydxprotocol/v4-chain README](https://github.com/dydxprotocol/v4-chain) (undated, accessed 2026-12-29) |
+| The `verifyExitProof(bytes calldata proof, uint256[] calldata publicInput)` listing in incident 5 is a reconstruction | Blockaid shows the deployed function in `VerifierExit.sol` as `verifyExitProof(bytes32 _rootHash, uint32 _accountId, address _owner, uint16 _tokenId, uint128 _amount, uint256[] calldata _proof) external view returns (bool)`, opening with `return true;` before a SHA-256 commitment, `getVkExit()` and `verify(proof, vk)`. The companion bridge article shows a third, also reconstructed, signature | [Blockaid, "How ZKSwap's $5$M Exploit Could've Been Prevented with Onchain Monitoring"](https://www.blockaid.io/blog/how-zkswaps-5m-exploit-couldve-been-prevented-with-onchain-monitoring) (2025-07-23, accessed 2026-12-29) |
+| Aztec Connect is called "inactive for three years" (incident 9 and the FAQ), and the Patterns section says the September 2023 claim-proof bug also hit a protocol "inactive for an extended period" | Aztec Connect stopped taking deposits on 21 March 2023 and kept its sequencer running until 31 March 2024. In June 2026 that is about three years and three months after deposits closed but about two years and two months after the sequencer stopped; in September 2023 the sequencer was still running, so the claim-proof bug did not target a dormant system | [Aztec Connect sunset, Aztec documentation](https://docs.aztec.network/aztec_connect_sunset) (undated, accessed 2026-12-29) |
+| Solana bug #2 is dated "approximately 60 days after Bug #1 was patched" | Bug #1 was patched on 18 April 2025 and bug #2 reported on 10 June 2025, 53 days later; "within 60 days" is right, "approximately 60" overstates it | [Solana post-mortem, May 2025](https://solana.com/news/post-mortem-may-2-2025) (2025-05-02, accessed 2026-12-12) and [June 2025](https://solana.com/news/post-mortem-june-25-2025) (2025-06-25, accessed 2026-12-13) |
+| Incident 14 calls all six OtterSec targets "zkVM implementations" | OtterSec's own write-up describes Expander as a GKR-based proof system for arithmetic circuits and Binius64 as a proof system for binary fields, so four of the six are zkVMs | [OtterSec, "Unfaithful claims: breaking 6 zkVMs"](https://osec.io/blog/2026-03-03-zkvms-unfaithful-claims/) (2026-03-03, accessed 2026-12-29) |
+
 ## References
 
 - Aztec Connect claim proof bug write-up (HackMD) and Aztec multiple-spend bugfix review (Immunefi), September–October 2023
@@ -463,3 +552,6 @@ Specifically, the consensus validation did not correctly enforce that all commit
 
 - [Zero-Knowledge Proof Vulnerabilities — A Technical Classification of Soundness, Completeness, and Protocol Failures]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
 - [Zero-Knowledge Proof Failures in Cross-Chain Bridges — Exploits, Vulnerabilities, and Bug Bounties]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/)
+- [How Zero-Knowledge Proofs Get Hacked — Explained for a 10-Year-Old]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)
+- [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
+- [Crypto Hacks of 2026 So Far - January to September, from Truebit to Bitget]({{site.url_complet}}/2026/10/07/crypto-hacks-2026-year-to-date/)

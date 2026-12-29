@@ -1,0 +1,45 @@
+@startuml
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam component {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+title From proposal to enactment under CIP-1694
+
+rectangle "Proposal\n(one of seven action types,\nrefundable deposit)" as P
+
+package "Three bodies, a different mix per type" {
+  [Constitutional Committee\nrules on constitutionality] as CC
+  [DReps\nvote for delegating ADA holders] as DR
+  [SPOs\nhard forks, no-confidence,\ncommittee updates and\nsecurity-relevant parameters] as SPO
+}
+
+rectangle "Ratification thresholds\n(per type, governance-controlled)" as T
+rectangle "Live\n(govActionLifetime epochs)" as L
+rectangle "Ratified, then Enacted\nat epoch boundaries" as E
+rectangle "Expired\n(thresholds not met)" as X
+rectangle "Deposit returned\nto the proposer" as D
+
+rectangle "Developer side:\nordinary transactions with\ncertificates and CIP-95 methods" as DEV
+
+DEV --> P : propose
+DEV --> DR : register a DRep,\ndelegate a vote
+P --> L
+L --> CC
+L --> DR
+L --> SPO
+CC --> T
+DR --> T
+SPO --> T
+T --> E : met
+T --> X : not met in time
+E --> D
+X --> D
+@enduml

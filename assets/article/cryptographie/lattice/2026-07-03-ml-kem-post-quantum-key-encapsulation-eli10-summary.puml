@@ -1,0 +1,47 @@
+@startuml
+title ML-KEM in one picture: padlock, locked box, double-check
+skinparam shadowing false
+skinparam backgroundColor white
+skinparam defaultFontSize 13
+skinparam activity {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #7A5BB5
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #7A5BB5
+}
+skinparam swimlane {
+  BorderColor #7A5BB5
+  TitleFontColor #4B3A75
+}
+skinparam ArrowColor #7A5BB5
+|Alice|
+start
+:Build a padlock from a fuzzy multiplication
+and hand out open copies
+(only Alice can undo it);
+note left
+  Keeps the secret but does not prove
+  who sent the padlock: add a signature,
+  often an older lock as backup.
+  Price: padlocks and boxes bigger than today's
+end note
+|Bob|
+:Roll a random secret number
+and lock it in a box with Alice's padlock;
+:Send the locked box;
+|Alice|
+:Open the box with the private key
+and read the number;
+:Re-lock a fresh box the same way;
+if (Does it match Bob's box?) then (yes)
+  :Use the real shared key;
+else (no)
+  :Quietly hand back a fake key
+  (a cheater learns nothing);
+endif
+stop
+@enduml

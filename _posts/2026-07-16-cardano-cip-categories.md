@@ -2,12 +2,12 @@
 layout: post
 title: "A Categorized Guide to Cardano Improvement Proposals"
 date:   2026-07-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
 tags: cardano cip governance standards ledger plutus wallets metadata
-description: A categorized tour of the Cardano Improvement Proposals. Explains the CIP and CPS processes, the status lifecycle, and walks through all nine official categories (Meta, Ledger, Consensus, Network, Wallets, Tokens, Metadata, Plutus, Tools) with their notable proposals.
+description: "How the Cardano Improvement Proposals are organised: the CIP and CPS processes, the three statuses, and the nine official categories with notable proposals."
 image: /assets/article/blockchain/cardano/cardano-cip-categories.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ The Cardano Improvement Proposal repository is the written record of how Cardano
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The categories below refer to Cardano mechanisms that the article names without explaining; a short reminder of each follows.
+
+- **Ledger eras.** Cardano groups protocol changes into named eras (Shelley, Alonzo, Babbage, Conway), each introduced by a hard fork. The article's protocol-parameter CIPs are one per era, and CIP-1694 defines the Conway-era governance.
+- **eUTXO, datums and scripts.** Value sits in unspent outputs that a script can guard, with a datum carrying state; [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/) covers the model. The Plutus category's reference inputs, inline datums and reference scripts change how outputs carry that data.
+- **Native assets.** Tokens are recorded by the ledger itself, identified by a minting-policy ID and an asset name, with no per-token contract. The Tokens category standardizes how their metadata is described.
+- **Transaction metadata.** A transaction can carry structured data under numeric labels that the ledger stores but does not interpret. CIP-0010 is the registry of those labels.
+- **Hierarchical-deterministic (HD) wallets.** A wallet derives many keys from one seed along a numbered path, as in Bitcoin's BIP-32 and BIP-44. CIP-1852 adapts that derivation scheme to Cardano.
+- **Bech32.** An encoding for identifiers with a human-readable prefix and a checksum. CIP-0005 fixes the prefixes Cardano uses, such as `addr` and `stake`.
 
 ## What a CIP is, and what a CPS is
 
@@ -213,15 +224,30 @@ The workflow for contributing follows the same structure in reverse: a change is
 
 ## Conclusion
 
-The CIP repository organizes Cardano's design record through two fields, `Status` and `Category`, and reading them makes a large flat list navigable. The status separates ratified standards and live features from designs still under discussion, and it has only three values, with no separate draft state. The category places each proposal into one of nine buckets, in three groups: Ledger, Consensus, Network and Plutus cover protocol internals; Wallets, Tokens, Metadata and Tools cover ecosystem standards; Meta covers the process itself.
+The CIP repository organizes Cardano's design record through two header fields, `Status` and `Category`, and reading them makes a large flat list navigable.
 
-For a working developer, the practical takeaway is to treat the category as a filter: identify which one or two categories match the task, read the Active proposals there first, and check the status of anything before depending on it. The counts and statuses in this article reflect one commit and will change, but the taxonomy is stable, and it is the fastest way into the repository. The mindmap below collects the categories and their anchor proposals.
+- **A CPS states a problem first.** It prescribes no solution, and one or more CIPs can then answer it, each naming the CPS it is a solution to.
+- **The status separates** ratified standards and live features from designs still under discussion. It has three values, `Proposed`, `Active` and `Inactive`, and no draft state: an unmerged pull request is the draft.
+- **The category places each proposal** into one of nine buckets, in three groups: Ledger, Consensus, Network and Plutus cover protocol internals; Wallets, Tokens, Metadata and Tools cover ecosystem standards; Meta covers the process itself.
+- **Two categories run their own sub-process.** Plutus changes follow CIP-0035 and ledger changes follow CIP-0084, because those areas need review by the teams who maintain the implementations.
+- **Maturity differs by category.** Consensus and Network are entirely `Proposed` at the reference commit, while the developer-facing standards this article highlights (CIP-0030, CIP-0025, CIP-0068, CIP-0057 and the CIP-0031/0032/0033 trio) are `Active`.
+- **The counts reflect one commit**, `23b89bd`, at which the repository held 140 CIPs: 75 Proposed, 62 Active and 3 Inactive. They will change, but the taxonomy is stable.
+
+For a working developer, the category works as a filter: identify which one or two categories match the task, read the Active proposals there first, and check the status of anything before depending on it.
+
+The diagram below shows the two header fields a reader checks, the groups and values each one takes, and where a CPS fits.
+
+![A CPS answered by CIPs whose header carries a category, grouped into protocol internals, ecosystem standards and process, and a status that moves from Proposed to Active or Inactive]({{site.url_complet}}/assets/article/blockchain/cardano/cip-conclusion-summary-concept.png)
+
+The mindmap below collects the categories and their anchor proposals.
 
 ![Mindmap summarizing the Cardano CIP categories and their notable proposals]({{site.url_complet}}/assets/article/blockchain/cardano/cardano-cip-categories.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the process vocabulary of the CIP repository, from the document types to the status values.
 
 | Term | Definition |
 |------|------------|
@@ -277,6 +303,20 @@ This task spans four categories:
 
 A single feature draws on standards from several categories at once, which is why the category field is a filter rather than a strict partition of concerns.
 
+## Gaps
+
+The points below are left open by the article and its sources, and are worth checking before citing a figure or a status from it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| All counts and statuses come from commit `23b89bd`, whose date the article does not give; the commit is dated 2026-07-15. | A reader cannot tell from the article how stale the 140 / 75 / 62 / 3 split and the category counts are. | Compare with the current index in the [cardano-foundation/CIPs repository](https://github.com/cardano-foundation/CIPs) README (undated page, accessed 2026-12-29). |
+| The third `Inactive` CIP is not named, and only CIP-0058 is given as a superseded example; CIP-0143 appears as `Inactive` in the Tokens table without a reason. A check of the headers at `23b89bd` on 2026-12-29 found the three: CIP-0017 "abandoned for lack of interest", CIP-0058 "superseded by CIP-0121 and CIP-0122", and CIP-0143 "incorporated into candidate CIP-0113", which supports the article's two-superseded, one-abandoned split. | A reader cannot check the claim from the article alone. | The `Status` headers of [CIP-0017](https://cips.cardano.org/cip/CIP-17), [CIP-0058](https://cips.cardano.org/cip/CIP-58) and [CIP-0143](https://cips.cardano.org/cip/CIP-143) (undated pages, accessed 2026-12-29). |
+| CIP-0103, CIP-0106, CIP-1855 and CIP-0133 are named in the prose but appear in no table, so their status is not given. | The article asks the reader to check the status before citing a CIP, yet gives none for these four. | Look them up on the [rendered CIP index](https://cips.cardano.org/). |
+| The three "bands" (protocol internals, ecosystem standards, process) are the article's own grouping, not part of [CIP-0001](https://cips.cardano.org/cip/CIP-1). | A reader may take the grouping as official. | Read the category list in CIP-0001 and keep the grouping labelled as informal. |
+| The reason given for the Plutus and Ledger sub-processes (sign-off by implementation teams) is the article's reading; CIP-0035 and CIP-0084 themselves are not linked or quoted. | The reason should come from those two documents, not from inference. | Read CIP-0035 and CIP-0084 on the [rendered CIP index](https://cips.cardano.org/). |
+| The proposals in each table are a selection "for adoption and illustrative value", but no adoption measure is given. | The choice of "notable" proposals is the author's judgement and could leave out a widely used standard. | Compare each table with the full category list in the repository index. |
+| The Ledger section calls Ledger "the largest protocol-internal category", but the article's own category table gives Ledger 25 and Plutus 25. | A recount of the `Category` headers at commit `23b89bd` on 2026-12-29 gives the same 25 for each, so Ledger ties with Plutus rather than being the largest. | The `Category` field of each CIP header in the [cardano-foundation/CIPs repository at `23b89bd`](https://github.com/cardano-foundation/CIPs/tree/23b89bd) (commit of 2026-07-15, accessed 2026-12-29). |
+
 ## References
 
 ### CIP process and index
@@ -300,6 +340,7 @@ A single feature draws on standards from several categories at once, which is wh
 - [Writing Cardano Smart Contracts with Aiken]({{site.url_complet}}/2026/07/16/aiken-smart-contracts-cardano/)
 - [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/)
 - [CIP-113 Programmable Tokens on Cardano]({{site.url_complet}}/2026/08/26/cip-113-programmable-tokens-cardano/)
+- [Ouroboros: How Cardano Reaches Consensus with Proof of Stake]({{site.url_complet}}/2026/07/16/ouroboros-proof-of-stake/)
 
 ### Tooling used
 

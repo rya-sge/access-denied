@@ -1,0 +1,35 @@
+@startuml
+title Halo in one picture: three choices, what each gives, and what it costs
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 12
+}
+skinparam ArrowColor #7A5BB5
+left to right direction
+
+rectangle "What it gives up:\nsecurity rests on the\ndiscrete logarithm problem" as K #FDEEEE
+rectangle "A large quantum computer\ncould break it" as K1 #FDEEEE
+rectangle "Hash-based systems resist it,\nwith much larger proofs today" as K2 #FDEEEE
+
+rectangle "Two matching curves\n(Tweedledum and Tweedledee)" as C3
+rectangle "No step translates\nbetween number systems" as G3
+
+rectangle "Locks built from\npublic random numbers" as C2
+rectangle "No secret ceremony\nanyone has to be trusted" as G2
+
+rectangle "Write an IOU\n(the deferred state)" as C1
+rectangle "The note is merged at every step\nand never grows" as G1
+rectangle "Paid once by the last checker:\nthe chain can be as long as you like" as G1b
+
+rectangle "The slow weighing check\ncosts as much as the whole library" as P #E4DAF5
+
+P --> C1 : not made faster,\nput off
+C1 --> G1
+G1 --> G1b
+C2 --> G2
+C3 --> G3
+K --> K1
+K --> K2
+@enduml

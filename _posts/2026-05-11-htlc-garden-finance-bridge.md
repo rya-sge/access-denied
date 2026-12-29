@@ -2,14 +2,15 @@
 layout: post
 title: "Hash Time-Locked Contracts — From First Principles to Garden Finance's Cross-Chain Bridge"
 date: 2026-05-11
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi security
 tags: htlc atomic-swap cross-chain bridge bitcoin defi security solidity
-description: A deep-dive into Hash Time-Locked Contracts (HTLCs) - how they work cryptographically, how Garden Finance uses them for a trustless Bitcoin bridge, and the threat model behind the protocol.
+description: "How Hash Time-Locked Contracts make cross-chain swaps atomic, how Garden Finance uses them in a five-chain Bitcoin bridge, and what its Code4rena audit found."
 image: /assets/article/blockchain/defi/garden-finance/garden_finance_mindmap.png
 isMath: true
+isMermaid: true
 ---
 
 Hash Time-Locked Contracts (HTLCs) are one of the foundational primitives of trustless cross-chain protocols. Originally proposed in the context of Bitcoin payment channels and the [Lightning Network]({{site.url_complet}}/2023/12/21/lightning-network/), they have since become the standard mechanism for atomic swaps between blockchains that share no direct trust relationship. Garden Finance builds on this primitive to create a Bitcoin bridge operating across five chains simultaneously: EVM-compatible networks, Arbitrum, Starknet, Sui, and Solana.
@@ -24,6 +25,17 @@ This article explains HTLCs from first principles, then maps those principles on
 > https://code4rena.com/audits/2025-11-garden
 
 [TOC]
+
+## What you need to know first
+
+The HTLC mechanism itself is built from first principles below; the Garden Finance and audit sections rely on the following mechanisms without explaining them.
+
+- **Timelocks on Bitcoin.** A Bitcoin script can make an output spendable only after a given block height or time, which is how the refund branch of an HTLC is written on the Bitcoin leg. Other chains express the same condition with a block number, a slot or a timestamp checked by the contract.
+- **EIP-712 and ERC-1271 signatures.** EIP-712 defines how to sign structured data off-chain so that a contract can rebuild the digest and check it, and ERC-1271 lets a smart-contract wallet answer that check itself. Garden uses both for gasless initiation and for instant refunds.
+- **CREATE2 and clones.** `CREATE2` derives a contract's address from the deployer, a salt and the code, so the address is known before anything is deployed. A clone is a small proxy contract that forwards calls to a shared implementation, and parameters can be appended to its bytecode as immutable arguments.
+- **Non-standard ERC-20 tokens and `SafeERC20`.** Some widely used tokens do not follow the ERC-20 return-value convention. OpenZeppelin's `SafeERC20` wraps the calls and reverts when a call fails, whatever the token returns.
+- **Off-chain solver.** A service outside the chain that matches swap requests and sequences them, while the contracts on each chain enforce the outcome.
+- **Code4rena audit contests.** Wardens submit findings that judges rank as High or Medium, while Low-severity and informational issues are grouped in QA reports, one per warden, of which the judges pick a top report.
 
 ---
 
@@ -191,6 +203,8 @@ User                 HTLCRegistry              UDA Clone              HTLC
 
 ### Multi-Chain Deployment
 
+The table lists the contract deployed on each chain and the unit in which its timelock is counted.
+
 | Chain | Contract | Timelock Unit |
 |-------|----------|---------------|
 | Ethereum / L2s | `HTLC`, `NativeHTLC` | Block numbers (~12 s/block) |
@@ -230,7 +244,7 @@ function initialize() public initializer {
 }
 ```
 
-Non-standard ERC-20 tokens such as USDT and BNB return `false` instead of reverting when `approve()` fails. Because the return value is not checked, execution continues even when approval fails. The contract marks itself as initialized, the allowance remains at `0`, and `initiateOnBehalf()` executes — but the HTLC cannot transfer tokens because no allowance was granted. User funds become permanently locked with no recovery path. The contract already imports `SafeERC20` but does not use it for this call.
+Non-standard ERC-20 tokens such as USDT and BNB return `false` instead of reverting when `approve()` fails. Because the return value is not checked, execution continues even when approval fails. The contract marks itself as initialized, the allowance remains at `0`, and `initiateOnBehalf()` executes, but the HTLC cannot transfer tokens because no allowance was granted. User funds become permanently locked with no recovery path. The contract already imports `SafeERC20` but does not use it for this call.
 
 **Recommendation.** Use `safeApprove` from the already-imported `SafeERC20`:
 
@@ -296,19 +310,116 @@ The following properties must hold at all times across every supported chain:
 
 ## Conclusion
 
-Hash Time-Locked Contracts offer a compelling foundation for trustless cross-chain exchange. By combining a cryptographic hash commitment with an expiry-based refund mechanism, they eliminate the need for a trusted third party in simple two-party swaps. Garden Finance extends this primitive significantly: a registry-based factory, gasless EIP-712 initiation, deterministic deposit addresses, and deployments across five heterogeneous chains.
+Hash Time-Locked Contracts combine a cryptographic hash commitment with an expiry-based refund mechanism, which removes the need for a trusted third party in simple two-party swaps.
 
-The Code4rena audit (November–December 2025) identified one medium-severity vulnerability: the unchecked `approve()` return value in `UDA.sol`, which can permanently lock funds when non-standard ERC-20 tokens such as USDT are used. The fix is straightforward — replacing the bare `approve()` call with `safeApprove` from the already-imported `SafeERC20`. The top QA report further identified a missing role-distinctness check in the Solana implementations and project-wide identifier typos with ABI implications. The core HTLC locking and redemption logic across all five chains was found to be sound.
+- **Atomicity comes from one shared secret.** Both legs are locked with the same hash, so revealing the secret settles both and letting the timelocks expire refunds both.
+- **Timelock ordering is the critical assumption.** The responder's timelock must expire strictly before the initiator's (`T_B < T_A`), with enough margin for the second redemption to confirm.
+- **Garden Finance extends the primitive** with a registry-based factory, gasless EIP-712 initiation, deterministic deposit addresses, and deployments across five heterogeneous chains.
+- **One medium-severity vulnerability.** The Code4rena audit (November–December 2025) found that the unchecked `approve()` return value in `UDA.sol` can permanently lock funds when non-standard ERC-20 tokens such as USDT are used. The report recommends routing the call through the already-imported `SafeERC20`; its code uses `safeApprove`, which the OpenZeppelin v5 code the project pins no longer has, so the working call is `forceApprove`.
+- **Two low-severity issues.** The top QA report also identified a missing role-distinctness check in the Solana implementations and project-wide identifier typos with ABI implications.
+- **The core HTLC locking and redemption logic** across all five chains was found to be sound.
+
+The diagram summarises how the HTLC primitive becomes Garden Finance's bridge, and where the audit's findings sit in it.
+
+```mermaid
+flowchart TD
+    HL["Hash lock: SHA-256 secret"] --> AS["Atomic two-party swap, no trusted third party"]
+    TL["Time lock: refund after expiry, T_B shorter than T_A"] --> AS
+    AS --> GF["Garden Finance bridge"]
+    GF --> REG["HTLCRegistry factory"]
+    GF --> SIG["Gasless EIP-712 initiation"]
+    GF --> UDA["Unique Deposit Addresses (CREATE2 clones)"]
+    GF --> FIVE["Five chains: EVM, Arbitrum, Starknet, Sui, Solana"]
+    UDA --> M01["M-01: unchecked approve() locks funds with USDT"]
+    M01 --> FIX["Fix: SafeERC20 forceApprove (OZ v5 has no safeApprove)"]
+    FIVE --> L01["L-01: Solana allows redeemer equal to refundee"]
+    GF --> L02["L-02: identifier typos with ABI impact"]
+    FIVE --> CORE["Core locking and redemption logic found sound"]
+    classDef prim fill:#EEF5FF,stroke:#4A78B5,color:#000
+    classDef garden fill:#EAF6F0,stroke:#2E8B67,color:#000
+    classDef finding fill:#FDEEEE,stroke:#B54A4A,color:#000
+    class HL,TL,AS prim
+    class GF,REG,SIG,UDA,FIVE,CORE,FIX garden
+    class M01,L01,L02 finding
+```
+
+Blue boxes are the HTLC primitive, green boxes Garden Finance's components and the fix, red boxes the audit findings.
+
+![Mindmap of the HTLC bridge covering the core mechanism (hash lock, time lock, refund), Garden Finance's contracts and five-chain deployment, and the Code4rena findings]({{site.url_complet}}/assets/article/blockchain/defi/garden-finance/garden_finance_mindmap.png)
 
 ---
 
-## Summary
+## Annex
 
-![garden_finance_mindmap]({{site.url_complet}}/assets/article/blockchain/defi/garden-finance/garden_finance_mindmap.png)
+### Key Terms
+
+The table defines the terms of the HTLC mechanism and of Garden Finance's implementation, from the primitive to the contract names.
+
+| Term | Definition |
+|------|------------|
+| **Hash Time-Locked Contract (HTLC)** | A contract that releases locked funds to whoever presents the preimage of a hash before a deadline, and refunds the depositor after it. |
+| **Hash lock** | The condition that funds are released only to a caller presenting `s` such that `SHA-256(s)` equals the committed hash `H`. |
+| **Time lock** | The condition that funds are locked for a finite window, defined by a block number, a slot or a timestamp, after which the depositor can reclaim them. |
+| **Secret (preimage)** | The random value `s` chosen by the initiator; revealing it on one chain lets the counterparty redeem on the other. |
+| **Atomic swap** | An exchange of assets across two chains in which either both transfers succeed or neither does. |
+| **Timelock ordering** | The requirement `T_B < T_A`, which gives the responder time to redeem after the secret is revealed and lets both parties refund safely otherwise. |
+| **Solver** | Garden Finance's off-chain component that coordinates swap matching and sequencing. |
+| **`HTLCRegistry`** | The single EVM entry point for users and the solver, mapping each ERC-20 token to its HTLC contract and deploying UDAs. |
+| **`orderID`** | The SHA-256 hash of the chain ID, secret hash, initiator, redeemer, timelock, amount and contract address that identifies an order across all chains and instances. |
+| **`fulfilledAt`** | The order field set to a non-zero block number on redeem or refund, which makes any second redeem or refund revert. |
+| **`initiateWithSignature`** | The function that lets a relayer open a swap with the initiator's EIP-712 signature, so the user pays no gas. |
+| **`instantRefund`** | The function that refunds an unfulfilled order before the timelock expires, with the redeemer's call or EIP-712 signature as consent. |
+| **Unique Deposit Address (UDA)** | A CREATE2-predicted address to which the user deposits tokens before a clone is deployed there to open the order. |
+| **`SafeERC20`** | OpenZeppelin's wrapper library for ERC-20 calls, whose safe variants revert when a token reports failure. |
+| **QA report** | The Code4rena report format that groups a warden's low-severity and informational issues. |
+
+## Frequently Asked Questions
+
+**Q: Why is SHA-256 used for the hash lock?**
+
+Because it is natively supported on Bitcoin and can be faithfully reproduced on every other chain, so the same secret can be verified on both legs of a swap.
+
+**Q: Why must Bob's timelock expire before Alice's?**
+
+The interval `T_A - T_B` lets Bob observe Alice's redemption on the ETH chain, extract the revealed secret and redeem the BTC before `T_A`. If Bob's leg expires first without Alice acting, Bob refunds, and Alice, who has not revealed the secret, refunds later at `T_A`. With too small a margin, the secret can be public while Bob's BTC redemption has not confirmed, and Alice can claim both assets.
+
+**Q: How does Garden prevent an order from being redeemed or refunded twice?**
+
+Redeem and refund both set `fulfilledAt` to the current block number, and every later call to `redeem` or `refund` on the same `orderID` checks that field and reverts.
+
+**Q: Why does Arbitrum need its own HTLC variant?**
+
+On Arbitrum, `block.number` returns the L1 block number, about every 12 seconds, while `ArbSys.arbBlockNumber()` returns the L2 block number, about every 0.25 seconds. A timelock counted in the wrong one would last a very different time from the one intended.
+
+**Q: What problem does a Unique Deposit Address solve, and why does it rely on CREATE2?**
+
+Some users send tokens from wallet interfaces that cannot call a contract function first. CREATE2 lets the registry compute the deposit address in advance, the user sends tokens there, and the registry later deploys a clone at that address which opens the order with the parameters fixed in its bytecode.
+
+**Q: Why does the unchecked `approve()` in `UDA.sol` lock funds permanently rather than revert?**
+
+The clone's `initialize()` runs once. With a token that returns `false` instead of reverting, the failed approval goes unnoticed, the clone is marked initialised and `initiateOnBehalf()` runs, but the HTLC holds no allowance to pull the tokens. Since the parameters are immutable and the initialiser cannot run again, the deposited funds have no recovery path.
+
+**Q: Why is an order with the same redeemer and refundee a problem on Solana?**
+
+`instant_refund` needs only the redeemer's consent, with no secret and no timelock. When the same address holds both roles, it can refund to itself at once, and the order no longer separates the counterparty who redeems from the initiator who is refunded, which also blurs monitoring.
+
+## Gaps
+
+The points below are stated in the article without a source, or rest on parts of the sources the article does not quote.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The recommended fix calls `safeApprove`, as the Code4rena report does, but the contest repository pins OpenZeppelin Contracts at commit `0de8004a` (2025-11-19, a v5 development commit), whose `SafeERC20` has `forceApprove` and no `safeApprove`; the function was deprecated in 4.x and is absent from every 5.x release. | The recommended code does not compile against the library the project imports; `forceApprove` is the v5 equivalent and also handles tokens that require the allowance to be reset to zero first, such as USDT. | `evm/lib/openzeppelin-contracts` in the [Code4rena contest repository](https://github.com/code-423n4/2025-11-garden) and [`SafeERC20.sol` at `0de8004a`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/0de8004a14d281e1522a12da6b84ea8d389e1631/contracts/token/ERC20/utils/SafeERC20.sol) (commit of 2025-11-19, both accessed 2026-12-29), and the M-01 mitigation in the [Code4rena report](https://code4rena.com/reports/2025-11-garden) (published 2026-02-19, accessed 2026-12-29). |
+| The statement that USDT and BNB "return `false` instead of reverting when `approve()` fails" repeats the Code4rena report's M-01 wording, but it does not match USDT on Ethereum: its `approve` is declared with no return value, and it reverts when asked to change a non-zero allowance to another non-zero value. Called through a standard `IERC20` interface that expects a `bool`, a call that returns no data reverts in Solidity 0.8 rather than returning `false`. BNB's behaviour was not checked. | M-01's impact depends on how these tokens behave: with USDT the bare `approve()` would make the call revert rather than continue silently, so the failure mode the article describes needs re-checking. | The verified source of the [Tether USD contract on Ethereum](https://etherscan.io/address/0xdac17f958d2ee523a2206206994597c13d831ec7#code) (undated page, accessed 2026-12-29), the `forceApprove` documentation in [`SafeERC20.sol` at `0de8004a`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/0de8004a14d281e1522a12da6b84ea8d389e1631/contracts/token/ERC20/utils/SafeERC20.sol), and the M-01 entry of the [Code4rena report](https://code4rena.com/reports/2025-11-garden) (published 2026-02-19, accessed 2026-12-29). |
+| The statement that the core HTLC logic "was found to be sound" is not quoted from the report. | An audit report lists findings; it does not by itself certify the absence of others. | Check what the [Code4rena report](https://code4rena.com/reports/2025-11-garden) says about the scope and the unfound issues. |
+| The timelock values Garden uses in production are not given; the 24-hour and 12-hour values are an illustration. | The safety margin `T_A - T_B` is what protects the responder. | Look for the timelock bounds in the solver and contracts of the [Code4rena contest repository](https://github.com/code-423n4/2025-11-garden). |
+| The Starknet, Sui and Solana implementations are described by a table only (milliseconds, a cap below 7 days, slots); no code is shown. | The invariants are stated "across every supported chain". | Read `htlc.cairo`, `main.move` and the Solana programs in the [Code4rena contest repository](https://github.com/code-423n4/2025-11-garden). |
+| The block and slot times (about 12 s, 0.25 s, 400 ms) are approximations without a source. | They set how long a timelock counted in blocks or slots lasts. | Check each chain's documentation; no source is cited in the article. |
+| The origin of HTLCs in Bitcoin payment channels and the Lightning Network is stated from general knowledge. | It frames the history of the primitive. | Compare with the [BOLT 3 transaction specification](https://github.com/lightning/bolts/blob/master/03-transactions.md) and the linked Lightning Network article. |
 
 ---
 
-## Reference
+## References
 
 - [Garden Finance](https://garden.finance/)
 - code4rena

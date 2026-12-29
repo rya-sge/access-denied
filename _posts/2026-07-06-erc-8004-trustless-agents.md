@@ -2,12 +2,12 @@
 layout: post
 title: "ERC-8004 Trustless Agents - Identity, Reputation and Validation for On-Chain AI Agents"
 date:   2026-07-06
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ai blockchain ethereum
 tags: ethereum erc-8004 ai-agent identity reputation validation
-description: A technical deep dive into ERC-8004 Trustless Agents - its three registries for agent identity, reputation and validation, the pluggable trust models, and how the standard is being deployed.
+description: A deep dive into ERC-8004 Trustless Agents, its identity, reputation and validation registries, the pluggable trust models, and where it is deployed.
 image: /assets/article/blockchain/ai/erc-8004/2026-07-06-erc-8004-trustless-agents-mindmap.png
 isMath: false
 ---
@@ -21,6 +21,17 @@ It is a companion to an earlier [survey of the AI-agent ERC standards](https://r
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) / [Cursor](https://cursor.com/) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes these Ethereum and security mechanisms, which it uses without explaining them.
+
+- **ERC-721 tokens.** An ERC-721 token has a unique id and a single owner, and the standard already defines transfers and operator approvals. Its optional metadata extension adds a `tokenURI` pointing to off-chain metadata, and ERC-8004 uses ERC-721 with that URI storage. ERC-8004 mints each agent as one such token, so the agent inherits all of this.
+- **Typed and contract signatures.** EIP-712 signs structured data under a domain separator; when that domain includes the chain ID and the verifying contract, as it usually does, a signature is bound to one contract on one chain. EIP-712 itself adds no replay protection, so a deadline or a nonce is still needed. ERC-1271 lets a smart-contract wallet answer whether a signature is valid through `isValidSignature`, which is how a contract wallet proves control of an address.
+- **Events versus storage.** A contract can write a value to storage, where other contracts can read it, or emit it in an event log, which costs less gas and is read by off-chain indexers but not by other contracts. The Reputation Registry uses both on purpose.
+- **Sybil attacks.** One actor creates many cheap identities to look like many independent users, for example to inflate a rating. Any system where anyone can post feedback has to decide whose feedback counts.
+- **Trusted execution environments and attestation.** A TEE is a hardware-isolated area of a processor that runs code isolated from the host operating system and can produce a signed attestation of which code it is running. Two of the trust models and several integrations below rely on it.
+- **Deterministic deployment.** A contract deployed through the `CREATE2` opcode with the same deployer, code and salt lands at the same address on every EVM chain, and a factory built on `CREATE2` gives the same result. This is why the ERC-8004 registries share one address across unrelated chains.
 
 ## The gap ERC-8004 fills
 
@@ -324,11 +335,43 @@ Two production agents sharing one chain, one identity standard, and one payment 
 
 ERC-8004 is a discovery and trust layer, not a communication or payment protocol. Its Identity Registry gives an agent a transferable ERC-721 handle that resolves to a structured registration file. Its Reputation Registry records signed, filterable feedback on-chain while keeping detail off-chain. Its Validation Registry lets validators post verdicts that other contracts can read.
 
-Around these sits a tiered trust model that ranges from cheap reputation to hardware attestation, expressed through a single `supportedTrust` field. The standard is still `Draft` and its interfaces can change, but the registries are already deployed and the surrounding infrastructure is being built out.
+Around these sits a tiered trust model that ranges from cheap reputation to hardware attestation, expressed through a single `supportedTrust` field. The standard is still `Draft` and its interfaces can change. The Identity and Reputation registries are already deployed, the Validation Registry is not deployed on any chain yet, and the surrounding infrastructure is being built out.
+
+The diagram below places the three registries between the protocols ERC-8004 leaves to others and the trust models an agent can advertise, with the deployment status of each registry.
+
+![ERC-8004 summary: communication and payment stay outside the standard, the deployed identity and reputation registries and the undeployed validation registry, and supportedTrust ranging from reputation to TEE attestation]({{site.url_complet}}/assets/article/blockchain/ai/erc-8004/2026-07-06-erc-8004-trustless-agents-summary.png)
 
 The mindmap below summarises the standard.
 
 ![Mindmap of ERC-8004 covering its purpose, the identity, reputation and validation registries, the trust models, and adoption]({{site.url_complet}}/assets/article/blockchain/ai/erc-8004/2026-07-06-erc-8004-trustless-agents-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the standard's own vocabulary and the field terms the article relies on, from the general ones to the ERC-8004 fields.
+
+| Term | Definition |
+|------|------------|
+| **AI agent** | Autonomous software that acts for a user or an organisation, such as calling services, paying for them and signing transactions. |
+| **Per-chain singleton** | One canonical contract instance per chain for each registry, which every agent on that chain shares. |
+| **Identity Registry** | The ERC-721 contract with URIStorage that mints one token per agent and resolves it to a registration file. |
+| **`agentId`** | The ERC-721 `tokenId` of an agent, assigned incrementally by the Identity Registry. |
+| **`agentURI`** | The ERC-721 `tokenURI` of an agent, which MUST resolve to its registration file through any URI scheme, including an on-chain `data:` URI. |
+| **`agentRegistry`** | The CAIP-style string `{namespace}:{chainId}:{identityRegistry}` that, together with the `agentId`, identifies one agent on one chain. |
+| **Registration file** | The JSON document an `agentURI` points to, listing the agent's name, services, registrations and optional `supportedTrust` values. |
+| **`agentWallet`** | The reserved metadata key holding the agent's payment address, changed only with an EIP-712 or ERC-1271 proof of control and reset to zero on transfer. |
+| **Reputation Registry** | The contract where any address except the agent's owner and operators posts fixed-point feedback with two optional tags. |
+| **`feedbackIndex`** | A 1-indexed counter of how many times one client has rated one agent, used to read or revoke a specific entry. |
+| **`getSummary` reviewer filter** | The mandatory non-empty `clientAddresses` argument that makes every reputation aggregate run over a caller-chosen set of reviewers. |
+| **Sybil attack** | Creating many cheap identities to pose as independent reviewers, the main threat to an open feedback registry. |
+| **Validation Registry** | The contract, not yet deployed on any chain, where an agent requests a check of its work and a named validator returns a score from 0 to 100. |
+| **`requestHash`** | The KECCAK-256 commitment to a validation request's off-chain payload, which also identifies the request. |
+| **`supportedTrust`** | The optional registration-file field in which an agent advertises the trust models it stands behind. |
+| **Crypto-economic validation** | Stake-secured re-execution: a validator re-runs the job and risks a bond if its verdict is wrong. |
+| **zkML** | A zero-knowledge proof that a specific model produced a specific output. |
+| **TEE attestation** | A hardware enclave's signed statement that the code it ran is the registered code. |
+| **x402** | Coinbase's payment protocol built on the HTTP 402 status code, given by the standard only as an example of a payment rail. |
 
 ## Frequently Asked Questions
 
@@ -359,6 +402,21 @@ Reputation suits low-stake, cumulative judgement; validation suits a high-stake 
 **Q: If an agent is registered on one chain, can it work on another?**
 
 Yes. The registries are per-chain singletons, but the standard states that an agent registered and receiving feedback on chain A can still operate and transact on other chains, and an owner may register the same agent on several chains. The registration file's `services` list can advertise wallet addresses and endpoints on chains where the agent is not registered at all, so identity on one chain does not confine operation to it.
+
+## Gaps
+
+The points below are open in the article's sources or rest on background added without a citation; check them before relying on the figures.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The Validation Registry interface is still under revision with the TEE community, and the specification announces a follow-up revision later in 2026. | The function signatures and stored fields described in the Validation Registry section may change before any deployment. | The current text of [ERC-8004](https://eips.ethereum.org/EIPS/eip-8004) and the [ERC-8004 discussion thread](https://ethereum-magicians.org/t/erc-8004-trustless-agents/25098). |
+| The deployment list (more than thirty mainnet chains, no Validation Registry address) comes from the contracts repository without a pinned commit or reading date. | The repository changes over time, so the count and the absence of a Validation Registry may already be out of date. | The deployment table of the [official contracts repository](https://github.com/erc-8004/erc-8004-contracts), at a pinned commit. |
+| The cost table is Taiko's own estimate in US dollars, with no date, gas price or ETH price attached. | Gas costs move with network load and the ETH price, so the ratio between L1 and Taiko is the durable part, not the dollar figures. | [Taiko's ERC-8004 guide](https://taiko.xyz/guides/erc-8004-trustless-agent-standard), and a measured registration on each chain. |
+| The empirical figures (170,000 agents, Gini coefficients, coordinated-reviewer shares, $0.055 median cost) cover only Ethereum, BSC and Base, with data through 13 May 2026. | Activity on the other thirty chains is not measured, and the shares may have changed since the crawl. | The method and dataset of the [empirical study of the ERC-8004 ecosystem](https://arxiv.org/abs/2606.26028). |
+| ZyFai's documentation says it populates the Validation Registry, while no Validation Registry is deployed; what its `RebalancerVerifier` writes on-chain is not checked here. | The article reads ZyFai as a preview built on a custom verifier, which rests on its documentation alone. | [ZyFai's ERC-8004 documentation](https://docs.zyf.ai/docs/product/execution/8004) and its verifier contract on Base Sepolia. |
+| The statement that ENS, EigenLayer and The Graph have signalled integrations has no source for ENS and EigenLayer. | An integration claim without a source cannot be checked or dated. | An announcement from each project; [The Graph's article on x402 and ERC-8004](https://thegraph.com/blog/understanding-x402-erc8004/) covers The Graph only. |
+| The x402 description (signed vouchers that batch and settle later, thousands of paid queries per minute) carries no citation of its own. | The throughput figure is a claim about x402, not about ERC-8004, and needs its own source. | The x402 specification, whose address is not cited in the article, and [The Graph's article on x402 and ERC-8004](https://thegraph.com/blog/understanding-x402-erc8004/). |
+| The prerequisite points on events versus storage, Sybil attacks and TEE attestation were added from general knowledge in December 2026. The `CREATE2` point has since been checked: the reference registries are UUPS proxies deployed through `CREATE2` from the Safe Singleton Factory with mined vanity salts. | The background points are not claims from the cited sources. | [erc-8004-contracts, VANITY_DEPLOYMENT_GUIDE.md](https://github.com/erc-8004/erc-8004-contracts/blob/master/VANITY_DEPLOYMENT_GUIDE.md), undated, accessed 2026-12-29. |
 
 ## References
 
@@ -398,6 +456,14 @@ Yes. The registries are per-chain singletons, but the standard states that an ag
 ### Discussion
 
 - [ERC-8004: Trustless Agents - Fellowship of Ethereum Magicians](https://ethereum-magicians.org/t/erc-8004-trustless-agents/25098)
+
+### Related articles
+
+- [ERC Standards for AI Agents - The On-Chain Agent Stack on Ethereum]({{site.url_complet}}/2026/07/06/erc-ai-agents-ethereum-standards/)
+- [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
+- [ERC-1271 and ERC-7913 Signature Verification — OpenZeppelin, Solady, Coinbase Smart Wallet, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/)
+- [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
+- [How the MCP Python SDK Server Works: Architecture, Request Lifecycle and Security]({{site.url_complet}}/2026/10/19/mcp-python-sdk-server-architecture-security/)
 
 ### Tools
 

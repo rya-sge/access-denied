@@ -1,0 +1,32 @@
+@startuml
+skinparam backgroundColor #FEFEFE
+skinparam defaultFontName Helvetica
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E8F0FA
+  BorderColor #4A6FA5
+}
+left to right direction
+
+title Three OpenZeppelin Stellar audit findings: missing check, failure, fix
+
+rectangle "H-01 (High)\nrevoke computes\n0 - sequence on u32;\ntest at sequence 0 hides it" as M3
+rectangle "Call panics;\nrevocation always\nreverts" as F3 #FADBD8
+rectangle "PR #170: early return on 0,\nreject stale or over-large expiry\nRule: guard before subtracting,\ntest at real sequences" as X3 #D6EAD6
+
+rectangle "C-03 (Critical)\nverifier truncates long key bytes;\naccount keys signer\non the full bytes" as M2
+rectangle "One key poses as\nseveral signers;\nM-of-N and weights collapse" as F2 #FADBD8
+rectangle "PR #384: key is BytesN<32>\nRule: make invalid states\nunrepresentable" as X2 #D6EAD6
+
+rectangle "C-01 (Critical)\nrecovery_address(A, A)\nwrites balances directly,\nskips Base::update" as M1
+rectangle "Balance of A doubles\nper call; total_supply\nunchanged" as F1 #FADBD8
+rectangle "PRs #380 and #432: forced_transfer\nthrough Base::update,\nrecovery target must match\nRule: route through the canonical path" as X1 #D6EAD6
+
+M1 --> F1
+F1 --> X1
+M2 --> F2
+F2 --> X2
+M3 --> F3
+F3 --> X3
+@enduml

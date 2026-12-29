@@ -1,0 +1,42 @@
+@startuml
+title Halo in brief: what each design choice gives, and what it costs
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FBF8FF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+left to right direction
+
+package "Design choices" {
+  rectangle "Pedersen commitment whose\nreference string is hashed\nfrom public data" as PED
+  rectangle "Verifier uses only\ngroup operations" as GRP
+  rectangle "Nested amortisation:\nthe linear-time MSM is deferred\nas a fixed-size public input" as NEST
+}
+
+package "What they give" {
+  rectangle "No trapdoor:\nno trusted setup" as NOTS
+  rectangle "No pairings: a 2-cycle of\nordinary 255-bit curves suffices" as NOPAIR
+  rectangle "Circuit below 2^17 multiplication gates:\na step can verify its predecessor" as RECUR
+  rectangle "Ultimate verifier pays the MSM once,\nfor a chain of any length" as ONCE
+}
+
+package "What it costs, and what came next" {
+  rectangle "Security rests on the discrete log\nrelation assumption, which a large\nquantum computer would break" as DLR
+  rectangle "Fractal: post-quantum plausible,\nproofs above 120 KiB" as FRACTAL
+  rectangle "Nova: keeps the deferral,\nreplaces the commitment\nwith per-step folding" as NOVA
+}
+
+PED --> NOTS
+GRP --> NOPAIR
+NEST --> RECUR
+NEST --> ONCE
+NOTS ..> DLR : relies on
+NOPAIR ..> DLR : relies on
+DLR ..> FRACTAL : alternative
+ONCE ..> NOVA : later
+@enduml

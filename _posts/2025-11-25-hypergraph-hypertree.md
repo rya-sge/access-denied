@@ -2,7 +2,7 @@
 layout: post
 title: "Hypergraphs and Hypertrees - From Acyclic Hypergraphs to the XMSS and SLH-DSA Hypertree"
 date:   2025-11-25
-last_modified_at: 2026-12-04
+last_modified_at: 2026-12-29
 locale: en-GB
 lang: en
 categories: programmation cryptography
@@ -328,11 +328,33 @@ The word hypertree names two different objects: a hypergraph whose hyperedges ar
 - **Hash-based signatures.** XMSS places $$2^h$$ WOTS+ keys under one root. XMSS^MT and SLH-DSA stack $$d$$ layers of XMSS trees, in which each tree's root is signed by a WOTS+ key of the tree above, so key generation computes only the top tree while the budget stays $$2^h$$; SLH-DSA puts FORS keys under the bottom layer.
 - **The two meanings.** RFC 8391 calls its tree of layers of XMSS trees "a so-called hypertree", and FIPS 205 defines a hypertree as "a tree of XMSS trees", both without reference to hypergraphs. In this article's own construction, read as a hypergraph with one hyperedge per tree, the structure is a hypertree whose line graph is that tree of trees; with one hyperedge per signature, it is a hypertree whose hyperedges all meet at the top root. Both results hold only because the underlying graph is a tree, and they carry no security meaning.
 
+The diagram summarises the two meanings of the word: solid arrows lead from each meaning to what the article established about it, and the dashed arrow marks where this article applies the hypergraph definition to the signature structure.
+
+```mermaid
+flowchart TB
+    W["The word hypertree"]
+    W --> HG["Hypergraph theory: a hypergraph with a host tree"]
+    HG --> HG1["Equivalently, Helly with a chordal line graph"]
+    HG --> HG2["Equivalently, the dual of an α-acyclic hypergraph (Graham reduction, join tree)"]
+    HG1 --> F["Fano plane: chordal line graph but a triangle, so not Helly and not a hypertree"]
+    W --> CR["Hash-based signatures: a tree of XMSS trees (RFC 8391, FIPS 205)"]
+    CR --> CR1["d layers, each root signed by a WOTS+ key of the tree above"]
+    CR1 --> CR2["Key generation computes only the top tree, the budget stays 2^h"]
+    CR --> BR["This article's construction: the structure read as a hypergraph"]
+    HG -.->|"definition applied"| BR
+    BR --> A["One hyperedge per XMSS tree: line graph is the tree of trees"]
+    BR --> B["One hyperedge per signature: all hyperedges meet at the top root"]
+    A --> L["Both hold only because the underlying graph is a tree; no security meaning"]
+    B --> L
+```
+
 ![Mindmap of hypergraphs and hypertrees covering definitions, acyclicity, the Helly property, the Fano plane, the XMSS, XMSS^MT and SLH-DSA hypertree, and the two meanings of the word]({{site.url_complet}}/assets/article/programmation/hypergraph/2025-11-25-hypergraph-hypertree-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of both meanings of hypertree, from the hypergraph vocabulary to the hash-based signature structure.
 
 | Term | Definition |
 |------|------------|

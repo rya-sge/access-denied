@@ -1,0 +1,41 @@
+@startuml
+title SECCOMP and LSM - what each gives, what it costs, where it leads
+
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+  FontColor #333333
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "Base UNIX model (DAC)\nthe owner decides access" as dac
+rectangle "SECCOMP" as sec #F7D6D6
+rectangle "Gives: filters the\nsystem call interface" as secg
+rectangle "Costs: built into the program\nor installed by its launcher,\nmaintained per architecture" as secc
+rectangle "LSM-based MAC" as mac #F7D6D6
+rectangle "Gives: a policy the owner,\nroot included, cannot override" as macg
+rectangle "SELinux\nmost complete,\nmost demanding" as sel
+rectangle "AppArmor\nsimpler path-based model,\nless complete" as aa
+rectangle "Many adversary models,\nno single global view of risk" as many
+rectangle "Complexity (entropy) grows:\nthe MULTICS syndrome" as multics
+rectangle "The castle model alone\nno longer suffices" as castle
+rectangle "Least privilege leads to\ndefense in depth" as did
+rectangle "Process isolation\nand virtualization" as iso
+
+dac --> sec : any system call\nis allowed
+dac --> mac : no policy\nroot must obey
+sec --> secg
+sec --> secc
+mac --> macg
+macg --> sel
+macg --> aa
+secc --> many
+sel --> many
+aa --> many
+many --> multics
+multics --> castle
+castle --> did
+did --> iso
+@enduml

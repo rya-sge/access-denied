@@ -2,12 +2,12 @@
 layout: post
 title: The Unified Risk Layer for DeFi - From Price Oracles to Protocol-Owned Risk Oracles
 date:   2026-07-02
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi oracle
 tags: defi risk-management oracle aave pendle chainlink-cre risk-oracle
-description: Why DeFi needs a unified risk layer above the price oracle stack, how Aave evolved from governance to risk oracles, and how protocol-owned risk infrastructure prices Pendle PT tokens.
+description: "Why DeFi needs a risk layer above price oracles, how Aave moved from governance to risk oracles, and how a protocol-owned oracle prices Pendle PT collateral."
 image: /assets/article/blockchain/defi/risk-layer/2026-07-02-defi-unified-risk-layer-llama-guard-mindmap.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ Risk conditions in DeFi move in real time. They are volatile, sometimes unpredic
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with lending protocols and price oracles, and uses the following mechanisms without deriving them.
+
+- **Collateral risk parameters.** A lending market governs each collateral asset with a set of parameters. The loan-to-value caps how much can be borrowed against it, the liquidation threshold is the ratio at which a position can be liquidated, the liquidation bonus is paid to liquidators, and supply and borrow caps limit the market's size. The risk oracles in this article change these values.
+- **Governance timelock.** A delay between a passed governance vote and its execution, which gives users time to react before a change takes effect. The article counts it as part of governance's latency.
+- **Circuit breaker.** A rule that pauses or restricts an activity, such as borrowing in a market, when a monitored value crosses a threshold. It is one of the risk-managed responses a risk layer can emit.
+- **Pendle yield tokenisation.** Pendle splits a yield-bearing asset into two tokens: a Principal Token, redeemable for the underlying at maturity, and a Yield Token that carries the yield until then. Its AMM sets the market price of the Principal Token. The [Pendle V2 article]({{site.url_complet}}/2026/11/16/pendle-v2-pt-yt-amm/) covers the mechanism.
+- **Off-chain workflows on an oracle network.** Chainlink's runtime environment runs protocol-defined code off-chain on a network of independent nodes that agree on the result before it is written on-chain. The article relies on that property to make a risk oracle verifiable.
+- **Net asset value (NAV).** The value of a fund's assets minus its liabilities, usually per share; tokenised real-world assets are often priced from it, which is the setting of one of the use cases mentioned at the end.
 
 ## The Problem: Real-Time Risk, Slow Response Paths
 
@@ -150,7 +161,36 @@ Aave's path from governance to manual stewards to automated risk oracles shows b
 
 The Pendle PT pricing case makes the payoff concrete: a price and liquidation parameters that follow the asset's time-varying risk profile recover collateral efficiency that a flat conservative discount leaves on the table, without giving up transparency.
 
-![Mindmap summarising the DeFi unified risk layer, its friction points, Aave's journey, and the Pendle PT use case]({{site.url_complet}}/assets/article/blockchain/defi/risk-layer/2026-07-02-defi-unified-risk-layer-llama-guard-mindmap.png)
+The diagram summarises how the argument moves from the limits of price oracles and of the three response paths to a protocol-owned risk layer and its first use case.
+
+![Flow from the price-only oracle stack and the three response paths, each meeting one requirement, to the unified risk layer, Aave's path to risk oracles and their black-box cost, the move to Chainlink CRE, and the Pendle PT use case recovering collateral efficiency]({{site.url_complet}}/assets/article/blockchain/defi/risk-layer/unified-risk-layer-conclusion.png)
+
+![Mindmap of the DeFi unified risk layer covering the response-path frictions, the risk layer, Aave's journey, protocol-owned infrastructure on CRE and the Pendle PT use case]({{site.url_complet}}/assets/article/blockchain/defi/risk-layer/2026-07-02-defi-unified-risk-layer-llama-guard-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the terms the article uses, from the oracle stack to the Pendle PT use case.
+
+| Term | Definition |
+|---|---|
+| **Raw data layer** | The bottom of the oracle stack: the source data, almost always market prices. |
+| **Oracle network** | The layer that queries several data providers, aggregates their answers, reaches consensus across distributed nodes and delivers the result on-chain. |
+| **Unified risk layer** | A layer above the oracle network that ingests diverse risk signals, applies threshold conditions and emits actionable outputs, combining real-time response, programmatic execution and data-rich methodology. |
+| **Risk-managed pricing** | A price output that already accounts for the asset's risk profile. |
+| **Risk-managed response** | An output that triggers an action, such as a circuit breaker or a risk-parameter change. |
+| **On-chain governance** | Response path in which a risk manager recommends, stakeholders vote and execution follows a timelock; neutral but slow. |
+| **Risk steward** | Aave's 2023 delegation structure, in which a trusted third party may change specific parameters within bounds on size and frequency. |
+| **Risk oracle** | An automated risk steward that pushes parameter updates from an encoded methodology, inside controlled bounds; Aave's first generation dates from 2024. |
+| **Black-box risk oracle** | A first-generation risk oracle run on an operator's own back-end, whose logic the protocol and auditors cannot see. |
+| **Protocol-owned risk infrastructure** | Risk-oracle logic that is visible to and controlled by the protocol, rather than delegated to an operator. |
+| **Chainlink CRE** | Chainlink Runtime Environment, the infrastructure on which the article's protocol-owned workflows run, validated by a decentralised network of Chainlink nodes. |
+| **Pendle PT** | Principal Token, a zero-coupon bond on a yield-bearing underlying that redeems one-to-one for that underlying at maturity. |
+| **Linear discount** | PT pricing rule $$P_{\text{linear}} \approx FV \cdot (1 - y \cdot \tau)$$ that applies the full expected yield as a flat haircut; safe but conservative. |
+| **Liquidation-parameter tapering** | Starting loan-to-value, liquidation threshold and liquidation bonus conservatively and moving them toward more aggressive values as the PT nears maturity. |
+| **Parameter registry** | Per-asset configuration for every asset with a Pendle token price feed; one of the two inputs of the PT workflow. |
+| **Llama Guard oracle** | The on-chain component through which CRE pushes the workflow's result and which authorises the updates to the Aave market and its market oracle. |
 
 ## Frequently Asked Questions
 
@@ -174,7 +214,7 @@ In short, the oracle network answers "what is the value?" while the risk layer a
 
 A linear discount prices the PT token at roughly $$FV \cdot (1 - y\tau)$$, applying the full expected yield as a flat haircut for the entire life of the token.
 
-Because it is deliberately conservative, the price the protocol uses sits below the price the market would support, and the gap is headroom that no one is using. A borrower posting PT collateral can therefore borrow less than the asset could safely justify, which is the sense in which the conservatism is a cost: the unused headroom is lost collateral efficiency and a worse borrower experience.
+Because it is deliberately conservative, the price the protocol uses sits below the price the market would support, and the gap is unused headroom. A borrower posting PT collateral can therefore borrow less than the asset could safely justify, which is the sense in which the conservatism is a cost: the unused headroom is lost collateral efficiency and a worse borrower experience.
 
 **Q: Why can PT pricing and liquidation parameters be made more aggressive as the token approaches maturity?**
 
@@ -194,6 +234,21 @@ The workflow consumes the Pendle AMM price of the token and a parameter registry
 
 The AMM price supplies the live market signal, the registry supplies the per-asset rules and bounds, and the on-chain write applies the result within those bounds.
 
+## Gaps
+
+The points below rest on the talk alone, are left open by it, or were added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The talk's speaker, organisation and date are not given in the article, and the talk is its only source. | The claims about Aave's roadmap and "the next couple of years" cannot be dated or attributed without them. | Take them from the [talk's page](https://www.youtube.com/watch?v=kCd07zxdSfw). |
+| The Llama Guard oracle is named but not described: who operates it, what bounds it enforces and how it authorises updates. | It is the on-chain gate between the off-chain workflow and Aave's parameters, so the security of the design rests on it. | Look for its documentation or the Aave governance proposal that introduced it (no URL cited in the article). |
+| The dates of Aave's stages (governance 2020, manual risk stewards 2023, risk oracles 2024) come from the talk with no Aave source. | They anchor the article's history section. | Check against the Aave governance forum and the corresponding proposals (no URL cited in the article). |
+| The optimised PT pricing rule and the tapering schedule are not given; only the linear approximation is written out, and it is marked "roughly". | The case study's collateral-efficiency gain cannot be quantified or reproduced. | Look for the PT risk-oracle methodology in the Aave governance proposal or in the [CRE documentation](https://docs.chain.link/cre), and compare with [Pricing Yield Collateral on Morpho - Huma's PST Exchange Rate and Ojo's Pendle PT Feed]({{site.url_complet}}/2026/10/11/huma-pst-ojo-pt-oracle-morpho-collateral-pricing/). |
+| "Tens of billions of dollars" secured by Aave, and CRE as "the same class of infrastructure that already powers the majority of DeFi today", have no cited figure. | Both are quantitative claims stated as fact. | Check Aave's deposits over time and Chainlink's share of DeFi on a public data source such as DefiLlama. |
+| The prediction that a risk layer "will become the dominant way DeFi protocols ingest external data over the next couple of years" is the speaker's forecast. | A reader may take it for an established trend. | Treat it as the talk's view; revisit against adoption data. |
+| The rollout status of the PT risk oracle, and of the NAV and cap use cases "in progress", is not stated after the talk. | The article may describe as upcoming what is now live, or was dropped. | Check Aave governance for the deployed risk oracles. |
+| The prerequisites were added from general knowledge in the December 2026 revision and later checked in part: Aave V3 stores the loan-to-value, liquidation threshold, liquidation bonus and supply and borrow caps per reserve; Pendle mints PT and YT from a standardised-yield token, PT is redeemable for the principal at maturity and the Pendle market trades PT against SY; CRE runs each capability call on several nodes and aggregates the results with a Byzantine fault tolerant consensus protocol. Timelocks, circuit breakers and NAV are standard definitions and were not checked against a source. | Background stated as fact should match the protocols' documentation. | [Chainlink CRE, Consensus Computing](https://docs.chain.link/cre/concepts/consensus-computing), undated, accessed 2026-12-29; [Pendle V2 developer docs, Yield Tokenization](https://docs.pendle.finance/pendle-v2-dev/Contracts/YieldTokenization), undated, accessed 2026-12-29; Aave V3 `ReserveConfiguration.sol` in [aave-dao/aave-v3-origin](https://github.com/aave-dao/aave-v3-origin), accessed 2026-12-29. |
+
 ## References
 
 - [Conference talk: the unified risk layer for DeFi](https://www.youtube.com/watch?v=kCd07zxdSfw)
@@ -207,3 +262,5 @@ The AMM price supplies the live market signal, the registry supplies the per-ass
 - [The Hyperliquid Oracle - How Validator Medians Become Mark Price, Funding and Liquidation]({{site.url_complet}}/2026/09/02/hyperliquid-oracle-mark-price/)
 - [Monitoring a Morpho Vault V2 - What a Depositor Needs to Watch]({{site.url_complet}}/2026/10/10/morpho-vault-v2-risk-monitoring/)
 - [Monte Carlo Simulation for DeFi Risk Analysis - From Random Sampling to a Stay-or-Exit Decision]({{site.url_complet}}/2026/10/10/monte-carlo-defi-risk-analysis/)
+- [How Pendle V2 Works - SY, PT and YT, the Rate AMM, Oracles and PT as Collateral]({{site.url_complet}}/2026/11/16/pendle-v2-pt-yt-amm/)
+- [Pricing Yield Collateral on Morpho - Huma's PST Exchange Rate and Ojo's Pendle PT Feed]({{site.url_complet}}/2026/10/11/huma-pst-ojo-pt-oracle-morpho-collateral-pricing/)

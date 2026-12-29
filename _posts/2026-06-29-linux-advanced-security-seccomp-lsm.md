@@ -2,14 +2,14 @@
 layout: post
 title: Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)
 date:   2026-06-29
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux security
 tags: linux security seccomp lsm selinux apparmor mac syscalls bpf
 series: linux-sos
 series_order: 2
-description: How SECCOMP filters system calls and how Linux Security Modules (SELinux, AppArmor, and others) add mandatory access control on top of the base UNIX permission model.
+description: How SECCOMP filters system calls and how Linux Security Modules such as SELinux and AppArmor add mandatory access control on top of UNIX permissions.
 image: /assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm.png
 isMath: false
 ---
@@ -239,20 +239,26 @@ Defining a single adversary model for the LSM family is hard because the options
 
 ## Conclusion
 
-When defenses are organized around many distinct adversary models, each addressing a specific attack, the security toolkit becomes a complex suite to describe and operate. 
+SECCOMP and the LSM family each close one of the two gaps of the discretionary model. When defenses are organized around many distinct adversary models, each addressing a specific attack, the security toolkit becomes a complex suite to describe and operate.
 
-- SECCOMP filters the syscall interface but must be compiled in and maintained per architecture; 
-- LSM-based MAC systems enforce policies the owner cannot override, with SELinux offering the most complete and most demanding option and AppArmor trading completeness for a simpler path-based model. 
+- **SECCOMP** filters the syscall interface, but the filter has to be built into the program or installed by its launcher, and it must be maintained per architecture.
+- **LSM-based MAC systems** enforce policies the owner cannot override, with SELinux offering the most complete and most demanding option and AppArmor trading completeness for a simpler path-based model.
+- **No single tool gives a global view of risk**, even though each answers a real need, and the overall technical complexity (entropy) grows quickly.
+- **The MULTICS syndrome** follows: the simplicity that made UNIX practical is gradually traded back for protection.
 
-The cost is that no single tool gives a global view of risk, even though each answers a real need, and the overall technical complexity (entropy) grows quickly. 
+The castle model of perimeter defense no longer suffices on its own, which is why least privilege leads toward defense in depth, and from there to process isolation and virtualization.
 
-This is the MULTICS syndrome: the simplicity that made UNIX practical is gradually traded back for protection. The castle model of perimeter defense no longer suffices on its own, which is why least privilege leads toward defense in depth, and from there to process isolation and virtualization.
+The diagram summarises what each primitive gives and costs, and how their combined complexity leads from the castle model to defense in depth.
 
-![Advanced GNU/Linux security mindmap]({{site.url_complet}}/assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm.png)
+![SECCOMP filters system calls at the cost of per-architecture maintenance, LSM MAC splits into SELinux and AppArmor, and their combined complexity leads to defense in depth and isolation]({{site.url_complet}}/assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm-conclusion.png)
+
+![Mindmap of advanced GNU/Linux security covering program-kernel channels, the syscall problem, SECCOMP, the LSM framework, SELinux, AppArmor and the other LSMs]({{site.url_complet}}/assets/article/securite/linux-advanced-security/2026-06-29-linux-advanced-security-seccomp-lsm.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the vocabulary the article uses for system calls, access control models and the two main security modules.
 
 | Term | Definition |
 |------|------------|
@@ -328,6 +334,10 @@ The article follows a 2021 lecture. These points were not checked against curren
 | Landlock and the BPF LSM, added after the lecture's material, are not covered. | Landlock lets an unprivileged process sandbox itself, which changes the comparison with seccomp. | The [Landlock documentation](https://docs.kernel.org/userspace-api/landlock.html) and the [LSM documentation](https://www.kernel.org/doc/html/latest/admin-guide/LSM/index.html). |
 | The stacking rules (one major module plus minor ones) come from the lecture and may be out of date. | Newer kernels have extended which modules can be stacked together. | The [LSM documentation](https://www.kernel.org/doc/html/latest/admin-guide/LSM/index.html) and `/sys/kernel/security/lsm` on the target host. |
 | The dates (SECCOMP 2005, adoption by Chrome, OpenSSH and qemu, LSM 2002, AppArmor merged in 2010) and the MULTICS origin of SELinux MLS come from the lecture slides. | They were not checked against kernel history or project changelogs. | The kernel changelogs and each project's history, and the [TCSEC](https://csrc.nist.gov/csrc/media/publications/conference-paper/1998/10/08/proceedings-of-the-21st-nissc-1998/documents/early-cs-papers/dod85.pdf) for the MLS vocabulary. |
+| The filter excerpt places `ALLOW_SYSCALL(WHAT-YOU-WANT)` after the terminal `KILL_PROCESS` rule, and it elides the macro definitions and the architecture check. Verified correction: in the seccomp tutorial whose macros the excerpt uses, `KILL_PROCESS` is `BPF_STMT(BPF_RET+BPF_K, SECCOMP_RET_KILL)`, a return instruction, and its allow list ends with `KILL_PROCESS`. A classic BPF `ret` ends the program, so a rule placed after it is never reached and the new syscall is killed. A new `ALLOW_SYSCALL` line belongs before `KILL_PROCESS`. | A reader who follows the comment as placed gets a filter that kills the call it meant to allow. | Will Drewry and Kees Cook, [seccomp tutorial, step 2 `example.c` and `seccomp-bpf.h`](https://outflux.net/teach-seccomp/) (2012, accessed 2026-12-29); [Linux kernel, Linux Socket Filtering aka Berkeley Packet Filter](https://www.kernel.org/doc/html/latest/networking/filter.html) (undated, accessed 2026-12-29), `ret` instruction; [seccomp_filter documentation](https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html) (undated, accessed 2026-12-29). The lecture's own macro definitions are not public. |
+| The three SELinux policy types `default`, `mls` and `src` come from the lecture. Verified: `SELINUXTYPE` names a policy directory under `/etc/selinux/`, so the values depend on the installed policies. Fedora and Red Hat ship `targeted`, `minimum` and `mls`. The lecture's three names match Debian's packages: `selinux-policy-default`, the targeted and strict variants, `selinux-policy-mls`, and `selinux-policy-src`, the reference-policy source for building a custom policy rather than a policy type. | A reader who looks for `default` or `src` in `/etc/selinux/config` on Fedora or Red Hat will not find them. | [SELinux Notebook, Global configuration files](https://github.com/SELinuxProject/selinux-notebook/blob/main/src/global_config_files.md) (undated, accessed 2026-12-29); [Fedora Packages, selinux-policy-minimum](https://packages.fedoraproject.org/pkgs/selinux-policy/selinux-policy-minimum/) (undated, accessed 2026-12-29); Debian packages [selinux-policy-default](https://packages.debian.org/stable/selinux-policy-default) and [selinux-policy-src](https://packages.debian.org/stable/selinux-policy-src) (undated, accessed 2026-12-29). |
+| The article says SELinux satisfies the TCSEC requirements and that AppArmor is an incomplete MAC by TCSEC standards, without naming a TCSEC class or an evaluation. Mandatory access control belongs to TCSEC Division B, "Mandatory Protection" (classes B1, B2 and B3). The cited PDF is DoD 5200.28-STD of December 1985, which supersedes the August 1983 edition, CSC-STD-001-83. | A conformance claim cannot be checked without the class it refers to. | [DoD 5200.28-STD, Trusted Computer System Evaluation Criteria](https://csrc.nist.gov/csrc/media/publications/conference-paper/1998/10/08/proceedings-of-the-21st-nissc-1998/documents/early-cs-papers/dod85.pdf) (December 1985, accessed 2026-12-29), contents and Part I section 3.0, set against each project's documentation. |
+| The prerequisites on BPF's packet-filtering origin, inodes and hard links, extended attributes, capabilities and `ptrace` come from general knowledge, not from the lecture. | They are standard background, but no source read for the article states them. | The man pages bpf(2), inode(7), xattr(7), capabilities(7) and ptrace(2) (no link checked for this pass). |
 
 ## References
 
@@ -346,3 +356,4 @@ The article follows a 2021 lecture. These points were not checked against curren
 - [System Calls, Binary Images and Processes - How a Program Reaches the Kernel]({{site.url_complet}}/2026/09/16/system-calls-binary-image-process/)
 - [The Process Control Block, fork/exec/waitpid/exit and the Context Switch]({{site.url_complet}}/2026/09/16/process-control-block-fork-exec-context-switch/)
 - [AppArmor on Ubuntu, User Namespace Restrictions, and Why sol2uml Cannot Export a PNG]({{site.url_complet}}/2026/10/15/apparmor-ubuntu-user-namespaces-sol2uml/)
+- [Main Security Models - Overview]({{site.url_complet}}/2025/01/15/security-models-overview/)

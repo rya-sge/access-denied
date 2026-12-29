@@ -2,12 +2,12 @@
 layout: post
 title: "Halo — Recursive Proof Composition without a Trusted Setup"
 date:   2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
 tags: zkp recursive-proofs halo inner-product-argument polynomial-commitment elliptic-curves ivc
-description: A technical introduction to Halo by Bowe, Grigg and Hopwood. Covers incrementally verifiable computation, amortized polynomial commitments, nested amortization, the Sonic-based main argument, and the Tweedledum/Tweedledee curve cycle.
+description: "Halo by Bowe, Grigg and Hopwood: recursive proofs with no trusted setup through nested amortisation, a Sonic-based argument and the Tweedledum/Tweedledee cycle."
 image: /assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ Recursive proof composition means building proofs that attest to the correctness
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the basics of public-key cryptography and of zero-knowledge proofs; the points below are the mechanisms it uses without deriving them.
+
+- **Base field and scalar field of an elliptic curve.** The points of a curve $$E$$ over $$\mathbb F_p$$ have coordinates in $$\mathbb F_p$$, its *base field*, while the scalars that multiply points live in $$\mathbb F_q$$, where $$q$$ is the number of points. The curve-cycle argument of the article rests entirely on this distinction.
+- **Discrete logarithm assumption.** Given a generator $$G$$ and a point $$[a]G$$, finding $$a$$ is assumed hard. Halo uses a variant, the discrete log relation assumption, defined in the FAQ; a large quantum computer running Shor's algorithm would break both.
+- **Pedersen commitments.** A commitment $$[m]G + [r]H$$ hides $$m$$ behind a random $$r$$, and opening it to two different values would reveal a discrete log relation between $$G$$ and $$H$$. [A separate article on the Pedersen commitment]({{site.url_complet}}/2025/11/22/pedersen-commitment/) covers the single-value version that Halo extends to vectors.
+- **Circuits and constraint systems.** A zkSNARK proves that a witness satisfies a set of multiplication and linear constraints over a finite field. Arithmetic in that field is cheap to express, while arithmetic in any other field has to be simulated with many constraints, which is the cost the curve cycle avoids.
+- **Bilinear pairings and trusted setup.** A pairing is a map $$e$$ with $$e([a]P, [b]Q) = e(P, Q)^{ab}$$, available only on special *pairing-friendly* curves. Pairing-based SNARKs such as Groth16 use it in verification and need a structured reference string whose generation secret must be destroyed.
+- **Fiat-Shamir heuristic.** It makes an interactive public-coin protocol non-interactive by deriving each verifier challenge from a hash of the transcript. In Halo the same hash is computed outside and inside the recursive circuit, which is why an algebraic hash (Rescue) is chosen.
 
 ## Background
 
@@ -232,7 +243,9 @@ The verifier maintains a logarithmic-size state between proofs. Upon receiving e
 | Security level | 126 bits | Post-quantum plausible |
 | Field size | 255-bit | Not applicable |
 
-## Protocol Steps at a Glance
+## Summary of the Protocol Steps
+
+The table lists the ten building blocks of Halo in the order the article introduces them, with what each one is for and where its cost falls.
 
 | # | Step | Role | Purpose | Dominant cost |
 |---|------|------|---------|---------------|
@@ -255,11 +268,17 @@ Nested amortisation is what carries the construction. The linear-time multi-scal
 
 The trade-off is the security assumption. Halo rests on the discrete log relation assumption over elliptic curve groups, which a large quantum computer would break, whereas the concurrent Fractal construction is post-quantum plausible at the cost of proofs above 120 KiB. Later folding-based schemes, Nova in particular, keep the deferral idea and replace the polynomial commitment scheme with a cheaper per-step folding operation.
 
-![Halo recursive proof composition summary mindmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs.png)
+The diagram summarises these claims: each design choice, what it gives, and the security assumption that comes with them, next to the two schemes the Conclusion compares Halo with.
+
+![Halo's three design choices, a hashed Pedersen reference string, a pairing-free verifier and nested amortisation, give no trusted setup, ordinary 255-bit curves and recursion below 2^17 gates, at the cost of a discrete log relation assumption that quantum computers would break]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/halo-recursive-proofs-conclusion.png)
+
+![Mindmap of Halo covering the motivation, the polynomial commitment, the inner product argument, amortisation, nested amortisation, the Sonic-based main argument, the Tweedledum and Tweedledee cycle and the results]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article relies on, from the recursion setting to Halo's own techniques.
 
 | Term | Definition |
 |------|------------|
@@ -280,6 +299,8 @@ The properties below are what separate a secure Halo-style implementation from a
 
 #### Reference string and generators
 
+These rows cover the public parameters, fixed before any proof is produced.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The generators $$\mathbf{G}$$ and $$H$$ are derived by hash-to-curve from a public, auditable seed, with no party ever holding a discrete log relation among them. | Anyone knowing a relation among the generators can open a commitment to two different polynomials, breaking binding entirely. |
@@ -287,6 +308,8 @@ The properties below are what separate a secure Halo-style implementation from a
 | ☐ | The degree bound $$d$$ is fixed by the reference string, and openings for polynomials of degree $$\geq d$$ are rejected. | An over-degree polynomial escapes the folding structure, so the final scalar check no longer pins down the committed coefficients. |
 
 #### Commitment and opening
+
+These rows cover the commitment, the inner product argument and the checks on what the prover sends.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -297,6 +320,8 @@ The properties below are what separate a secure Halo-style implementation from a
 
 #### Fiat-Shamir and challenge derivation
 
+These rows cover how challenges are derived once the protocol is made non-interactive.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every challenge ($$U$$, each $$u_j$$, and the evaluation points) is derived from a transcript hash covering all prior messages, the statement, and the public parameters. | An incomplete transcript permits grinding: the prover re-derives a challenge that makes a false claim pass. |
@@ -305,6 +330,8 @@ The properties below are what separate a secure Halo-style implementation from a
 | ☐ | The condition $$\gcd(p-1, 5) = 1$$ is verified for the field in use before instantiating the Rescue S-box. | If 5 is not coprime to $$p-1$$, the map $$x \mapsto x^5$$ is not a bijection and the permutation loses the structure its security analysis assumes. |
 
 #### Recursion and deferred state
+
+These rows cover what has to hold from one recursive step to the next.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -359,6 +386,21 @@ They remove two independent obstacles, and either one alone leaves the circuit t
 
 The curve cycle addresses the cost per gate: without it, every field operation the circuit performs would be simulated arithmetic in a non-native field, which inflates each operation by orders of magnitude. Halo needs the circuit to fit under $$2^{17}$$ multiplication gates, and only the two techniques together bring it there.
 
+## Gaps
+
+The points below are figures the article gives without a section reference, sources it cites without reading or linking, and places where the body and its sources disagree.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The headline figures carry no section reference. Checked against the paper: the 780-bit fields of the earlier pairing-friendly cycle are in Section 1, the 3.5 KiB proofs and the recursion threshold below $$2^{17}$$ multiplication gates in Section 1.2, and the 126-bit security against Pollard rho in Section 6.1. One figure differs: Section 6.2 says Algorithm 1 costs 3.5 multiplication constraints **per bit** of the challenge, while the article says per bit-pair; the "naive 4 or more" comparison is not in the paper. | They are the article's main quantitative claims, and one of them is off by a factor of two. | [Bowe, Grigg and Hopwood, *Recursive Proof Composition without a Trusted Setup*, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Sections 1, 1.2, 6.1 and 6.2. |
+| The Fractal column of the comparison table gives proofs above 120 KiB and a recursion threshold of about $$2^{18}$$ gates. The 120 KiB figure is the one the Halo paper states (Section 1.2), but the same paragraph says Halo's threshold below $$2^{17}$$ is "at least an order of magnitude smaller than Fractal's", which does not fit $$2^{18}$$. The row "Curve type: Ordinary" for Fractal is also doubtful, since Fractal is built from hash functions and uses no elliptic curve. | The comparison is the article's evidence for the post-quantum trade-off stated in the Conclusion. | [Bowe, Grigg and Hopwood, *Recursive Proof Composition without a Trusted Setup*, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Section 1.2; Chiesa, Ojha and Spooner, *Fractal* (EUROCRYPT 2020), [ePrint 2019/1076](https://eprint.iacr.org/2019/1076) (2019, accessed 2026-12-29). |
+| The Nova answer in the FAQ gives 2 MSMs per step, about 10,000 R1CS constraints of recursion overhead, and no native zero knowledge, with no section cited. | These numbers set the comparison between Halo and Nova. | Check them against [Kothapalli, Setty and Tzialla, ePrint 2021/370](https://eprint.iacr.org/2021/370). |
+| The FAQ answer on the discrete log relation assumption says that no attack is known that breaks it without breaking discrete log, and that it is "conjectured" to hold at the same level. The equivalence is a known result, not a conjecture: the Bulletproofs paper states that, for $$n \geq 1$$, the discrete log relation assumption is equivalent to the discrete log assumption. | The FAQ presents a theorem as an open question. | [Bünz et al., *Bulletproofs*, ePrint 2017/1066](https://eprint.iacr.org/2017/1066) (2017, accessed 2026-12-29), Section 2.1, Definition 1; [Bowe, Grigg and Hopwood, *Recursive Proof Composition without a Trusted Setup*, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Definition 6. |
+| The commitment section writes the homomorphism as $$[a]\text{Commit}(p) + [b]\text{Commit}(q) = \text{Commit}(ap + bq)$$, leaving out the blinding factors it introduced two lines earlier. With blinding the identity reads $$[a]\text{Commit}(p; r) + [b]\text{Commit}(q; s) = \text{Commit}(ap + bq; ar + bs)$$. | An implementation that combines commitments must combine their blinding factors the same way, or the opening fails. | Definition 3 (homomorphic commitments) in [Bünz et al., *Bulletproofs*, ePrint 2017/1066](https://eprint.iacr.org/2017/1066) (2017, accessed 2026-12-29). |
+| The main-argument formulas elide part of $$r(X, Y)$$ with "$$\cdots$$" and leave $$s'(X, Y)$$ and $$k(Y)$$ undefined. | A reader cannot rebuild the constraint encoding from the article alone. | Compare with the main argument in [Halo, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) and with [Sonic, ePrint 2019/099](https://eprint.iacr.org/2019/099). |
+| Rescue is used for the in-circuit hash, but the paper that defines it is not cited; only MiMC is, as background. The Halo paper uses Rescue with $$\alpha = 5$$ in a duplex sponge (Section 6) and chose the curves so that $$\gcd(p-1, 5) = \gcd(q-1, 5) = 1$$ (Section 6.1), which matches the article. | The S-box and the $$\gcd$$ condition come from the Rescue design. | Add Aly, Ashur, Ben-Sasson, Dhooghe and Szepieniec, *Design of Symmetric-Key Primitives for Advanced Cryptographic Protocols*, IACR Transactions on Symmetric Cryptology 2020, [ePrint 2019/426](https://eprint.iacr.org/2019/426) (2019, accessed 2026-12-29). |
+| The article covers the 2019 Halo construction and does not discuss Halo 2, the implementation that [the site's article on development frameworks]({{site.url_complet}}/2024/06/10/zero-knowledge-development-framework/) describes with a PLONKish arithmetisation. | A reader looking for the deployed system may take the Tweedle curves and the Sonic-based argument as current. | Compare the article with the Halo 2 documentation before applying it to a deployed system. |
+
 ## References
 
 ### Primary source
@@ -389,3 +431,4 @@ The curve cycle addresses the cost per gate: without it, every field operation t
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
 - [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)
 - [Zero Knowledge Proofs with Bulletproof]({{site.url_complet}}/2024/08/13/bulletproof-zero-knowledge-proof/)
+- [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)

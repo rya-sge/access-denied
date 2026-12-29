@@ -2,12 +2,12 @@
 layout: post
 title: "Halo — How to Check an Endless Chain of Work with a Single Glance"
 date:   2026-06-19
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP eli10
 tags: zkp recursive-proofs halo analogy
-description: An intuitive guide to Halo, the first system that lets you verify a million steps of computation by checking just one small proof, without trusting any secret setup ceremony.
+description: A plain-words guide to Halo, which checks a million steps of computation by looking at one small proof, with no secret setup ceremony to trust.
 image: /assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs-eli10.png
 isMath: true
 ---
@@ -43,6 +43,10 @@ Think of a chain of stamps on a parcel. Each stamp says "this parcel passed thro
 ![The chain of stamps, each one vouching for the one before it]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-stamp-chain.png)
 
 Here is the property that makes this useful. Every stamp is the same small size, no matter how long the chain is. The stamp at step one million is no bigger than the stamp at step one.
+
+> **The grown-up name.** A chain where each step carries one small proof for everything before it is
+> called **incrementally verifiable computation**, or **IVC** (a long computation that can be checked
+> at any point with one proof whose size does not grow).
 
 ## How Do You Lock a Value in a Box?
 
@@ -80,6 +84,10 @@ This one slow check is the bottleneck. Everything else in the game is fast; this
 
 Halo's central idea is to never do this slow check inside the chain.
 
+> **The grown-up name.** The re-weighing is a **multi-scalar multiplication**, or **MSM** (each public
+> starting point is multiplied by its own number, and all the results are added into a single point).
+> Its cost grows in step with the number of items, which is why it is the bottleneck.
+
 ## How Do You Avoid Paying the Bill Every Time?
 
 Here is Halo's most important trick, told as a story about IOUs.
@@ -97,6 +105,10 @@ In Halo, the "bill" is the slow weighing check. The note is a small piece of dat
 ![Passing the IOU forward, and paying only once at the end]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-iou-passing.png)
 
 The checking program run at each step never touches the slow weighing. It handles only the fast part and updates the note. That is what keeps each step small enough to fit inside the next one, which is the whole point.
+
+> **The grown-up name.** Keeping the slow check out of every step and merging the notes as you go is
+> what the Halo paper calls **nested amortisation** (spreading one big cost over many steps, then
+> paying it once).
 
 In real numbers, Halo's checking program needs fewer than $$2^{17}$$ multiplication steps, which is about 130,000. Small enough that each step can comfortably check the one before it, so the chain can keep growing.
 
@@ -117,6 +129,9 @@ The two curves Halo uses are named **Tweedledum** and **Tweedledee**, and they w
 - Step 3 goes back to Tweedledum, and so on.
 
 At every step the arithmetic is native, and no translation is ever needed. The two curves were designed as a matching pair, like a lock and its key.
+
+> **The grown-up name.** Such a matching pair is a **cycle of elliptic curves**, here a 2-cycle (two
+> curves where each one's number system is the other one's working arithmetic).
 
 Older systems needed special "pairing-friendly" currencies, which only existed in very large and slow denominations. Tweedledum and Tweedledee are ordinary 255-bit curves, which are much faster to work with.
 
@@ -142,11 +157,17 @@ Two other choices make that possible. The locks are built from public random num
 
 One honest limitation is worth stating. Halo's security rests on a mathematical problem that ordinary computers cannot solve but a large quantum computer could. Systems built on hash functions instead do resist quantum computers, though their proofs are currently much larger. Which trade you prefer depends on what you are protecting and for how long.
 
-![Halo explained in plain words, summary mindmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs-eli10.png)
+The diagram below sums up these three choices, what each one gives, and what Halo gives up in exchange.
+
+![Halo's three choices: the slow check is put off as an IOU that never grows and is paid once, public random numbers remove the secret ceremony, two matching curves remove translation, and the cost is reliance on the discrete logarithm problem]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/halo-eli10-conclusion-concept.png)
+
+![Mindmap of Halo in plain words covering the problem, the chain of stamps, the sealed envelope, the library game, the heavy scale, passing the IOU, two friendly currencies and the results]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/halo/2026-06-19-halo-recursive-proofs-eli10.png)
 
 ## Annex
 
 ### Key Terms
+
+The table maps each word of the story to the idea it stands for.
 
 | Term | Definition |
 |------|------------|
@@ -197,6 +218,21 @@ Yes. Halo's security rests on a problem called the discrete logarithm problem, w
 
 This limitation is shared with most cryptography used in blockchains today. Alternatives that resist quantum computers do exist, built from hash functions or from lattices, but they currently produce larger proofs or take longer to generate.
 
+## Gaps
+
+A few points in this explainer rest on numbers or claims worth checking against the sources before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The figure of fewer than $$2^{17}$$ multiplication steps for Halo's checking program. Confirmed: the paper gives a recursion threshold below $$2^{17}$$ multiplication gates. | The whole argument that a step can check the one before it rests on this budget. | [Bowe, Grigg and Hopwood, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Section 1.2. |
+| The 3.5-kilobyte proof size and the "over 120 kilobytes" for Fractal. Both figures are the Halo paper's own (3.5 KiB, and over 120 KiB for Fractal at the 128-bit security level), so "more than thirty times smaller" holds; the Fractal paper itself was not read. | The comparison comes from one side of it only. | [Bowe, Grigg and Hopwood, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Section 1.2; Chiesa, Ojha and Spooner, *Fractal* (EUROCRYPT 2020), [ePrint 2019/1076](https://eprint.iacr.org/2019/1076) (2019, accessed 2026-12-29). |
+| The cheating chance of "roughly 1 in $$10^{38}$$" and the grains-of-sand image | No source in the article gives this number or the security level it comes from | The soundness and security-level statements in [ePrint 2019/1021](https://eprint.iacr.org/2019/1021) |
+| The FAQ says the Tweedledum and Tweedledee curves "now appear in several proof libraries". The deployed successor uses a different pair: Halo 2 and Zcash's Orchard protocol use the Pallas and Vesta ("Pasta") cycle, and the Halo 2 code and book do not mention Tweedledum or Tweedledee. What carried over is the idea of a 2-cycle of ordinary curves, not these two curves. | A reader looking for the curves in current software will not find them. | [Halo 2 book, "Fields" and "Curves"](https://zcash.github.io/halo2/background/curves.html) (undated, accessed 2026-12-29); [ZIP 224, Orchard Shielded Protocol](https://zips.z.cash/zip-0224) (2021, accessed 2026-12-29), which states that Orchard uses the Pallas/Vesta cycle and Halo 2. |
+| That Halo's ideas "fed directly into Zcash's later upgrades". Supported in substance: Orchard, introduced in Zcash's NU5 upgrade, uses the Halo 2 proving system instead of Groth16; ZIP 224 adds that Orchard does not use Halo 2's recursion. | The article names no upgrade, and the recursion that is Halo's main point is not what Zcash deployed. | [ZIP 224, Orchard Shielded Protocol](https://zips.z.cash/zip-0224) (2021, accessed 2026-12-29). |
+| That Nova and ProtoStar "both cite Halo as their direct predecessor" | Only Nova is in the references; ProtoStar is not cited at all | The related-work sections of [Nova, ePrint 2021/370](https://eprint.iacr.org/2021/370) and of the ProtoStar paper (no URL given here) |
+| The quantum-computer limitation, including Shor's 1994 algorithm | Recalled from general knowledge, with no source in the references | Shor's paper *Algorithms for Quantum Computation: Discrete Logarithms and Factoring* (FOCS 1994; no URL given here), and [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html) for the hash-based alternatives |
+| That older systems needed pairing-friendly curves that "only existed in very large and slow denominations". Confirmed: the Halo paper says the only known family of pairing-friendly cycles must be built over large (780-bit) fields. | The ELI10 gives no size. | [Bowe, Grigg and Hopwood, ePrint 2019/1021](https://eprint.iacr.org/2019/1021) (2019, accessed 2026-12-29), Section 1. |
+
 ## References
 
 - Bowe, S., Grigg, J., Hopwood, D.: [*Recursive Proof Composition without a Trusted Setup*](https://eprint.iacr.org/2019/1021). IACR ePrint 2019/1021. (The Halo paper itself.)
@@ -207,3 +243,6 @@ This limitation is shared with most cryptography used in blockchains today. Alte
 ### Related articles
 
 - [Halo — Recursive Proof Composition without a Trusted Setup]({{site.url_complet}}/2026/06/19/halo-recursive-proofs/)
+- [Zero Knowledge Proofs with Bulletproof]({{site.url_complet}}/2024/08/13/bulletproof-zero-knowledge-proof/)
+- [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)
+- [FRI Explained Like I'm Ten — How to Check a Million Numbers by Peeking at Twenty]({{site.url_complet}}/2026/09/14/fri-proximity-proofs-eli10/)

@@ -2,12 +2,12 @@
 layout: post
 title: "Money as a Jar of Coins — How Cardano Tracks Who Owns What, Explained for a 10-Year-Old"
 date:   2026-07-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain eli10
 tags: cardano eutxo bitcoin blockchain analogy explainer
-description: A simple guide to Cardano's eUTXO model, explained with a jar of real coins, sticky notes, and a referee. Shows how it works and how it is different from Bitcoin, for curious readers of all ages.
+description: Cardano's eUTXO model explained with a jar of coins, sticky notes and a referee, showing how coins are spent and what Cardano adds to Bitcoin's coin model.
 image: /assets/article/blockchain/cardano/eutxo-explained-eli10.png
 isMath: false
 ---
@@ -103,9 +103,13 @@ So the guard says yes. The old chest is used up, and a new coin worth 1000 lands
 
 That is the whole idea. Real coins in a jar, a sticky note with rules, a slip you hand over, and a referee who reads the full plan and only says yes or no.
 
-## Summary
+## Conclusion
 
 Cardano keeps money as a jar of real, separate coins, not as one number on a list. You spend coins whole and get change back, just like cash, and each coin can be used only once, which stops cheating. Bitcoin uses the same coin jar, but its guard can only check a lock. Cardano gives each chest a sticky note of rules, lets you hand the guard a slip saying what you want, and lets the guard read the whole payment before saying yes or no. That extra sight is what makes Cardano's coins smart, while the simple coin jar keeps everything safe and easy to check.
+
+The diagram below puts these pieces side by side: the coin jar and its rules on the left, Bitcoin's simple chest in the middle, and Cardano's smarter chest with its referee on the right.
+
+![The coin jar of separate coins leads to spending whole coins with change and to each coin being used once; Bitcoin's chest has a lock and a key check, while Cardano's chest adds a sticky note, a slip and a full receipt that a yes-or-no referee reads]({{site.url_complet}}/assets/article/blockchain/cardano/eutxo-eli10-conclusion-concept.png)
 
 ![Mindmap of Cardano's coin model: two ways to keep money, how a coin is spent, Bitcoin's chest, what Cardano adds, the referee guard, and why it is nice]({{site.url_complet}}/assets/article/blockchain/cardano/eutxo-explained-eli10.png)
 
@@ -137,6 +141,19 @@ Sure. Imagine you have a 20 coin and you buy a book that costs 14. You cannot cu
 
 Your old 20 coin is gone for good. In its place you now hold one fresh 5 coin. Count it up: 20 went in, and 19 plus a 1 fee came out. It always balances, exactly like paying with cash at a real shop.
 
+## Gaps
+
+These are the places where the simple story above leaves out a detail, or where a claim should be checked before the article is reused.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The FAQ says a Bitcoin-style lock could not express "open this only after her birthday". This is wrong: since BIP-65 (`OP_CHECKLOCKTIMEVERIFY`, deployed in 2015) a Bitcoin script can keep an output unspendable until a given time or block height, so a birthday lock is possible on Bitcoin. | The birthday example overstates the difference between the two guards; the other example, "open this only if the money also goes to her sister", is the one a Bitcoin script cannot check, because it cannot read the outputs. | [BIP-65: OP_CHECKLOCKTIMEVERIFY](https://github.com/bitcoin/bips/blob/master/bip-0065.mediawiki) (assigned 2014-10-01, status Deployed, accessed 2026-12-29). |
+| The Bitcoin guard is said to see only the key and not "the rest of your shopping list". | A Bitcoin signature covers the transaction it signs, so the simplification is about what the script can inspect, not about what the signature commits to. | Read the signature-hash part of the [Bitcoin developer guide, transactions](https://developer.bitcoin.org/devguide/transactions.html) and decide whether a one-line note is needed. |
+| The sticky note example "these coins belong to Alice" puts ownership in the datum. | For coins locked by a script, as in this article's chests, keeping the owner in the datum is a common pattern, but it means something only because the script checks it; for an ordinary wallet output, ownership is set by the address and there is no such note. | Compare with the datum description in [The Extended UTXO Model (Chakravarty and others, IOHK)](https://iohk.io/en/research/library/papers/the-extended-utxo-model/) and the [Cardano developer portal](https://developers.cardano.org/) eUTXO page. |
+| The article says a payment that will not work costs nothing ("you lose nothing", "pay nothing"). | That holds when a coin was already spent, but a transaction whose script fails after submission forfeits the collateral it put up, which the article does not mention. | Read the collateral and two-phase validation pages of the [Cardano developer portal](https://developers.cardano.org/). |
+| Rule 2 says what goes in equals what comes out plus a fee. | Minting and burning tokens, deposits and reward withdrawals also enter the balance of a real Cardano transaction. | Check the transaction balancing rule on the [Cardano developer portal](https://developers.cardano.org/) and add an "in real systems this is more complex" note if wanted. |
+| The worked change example uses a fee of 1 coin and any output size. | Real fees depend on transaction size and script cost, and every output must hold a minimum amount of ADA, so the round numbers are illustrative only. | Read the fee and minimum-UTXO pages of the [Cardano developer portal](https://developers.cardano.org/). |
+
 ## References
 
 - [Cardano developer portal](https://developers.cardano.org/)
@@ -148,3 +165,4 @@ Your old 20 coin is gone for good. In its place you now hold one fresh 5 coin. C
 
 - [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/)
 - [Cardano Smart Contracts in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/22/cardano-smart-contracts-flashcards/)
+- [Bitcoin Keys 101 - From seed phrase to address]({{site.url_complet}}/2024/10/28/bitcoin-keys-101/)
