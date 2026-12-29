@@ -2,7 +2,7 @@
 layout: post
 title: "The Hyperliquid Protocol - HyperCore, HyperEVM and Onchain Perpetual Mechanics"
 date:   2026-09-02
-last_modified_at: 2026-12-06
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -22,6 +22,18 @@ This article walks through that architecture from consensus down to the fee sche
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with blockchains, smart contracts and trading in general, and relies on the following mechanisms without deriving them.
+
+- **HotStuff-style BFT consensus.** Validators vote on proposals in rounds, and a round commits once a quorum holding more than two thirds of the stake has signed it. HyperBFT is a variant of [HotStuff]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/); the article uses only the round, the quorum and one-block finality.
+- **Central limit order book.** Resting limit orders are matched by price-time priority: the best price fills first, and earlier orders first at the same price. A *maker* order rests on the book, a *taker* order removes liquidity; GTC, IOC and post-only (ALO) are the order types that decide which one an order can be. The [order book article]({{site.url_complet}}/2026/09/02/hyperliquid-order-book-matching-engine/) covers Hyperliquid's engine in detail.
+- **Perpetual futures and funding.** A perpetual has no expiry; a periodic funding payment between longs and shorts keeps its price near the underlying index. The [comparison with traditional futures]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/) explains the mechanism.
+- **Cross and isolated margin.** Cross margin shares one collateral balance across positions, isolated margin assigns collateral to one position. A position is liquidated when its equity falls below the *maintenance margin*, a fraction of the position's notional value.
+- **EVM precompiles and event logs.** A precompile is a contract at a fixed address whose behaviour is built into the client rather than written in bytecode. A contract emits an event log that off-chain code, or here the L1 itself, can read; CoreWriter uses this channel to send actions to HyperCore.
+- **Dutch auction.** The price starts high and decreases over time until someone accepts it; Hyperliquid uses one to price token and market deployments.
+- **Stake-weighted voting and slashing.** Validators vote with weight proportional to their delegated stake, and a vote can confiscate (*slash*) a stake posted as a bond. Several Hyperliquid standards use this as their enforcement mechanism.
 
 ## One consensus, two execution states
 
@@ -88,7 +100,7 @@ Three distinct prices do three distinct jobs, and conflating them is the source 
 
 ![Spot mids from eight venues feed each validator's weighted median, the stake-weighted median of those gives the oracle price, which feeds both the funding premium and the first of three inputs whose median is the mark price used for margining and liquidations]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-prices-concept.png)
 
-**Oracle price** feeds funding. Every validator publishes a spot oracle price for each perp asset roughly every three seconds, computed as the weighted median of Binance, OKX, Bybit, Kraken, KuCoin, Gate.io, MEXC and Hyperliquid spot mid prices with weights 3, 2, 2, 1, 1, 1, 1 and 1. The clearinghouse then takes the stake-weighted median of the validators' submissions. Assets whose primary spot liquidity is on Hyperliquid, such as HYPE, exclude external sources until liquidity justifies them; assets whose liquidity is elsewhere, such as BTC, exclude Hyperliquid spot.
+**Oracle price** feeds funding. Every validator publishes a spot oracle price for each perp asset roughly every three seconds, computed as the weighted median of Binance, OKX, Bybit, Kraken, KuCoin, Gate.io, MEXC and Hyperliquid spot mid prices with weights 3, 2, 2, 1, 1, 1, 1 and 1. The clearinghouse then takes the stake-weighted median of the validators' submissions. Assets whose primary spot liquidity is on Hyperliquid, such as HYPE, exclude external sources until liquidity justifies them; assets whose main spot liquidity sits on external exchanges, such as BTC, exclude Hyperliquid spot.
 
 **Mark price** feeds margining, liquidations, TP/SL triggers and unrealised PnL. It is the median of three inputs: the oracle price plus a 150-second exponential moving average of the gap between Hyperliquid's mid and the oracle; the median of Hyperliquid's best bid, best ask and last trade; and the weighted median of Binance, OKX, Bybit, Gate.io and MEXC *perp* mids with weights 3, 2, 2, 1, 1. When only two of the three exist, a 30-second EMA of the second input is added as a fourth candidate. The EMA is maintained as a ratio updated with elapsed time $$t$$ and sample $$x$$:
 
@@ -249,7 +261,15 @@ The documentation's caveats fall on the integrator rather than the protocol. Not
 
 Ordering inside a block that produces an EVM block is fixed: the L1 block is built, then the EVM block, then EVM-to-Core transfers, then CoreWriter actions. Core-to-EVM transfers wait for the next EVM block. The consequence that catches integrators is that an account performing a CoreWriter action must already exist on HyperCore before the EVM block is built; initialising it with an EVM-to-Core transfer in the same block still leaves the CoreWriter action rejected.
 
+The diagram follows one L1 block through these steps:
+
+![An L1 block either produces no EVM block, leaving Core-to-EVM transfers queued, or builds a small or big EVM block, executes it, then processes EVM-to-Core transfers and CoreWriter logs, rejecting actions from senders without a HyperCore account and delaying orders and vault transfers]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-corewriter-block-workflow.png)
+
 ## The HIP standards
+
+The four Hyperliquid Improvement Proposals add products on top of the HyperCore primitives described above, each with its own deployer, bond and enforcement rule. The diagram places each one on the primitive it uses:
+
+![HIP-1 tokens and their Dutch auction feed spot books, HIP-2 places post-only ladders into those books, HIP-3 builder DEXs use the clearinghouse, order books and a staking bond, and HIP-4 outcome markets trade on a merged order book]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-hip-stack-concept.png)
 
 ### HIP-1: native tokens and spot books
 
@@ -396,6 +416,8 @@ The diagram summarises the four design choices, what each one gives and what it 
 
 ### Key Terms
 
+The table defines the protocol terms the article uses, in alphabetical order.
+
 | Term | Definition |
 |------|------------|
 | **HyperBFT** | Hyperliquid's HotStuff-derived proof-of-stake consensus, proceeding in rounds committed by a quorum holding more than two thirds of staked HYPE. |
@@ -411,6 +433,8 @@ The diagram summarises the four design choices, what each one gives and what it 
 
 ### Invariants
 
+Each row is a property the protocol maintains, the mechanism that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A user with no open positions never socialises platform losses. | The ADL queue closes profitable counterparties before any shortfall can be mutualised. | ADL is disabled or an account's value can go negative without triggering it. |
@@ -423,6 +447,8 @@ The diagram summarises the four design choices, what each one gives and what it 
 | Assistance Fund revenue leaves circulation. | L1 execution converts collected fees to HYPE at `0xfefe...fe` and burns them. | The conversion or burn is changed to a distribution. |
 
 ### Integration Notes
+
+Each row pairs a protocol behaviour that surprises integrators with what their code should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -495,61 +521,74 @@ An insurance fund is a balance, so its guarantee is conditional on that balance 
 
 The cost is borne by traders holding profitable, levered positions in the same asset rather than by the platform, which is why the ranking index weights both profit and leverage. The invariant it buys is that a user with no open positions never socialises a loss, and that holds under every operation rather than up to a fund's size.
 
+## Gaps
+
+The points below are not settled by the documentation as read for this article; check them before relying on the corresponding claims.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The documentation pages carry no date or version, and several of them changed between September and December 2026 (portfolio margin, HIP-4, USDC migration). | Fees, caps, thresholds and action lists quoted here may have moved since they were read. | Re-read the [Hyperliquid Docs](https://hyperliquid.gitbook.io/hyperliquid-docs) page behind any number before using it. |
+| No Merkle commitment to the HyperCore state, comparable to Ethereum's state root, is described. | Without one, a light client has no documented way to verify a HyperCore balance or position. | The [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas) page and the [hyperliquid-dex/node](https://github.com/hyperliquid-dex/node) repository. |
+| The encoding of the `periodic_abci_states` snapshot files is not documented beyond their `.rmp` extension. | A tool that reads HyperCore snapshots cannot rely on a published schema. | The [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas) page and the node's command-line flags. |
+| The CoreWriter delay on orders and vault transfers is given only as "a few seconds". | A contract that schedules follow-up actions cannot bound the delay from the documentation. | The [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) page, or measured enqueue and execution entries in the L1 explorer. |
+| The documentation does not say whether one L1 block can produce both a small and a big EVM block. | The block workflow diagram shows one EVM block per L1 block; two at once would change the ordering of their CoreWriter actions. | The [Dual-block architecture](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture) page. |
+| `Bridge2.sol` was read from the `master` branch, not a pinned commit. | The legacy bridge description may not match the deployed contract. | The [hyperliquid-dex/contracts](https://github.com/hyperliquid-dex/contracts) history and the deployed bytecode on Arbitrum. |
+
 ## References
 
 ### Protocol documentation
 
-- [Hyperliquid Docs](https://hyperliquid.gitbook.io/hyperliquid-docs) — the complete documentation set, read for this article on 2 September 2026
-- [HyperCore overview](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/overview) — consensus, execution split, latency and throughput
-- [Clearinghouse](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/clearinghouse) and [Order book](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/order-book) — margin state and the intra-block ordering rule
-- [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) and [Robust price indices](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices) — oracle weights, mark price components, EMA definition
-- [Staking](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/staking) — delegation, epochs, jailing and reward rate
-- [Multi-sig](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/multi-sig) — native multi-signature accounts
+- [Hyperliquid Docs](https://hyperliquid.gitbook.io/hyperliquid-docs) — the complete documentation set, read for this article on 2 September 2026, undated, accessed 2026-09-02
+- [HyperCore overview](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/overview) — consensus, execution split, latency and throughput, undated, accessed 2026-09-02
+- [Clearinghouse](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/clearinghouse) and [Order book](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/order-book) — margin state and the intra-block ordering rule, undated, accessed 2026-09-02
+- [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) and [Robust price indices](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices) — oracle weights, mark price components, EMA definition, undated, accessed 2026-09-02
+- [Staking](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/staking) — delegation, epochs, jailing and reward rate, undated, accessed 2026-09-02
+- [Multi-sig](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/multi-sig) — native multi-signature accounts, undated, accessed 2026-09-02
 
 ### Trading and risk mechanics
 
-- [Margining](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining) and [Margin tiers](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers) — margin modes, transfer requirement, tier formula
-- [Liquidations](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/liquidations) and [Auto-deleveraging](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/auto-deleveraging) — the solvency ladder and the ADL ranking index
-- [Funding](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding) — funding rate formula, premium sampling, impact notional
-- [Account abstraction modes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) and [Portfolio margin](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/portfolio-margin) — the three modes, LTVs, borrow curve and caps
-- [Contract specifications](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications) and [Hyperps](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/hyperps) — quanto margining and the Hyperliquid-only perp design
-- [Fees](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees) — tier tables, staking discounts, growth mode, Assistance Fund
+- [Margining](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining) and [Margin tiers](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers) — margin modes, transfer requirement, tier formula, undated, accessed 2026-09-02
+- [Liquidations](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/liquidations) and [Auto-deleveraging](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/auto-deleveraging) — the solvency ladder and the ADL ranking index, undated, accessed 2026-09-02
+- [Funding](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding) — funding rate formula, premium sampling, impact notional, undated, accessed 2026-09-02
+- [Account abstraction modes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/account-abstraction-modes) and [Portfolio margin](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/portfolio-margin) — the three modes, LTVs, borrow curve and caps, undated, accessed 2026-09-02
+- [Contract specifications](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications) and [Hyperps](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/hyperps) — quanto margining and the Hyperliquid-only perp design, undated, accessed 2026-09-02
+- [Fees](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees) — tier tables, staking discounts, growth mode, Assistance Fund, undated, accessed 2026-09-02
 
 ### HyperEVM and developer interfaces
 
-- [HyperEVM for developers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm) — chain IDs, hardfork, fee burning
-- [Dual-block architecture](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture) — small and big blocks, `evmUserModify`
-- [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) — precompiles, CoreWriter encoding, action table
-- [HyperCore and HyperEVM transfers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) — system addresses, linking flow, caveats
-- [Interaction timings](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interaction-timings) — ordering inside a block that produces an EVM block
-- [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas), [Raw HyperEVM block data](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/raw-hyperevm-block-data) and [Historical data](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data) — what a node writes to `~/hl/data` and the public S3 buckets
-- [Nonces and API wallets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets) — the 100-nonce set and agent wallet pruning
-- [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — perp, spot, HIP-3 and outcome encodings
+- [HyperEVM for developers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm) — chain IDs, hardfork, fee burning, undated, accessed 2026-09-02
+- [Dual-block architecture](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture) — small and big blocks, `evmUserModify`, undated, accessed 2026-09-02
+- [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) — precompiles, CoreWriter encoding, action table, undated, accessed 2026-09-02
+- [HyperCore and HyperEVM transfers](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) — system addresses, linking flow, caveats, undated, accessed 2026-09-02
+- [Interaction timings](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interaction-timings) — ordering inside a block that produces an EVM block, undated, accessed 2026-09-02
+- [L1 data schemas](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/nodes/l1-data-schemas), [Raw HyperEVM block data](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/raw-hyperevm-block-data) and [Historical data](https://hyperliquid.gitbook.io/hyperliquid-docs/historical-data) — what a node writes to `~/hl/data` and the public S3 buckets, undated, accessed 2026-12-06
+- [Nonces and API wallets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/nonces-and-api-wallets) — the 100-nonce set and agent wallet pruning, undated, accessed 2026-09-02
+- [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — perp, spot, HIP-3 and outcome encodings, undated, accessed 2026-09-02
 
 ### Improvement proposals and asset standards
 
-- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard)
-- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity)
-- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals)
-- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets)
-- [Permissionless spot quote assets](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/permissionless-spot-quote-assets) and [Aligned quote assets](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/aligned-quote-assets)
-- [Vaults](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) and [Protocol vaults](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/protocol-vaults) — the CoreWriter vault model and HLP
+- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard), undated, accessed 2026-09-02
+- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity), undated, accessed 2026-09-02
+- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals), undated, accessed 2026-09-02
+- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets), undated, accessed 2026-09-02
+- [Permissionless spot quote assets](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/permissionless-spot-quote-assets) and [Aligned quote assets](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/aligned-quote-assets) — undated, accessed 2026-09-02
+- [Vaults](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults) and [Protocol vaults](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/vaults/protocol-vaults) — the CoreWriter vault model and HLP, undated, accessed 2026-09-02
 
 ### Bridging, audits and security
 
-- [USDC on HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/usdc) and [USDC API reference](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/usdc) — CCTP minting and the deprecated Arbitrum bridge
-- [Circle CCTP: transferring USDC from Arbitrum to HyperCore](https://developers.circle.com/cctp/howtos/transfer-usdc-from-arbitrum-to-hypercore)
-- [circlefin/hyperevm-circle-contracts](https://github.com/circlefin/hyperevm-circle-contracts) — Circle's published contracts and flows
-- [hyperliquid-dex/contracts — Bridge2.sol](https://github.com/hyperliquid-dex/contracts/blob/master/Bridge2.sol) — legacy bridge source, read on 2 September 2026 from the `master` branch
-- [Audits](https://hyperliquid.gitbook.io/hyperliquid-docs/audits) — the two Zellic reports on the legacy bridge
-- [Bug bounty program](https://hyperliquid.gitbook.io/hyperliquid-docs/bug-bounty-program) — scope and severity classification
+- [USDC on HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/usdc) and [USDC API reference](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/usdc) — CCTP minting and the deprecated Arbitrum bridge, undated, accessed 2026-09-02
+- [Circle CCTP: transferring USDC from Arbitrum to HyperCore](https://developers.circle.com/cctp/howtos/transfer-usdc-from-arbitrum-to-hypercore), undated, accessed 2026-12-29
+- [circlefin/hyperevm-circle-contracts](https://github.com/circlefin/hyperevm-circle-contracts) — Circle's published contracts and flows, undated, accessed 2026-12-29
+- [hyperliquid-dex/contracts — Bridge2.sol](https://github.com/hyperliquid-dex/contracts/blob/master/Bridge2.sol) — legacy bridge source, `master` branch, undated, accessed 2026-09-02
+- [Audits](https://hyperliquid.gitbook.io/hyperliquid-docs/audits) — the two Zellic reports on the legacy bridge, undated, accessed 2026-09-02
+- [Bug bounty program](https://hyperliquid.gitbook.io/hyperliquid-docs/bug-bounty-program) — scope and severity classification, undated, accessed 2026-09-02
 
 ### External standards and papers
 
-- [EIP-1559: Fee market change for London](https://eips.ethereum.org/EIPS/eip-1559)
-- [ERC-4626: Tokenized Vaults](https://eips.ethereum.org/EIPS/eip-4626)
-- [HotStuff: BFT Consensus in the Lens of Blockchain](https://arxiv.org/abs/1803.05069) — the consensus family HyperBFT derives from
-- [Binance Proof of Reserves](https://www.binance.com/en/proof-of-reserves) — the Merkle-tree reserve attestation cited in the CEX comparison
+- [EIP-1559: Fee market change for London](https://eips.ethereum.org/EIPS/eip-1559), created 2019-04-13, accessed 2026-12-29
+- [ERC-4626: Tokenized Vaults](https://eips.ethereum.org/EIPS/eip-4626), created 2021-12-22, accessed 2026-12-29
+- [HotStuff: BFT Consensus in the Lens of Blockchain](https://arxiv.org/abs/1803.05069), the consensus family HyperBFT derives from; arXiv v6, 2019-07-23, accessed 2026-12-29
+- [Binance Proof of Reserves](https://www.binance.com/en/proof-of-reserves) — the Merkle-tree reserve attestation cited in the CEX comparison; undated, access date not recorded (the page refused an automated read on 2026-12-29)
 
 ### Related articles
 
