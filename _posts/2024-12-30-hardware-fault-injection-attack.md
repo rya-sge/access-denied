@@ -209,6 +209,9 @@ Anyone designing secure hardware-based systems has to account for these techniqu
 
 - [The Chinese Remainder Theorem and its Cryptographic Applications]({{site.url_complet}}/2026/06/28/chinese-remainder-theorem-cryptography/)
 - [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
+- [PCI PTS HSM v4.0 — How Payment Hardware Security Modules Are Evaluated]({{site.url_complet}}/2026/07/20/pci-pts-hsm-security-requirements-v4/)
+- [PCI PTS POI v7.0 — Securing the Payment Terminal at the Point of Interaction]({{site.url_complet}}/2026/07/20/pci-pts-poi-security-requirements-v7/)
+- [STM32 Memory Protection in Practice - RDP, WRP, Firewall and OTP]({{site.url_complet}}/2026/07/31/stm32-memory-protection-firmware-security/)
 
 ## Mindmap
 

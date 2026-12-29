@@ -469,3 +469,6 @@ The points below are open in the article's sources, or were written without one,
 - [Building a Compliant EU Money Market Fund Portfolio — Eligible Assets, Diversification Limits, Credit Assessment and WAM/WAL]({{site.url_complet}}/2026/10/01/eu-money-market-fund-portfolio-construction-limits/)
 - [QuantLib - Architecture of the Open-Source Quantitative Finance Library, with Python and C++ Examples]({{site.url_complet}}/2026/11/18/quantlib-architecture-pricing-library/)
 - [Insuring Composable DeFi - First-Loss Capital Along the Attack Graph]({{site.url_complet}}/2026/07/02/defi-composable-first-loss-capital-insurance/)
+- [ISO 20022 for Regulatory Reporting — The auth Message Set]({{site.url_complet}}/2026/07/17/iso20022-authorities-auth/)
+- [ISO 20022 for Collateral Management — The colr Message Set]({{site.url_complet}}/2026/07/17/iso20022-collateral-management-colr/)
+- [ISO 20022 for Securities Clearing — The secl Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-clearing-secl/)

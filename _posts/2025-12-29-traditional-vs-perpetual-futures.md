@@ -395,3 +395,5 @@ Several statements in the article come from general knowledge or from venue page
 - [Hyperliquid HIPs in Practice - Risks, Failure Scenarios and Market Quality]({{site.url_complet}}/2026/10/26/hyperliquid-hip-risks-market-quality/)
 - [Credit Default Swaps - Overview]({{site.url_complet}}/2025/05/30/credit-default-swap-overview/)
 - [Velo - BTC chart Overview]({{site.url_complet}}/2025/10/21/velo-btc-chart/)
+- [ISO 20022 for Collateral Management — The colr Message Set]({{site.url_complet}}/2026/07/17/iso20022-collateral-management-colr/)
+- [ISO 20022 for Securities Clearing — The secl Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-clearing-secl/)

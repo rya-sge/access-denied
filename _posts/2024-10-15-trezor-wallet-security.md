@@ -499,3 +499,5 @@ All these features make them one of the most trusted hardware wallets in the cry
 ### Related articles
 
 - [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)
+- [Designing for Coercion - Duress PINs, Decoy Wallets and Plausible Deniability]({{site.url_complet}}/2026/07/31/hardware-wallet-duress-coercion-design/)
+- [STM32 Memory Protection in Practice - RDP, WRP, Firewall and OTP]({{site.url_complet}}/2026/07/31/stm32-memory-protection-firmware-security/)

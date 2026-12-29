@@ -585,3 +585,4 @@ These points remain open, and the article states them as limits rather than as s
 - [Crypto Hacks of September 2026 - Bitget, Liquid Network and 50 Smaller Incidents]({{site.url_complet}}/2026/10/06/crypto-hacks-september-2026/)
 - [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
 - [Cyfrin First Fight 44 - Beatland Festival]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-44-beatland-festival/)
+- [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)

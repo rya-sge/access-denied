@@ -135,3 +135,4 @@ Voir cet article pour plus d'informations :
 ### Related articles
 
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
+- [Medusa — Architecture and Practical Use of a Coverage-Guided Solidity Fuzzer]({{site.url_complet}}/2026/07/28/medusa-smart-contract-fuzzer/)

@@ -395,3 +395,5 @@ Each activity has its own route:
 - [Crypto Wallets Explained - Types, Risks, and How to select it]({{site.url_complet}}/2024/10/08/crypto-wallet-introduction/)
 - [Blockchain wallets on AWS with Fireblocks and Circle]({{site.url_complet}}/2025/07/29/aws-blockchain-wallets/)
 - [Hyperliquid's Onchain Order Book - Matching, Ordering, and How It Differs from a CEX and from GMX]({{site.url_complet}}/2026/09/02/hyperliquid-order-book-matching-engine/)
+- [ISO 20022 for Securities Events — The seev Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-events-seev/)
+- [ISO 20022 for Securities Management — The semt Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-management-semt/)

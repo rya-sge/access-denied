@@ -2187,3 +2187,4 @@ The points below were not settled by the sources cited in the article and should
 - [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
 - [Cyfrin First Fight 44 - Beatland Festival]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-44-beatland-festival/)
 - [ERC Standards for AI Agents - The On-Chain Agent Stack on Ethereum]({{site.url_complet}}/2026/07/06/erc-ai-agents-ethereum-standards/)
+- [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)

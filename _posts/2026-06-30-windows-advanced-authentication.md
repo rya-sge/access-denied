@@ -246,3 +246,4 @@ These points rest on the 2021 lecture alone, were added as background, or descri
 
 - [Four ATT&CK Techniques for Getting Into Accounts - Valid Accounts, Brute Force, Password Guessing and Password Spraying]({{site.url_complet}}/2026/09/09/mitre-attack-valid-accounts-brute-force/)
 - [Recover your passwords with Hashcat]({{site.url_complet}}/2022/11/13/hashcat-summary/)
+- [HOTP - An HMAC-Based One-Time Password Algorithm (RFC 4226)]({{site.url_complet}}/2026/07/20/hotp-hmac-one-time-password-rfc4226/)
