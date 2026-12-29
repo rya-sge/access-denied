@@ -1,0 +1,32 @@
+@startuml
+title From descriptors to a shell pipeline: how the pieces combine
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+  RoundCorner 8
+}
+skinparam ArrowColor #2E8B67
+
+rectangle "File descriptor: index into the\nper-process table, whose entries point\ninto the kernel's open-file table" as FD
+rectangle "dup2(orig, copy): copy becomes a\nsynonym of orig, the program\ndoes not know" as DUP
+rectangle "fork() copies the table, exec() keeps it:\nredirections are set in the child\nbefore the new program starts" as FE
+
+rectangle "IPC families: data exchange,\nsynchronisation, and both at once" as IPC
+rectangle "Pipe (both at once): one-way kernel\nbuffer, FIFO destructive reads, bounded\ncapacity, fd[0] reads, fd[1] writes" as PIPE
+rectangle "**Named pipe**\nmkfifo(), opened by path,\npersists until unlink()" as NAMED #FFFFFF
+rectangle "**Anonymous pipe**\npipe(), shared through fork(),\ngone with its last descriptor" as ANON #FFFFFF
+rectangle "Close the unused end in each\nprocess: the reader sees end-of-file" as CLOSE
+
+rectangle "Shell pipeline: one pipe, one fork,\none dup2() per side, one exec per command" as SHELL
+
+FD --> DUP : several descriptors,\none entry
+DUP --> FE
+IPC --> PIPE
+PIPE --> NAMED
+PIPE --> ANON
+ANON --> CLOSE
+FE --> SHELL
+CLOSE --> SHELL
+@enduml

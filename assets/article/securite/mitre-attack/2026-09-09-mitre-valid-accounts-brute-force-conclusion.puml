@@ -1,0 +1,40 @@
+@startuml
+title Acquire, then abuse: where the signals and the controls sit
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+}
+
+rectangle "Password Guessing (T1110.001)\nmany passwords, one account" as G
+rectangle "Password Spraying (T1110.003)\none password, many accounts" as S
+rectangle "Working credential" as C
+rectangle "Multi-factor authentication (M1032)" as M #FBE3E3
+rectangle "Password alone\ndoes not log in" as R
+rectangle "Valid Accounts (T1078)\naccess, persistence, privilege\nno malware" as V
+
+rectangle "Failure spike and lockout\non a single account" as SG #FFFFFF
+rectangle "Low failure rate with one password,\nvisible only by correlation\nat the identity provider" as SS #FFFFFF
+rectangle "Behavioural anomaly:\ntime, location, systems accessed" as SV #FFFFFF
+
+G --> C
+S --> C
+C --> M
+M --> R : second factor enforced
+M --> V : no second factor
+
+G ..> SG
+S ..> SS
+V ..> SV
+
+note bottom of M
+  Listed against all four techniques:
+  MFA (M1032), Password Policies (M1027),
+  Account Use Policies (M1036)
+end note
+@enduml

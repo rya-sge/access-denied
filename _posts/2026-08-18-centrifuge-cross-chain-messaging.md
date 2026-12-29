@@ -2,28 +2,39 @@
 layout: post
 title: "Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery"
 date:   2026-08-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi solidity
 tags: BA-bridge cross-chain bridge centrifuge multi-adapter quorum layerzero wormhole axelar ccip messaging
 series: centrifuge
-description: How Centrifuge routes messages between chains - per-pool adapter sets, an n-of-m vote counter that tolerates duplicates, transient batching, gas subsidies, and the recovery paths.
+description: "How Centrifuge routes messages between chains: per-pool adapter sets, an n-of-m vote counter that tolerates duplicates, transient batching and recovery paths."
 image: /assets/article/blockchain/defi/cross-chain-bridge/2026-08-18-centrifuge-cross-chain-messaging-mindmap.png
 isMath: true
 ---
 
-Two earlier articles on this site examined cross-chain bridges from the outside: [ten incidents grouped into five failure classes](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-hacks/), and [a STRIDE threat model](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-threat-model/) of the assets and trust boundaries involved. This one goes the other way and reads a production implementation in detail. Centrifuge does not operate a bridge; it operates a protocol whose pools span several chains, and it treats the transport layer as replaceable. Messages travel over Axelar, Wormhole, LayerZero and Chainlink CCIP simultaneously, and a message is only executed once enough of them independently deliver it. This article follows a message end to end and examines the vote accounting, the batching, the payment routes, and what happens when any part of it fails.
+Two earlier articles on this site examined cross-chain bridges from the outside: [ten incidents grouped into five failure classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/), and [a STRIDE threat model]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/) of the assets and trust boundaries involved. This one goes the other way and reads a production implementation in detail. Centrifuge does not operate a bridge; it operates a protocol whose pools span several chains, and it treats the transport layer as replaceable. Messages travel over Axelar, Wormhole, LayerZero and Chainlink CCIP simultaneously, and a message is only executed once enough of them independently deliver it. This article follows a message end to end and examines the vote accounting, the batching, the payment routes, and what happens when any part of it fails.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
+## What you need to know first
+
+The article reads contracts and assumes the reader knows what a smart contract and a bridge are; the mechanisms below are used without being derived.
+
+- **Hub-and-spoke pools.** A Centrifuge pool is created on one chain, its hub, which keeps the accounting and the approvals, while spoke chains hold the vaults that investors use. The messages in this article travel between a hub and its spokes, which is why a pool identifier records the chain it was created on. The [series article on vaults]({{site.url_complet}}/2026/08/18/centrifuge-vaults/) describes that model.
+- **General message passing.** Axelar, Wormhole, LayerZero and Chainlink CCIP each carry an arbitrary payload from a contract on one chain to a contract on another, and each relies on its own validators or attesters to vouch that the message was sent. This article treats them as interchangeable transports; [How LayerZero V2 Works]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/) and [Chainlink CCIP — from DONs to Cross-Chain Verifiers]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/) describe two of them in depth.
+- **An n-of-m threshold.** An action waits until n of m independent parties report the same thing, so the result stays correct as long as fewer than n of them fail or are compromised together. `MultiAdapter` applies the rule to transports instead of signers.
+- **The 63/64 gas rule.** Since [EIP-150](https://eips.ethereum.org/EIPS/eip-150), a call forwards at most 63/64 of the caller's remaining gas, so each nested call has a little less gas than the one above it. The gas formula in "Paying for delivery" compensates for that loss at every hop.
+- **Transient storage.** [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) added storage that keeps its value for one transaction and is cleared afterwards, and Solidity exposes it with the `transient` keyword. The gateway builds its batches there, as described in [Transient Storage in Practice]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/).
+- **The ward pattern.** Centrifuge contracts keep a `wards` mapping of authorised addresses, and the `auth` modifier restricts a function to them. "`auth`-gated" in this article means callable only by such an address.
+
 ## The pipeline
 
 A message crosses in seven hops, four on the source chain and three on the destination.
 
-![Centrifuge messaging pipeline]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/centrifuge-messaging-pipeline-concept.png)
+![Centrifuge messaging pipeline: on the source chain a protocol contract calls MessageDispatcher, Gateway prices and pays through GasService and SubsidyManager, and MultiAdapter fans out to Axelar, Wormhole and LayerZero adapters; on the destination chain MultiAdapter counts votes, then Gateway and MessageProcessor execute the handler]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/centrifuge-messaging-pipeline-concept.png)
 
 On the way out, a protocol contract calls `MessageDispatcher`, which serialises a typed struct into bytes. `Gateway` decides whether the message joins an in-progress batch or ships immediately, prices it through `GasService`, and pays for it. `MultiAdapter` fans the payload out to every adapter configured for that destination and pool. Each adapter hands it to its own transport.
 
@@ -95,7 +106,7 @@ struct Inbound {
 
 Counting votes rather than setting booleans is what makes duplicate messages safe. Two investors submitting identical requests produce byte-identical payloads and therefore the same hash, and a boolean map would silently merge them. With counters, the second copy accumulates its own votes and executes separately.
 
-![MultiAdapter inbound vote accounting]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/centrifuge-adapter-quorum-workflow.png)
+![MultiAdapter inbound flow: reject an unregistered adapter, forward at once when the quorum is one, reset votes on a new session, add the vote, and once the threshold is met decrement the votes and forward the payload to Gateway]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/centrifuge-adapter-quorum-workflow.png)
 
 ### Why the counters are signed
 
@@ -316,13 +327,25 @@ The trust assumption has been moved rather than eliminated. A message is as safe
 
 Centrifuge's messaging layer treats transports as interchangeable and puts the security decision in one contract. `MultiAdapter` decides how many independent deliveries a payload needs before the protocol acts on it, and that number is set per pool and per destination rather than protocol-wide. Around it, `Gateway` handles the operational realities: batching within a transaction, pricing from benchmarked per-type gas figures, subsidised payment so end users need no gas on the destination chain, and a failure counter that keeps one bad message from blocking a batch.
 
-Three implementation details do more work than their size suggests. Signed vote counters make duplicate payloads safe and prevent a late delivery from triggering a second execution. Session identifiers discard partial consensus when the adapter set changes. The `recoveryIndex` split exempts recovery adapters from vote debt, which is what lets a standby transport sit idle and still be usable the moment it is needed.
+Three implementation details do more work than their size suggests:
 
-![Centrifuge cross-chain messaging mindmap]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-08-18-centrifuge-cross-chain-messaging-mindmap.png)
+- **Signed vote counters** make duplicate payloads safe and prevent a late delivery from triggering a second execution.
+- **Session identifiers** discard partial consensus when the adapter set changes.
+- **The `recoveryIndex` split** exempts recovery adapters from vote debt, which is what lets a standby transport sit idle and still be usable the moment it is needed.
+
+The trust assumption is moved rather than removed: a message is as safe as the assumption that `threshold` of the configured transports do not fail together, and a quorum of one skips the vote altogether.
+
+The diagram below follows a message through the layer: solid arrows are the message's path, dashed arrows attach the vote-counting details and the remaining trust assumption to `MultiAdapter`.
+
+![Summary of Centrifuge messaging: the outbound Gateway batches, prices and pays, interchangeable transports deliver to MultiAdapter, which forwards a payload once a per-pool threshold is met, protected by signed counters, session identifiers and the recoveryIndex split, while the inbound Gateway isolates failing messages]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-08-18-centrifuge-cross-chain-messaging-conclusion.png)
+
+![Mindmap of Centrifuge cross-chain messaging covering routing by pool, the adapter quorum, outbound batching and payment, inbound execution and retry, and the recovery and emergency controls]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-08-18-centrifuge-cross-chain-messaging-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of the messaging layer that the article uses, from the adapter to the recovery path.
 
 | Term | Definition |
 |------|------------|
@@ -343,6 +366,8 @@ The items below are the properties an n-of-m cross-chain messaging layer has to 
 
 #### Consensus over transports
 
+These checks concern how deliveries from several transports are counted into one decision.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Delivery counts are per adapter and per payload, never a single shared counter. | One compromised transport delivering repeatedly reaches the threshold alone. |
@@ -354,6 +379,8 @@ The items below are the properties an n-of-m cross-chain messaging layer has to 
 
 #### Message authenticity and scope
 
+These checks concern who may send or inject a message, and for which pool and chain.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Each adapter verifies both the local transport caller and the wired remote sender. | Any contract on the source chain can inject payloads through the transport. |
@@ -363,6 +390,8 @@ The items below are the properties an n-of-m cross-chain messaging layer has to 
 | ☐ | Adapter wiring for a given chain is one-shot and cannot be silently repointed. | A governance action redirects a live adapter to an attacker-controlled counterpart. |
 
 #### Execution and liveness
+
+These checks concern what happens once a message is accepted: execution, failure, retry and recovery.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -418,13 +447,23 @@ The guarantee is that `threshold` of the configured adapters must be compromised
 
 The code enforces the arithmetic correctly. Whether the arithmetic means anything depends entirely on the independence of the transports someone chose.
 
+## Gaps
+
+The article reads the contracts at one commit; the points below are what that source leaves open, or what the article adds from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article gives no `quorum`, `threshold` or `recoveryIndex` for any live pool or chain pair. | Its main conclusion, that a message is as safe as `threshold` independent transports, cannot be applied to a real pool without those values. | Read `adapters(centrifugeId, poolId)` and the `SetAdapters` events of a deployed `MultiAdapter`; the deployed addresses are in the `env/` folder of [centrifuge/protocol at commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| Whether the four transports share validators, relayers or an attestation service is raised in the FAQ but not checked. | Two transports that rely on the same parties count as one when the threshold is applied. | Compare the verifier sets described in the [Axelar](https://docs.axelar.dev/dev/general-message-passing/overview/), [Wormhole](https://wormhole.com/docs/build/contract-integrations/wormhole-relayers/), [LayerZero V2](https://docs.layerzero.network/v2) and [Chainlink CCIP](https://docs.chain.link/ccip) documentation. |
+| The article does not name who holds `auth` on `RecoveryAdapter`, nor the owners and signing threshold of the Safe behind `onlySafe`. | Those parties can inject a message or wire an adapter, so they bound the trust model as much as the transports do. | Read `wards` on a deployed `RecoveryAdapter`, then the owners and threshold of two Safes: `opsSafe`, which `OpsGuardian.wire` checks, and `protocolSafe`, which controls `ProtocolGuardian`. The deployment script takes them as two separate inputs. |
+| At commit a1aeae93, `MultiAdapter.setAdapters` bounds `threshold` from above only (`threshold_ <= quorum_`), and `Hub.setAdapters`, which a pool manager calls, passes the value on unchecked, so a threshold of zero is accepted. The article gives only the upper bound. | With a quorum of two or more and a threshold of zero, the comparison quoted in "Why the counters are signed" always holds: the first delivery by any one registered adapter executes the payload, and every later delivery of the same payload, by the same or another adapter, executes it again. The deployment script turns a zero threshold into the full quorum for the protocol-wide set only. This is a missing check, not a way around the trust model: a pool manager can already register an adapter address it controls for its own pool, so a zero threshold gives it nothing new. It matters when an honest manager passes 0 expecting the full quorum, as the deployment script assumes; that pool's holders are then exposed, because a cross-chain share transfer, for example, would be minted once per adapter delivery (`Spoke.executeTransferShares`). Under Cantina's competition scale a finding that needs admin access is capped at Low. | Read `setAdapters` in `src/core/messaging/MultiAdapter.sol` and `setAdapters` in `src/core/hub/Hub.sol` at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1), then check the `SetAdapters` events of a live `MultiAdapter` for a zero threshold.; Burra Security, [Centrifuge V3.1 Protocol Security Review](https://github.com/centrifuge/protocol/blob/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1/docs/audits/2025-10-burraSec.pdf) (2025-12-10, accessed 2026-12-29), whose recommendation limits a pool manager to its own pool; [Cantina competition severity](https://docs.cantina.xyz/standards/severity/competition) (undated, accessed 2026-12-29). |
+| The value of `maxBatchGasLimit` is not given for any chain. | It decides how many messages one batch can carry before `BatchTooExpensive` reverts. | Read `GasService.maxBatchGasLimit` and the `txLimits` passed to the `GasService` constructor in `script/FullDeployer.s.sol` at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| The per-message gas figures are those of the analyzed commit, regenerated by a benchmark script. | A deployed `GasService` may hold other figures, and an underestimate turns into failed messages that need a `retry`. | Compare the figures of a deployed `GasService` with the constructor of `GasService.sol` at the analyzed commit. |
+| The analyzed commit carries no release tag and follows the `deploy-testnet-v3.2` tag. | Contracts deployed on mainnet may run a different version of the vote counter or the gateway. | Compare the verified source of a deployed `MultiAdapter` and `Gateway` with [centrifuge/protocol](https://github.com/centrifuge/protocol) at the analyzed commit. |
+| The audit reports listed under References were not read for this article. | A finding on `MultiAdapter`, `Gateway` or the adapters may qualify the checklist in the annex. | Read the reports on the [security reviews page](https://docs.centrifuge.io/developer/security/audits) that cover the messaging layer. |
+| The prerequisites recall the hub-and-spoke model, how the transports verify messages, the n-of-m rule, the 63/64 rule, transient storage and the ward pattern from general knowledge. | They frame how the reader reads the body, and the analyzed source does not state all of them. | Check them against [EIP-150](https://eips.ethereum.org/EIPS/eip-150), [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) and the transport documentation linked above. |
+
 ## References
-
-### Related articles on this site
-
-- [Cross-Chain Bridge Hacks: Ten Incidents, Five Failure Classes](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-hacks/)
-- [Cross-Chain Bridge Threat Model: Assets, Trust Boundaries, STRIDE and Threat Register](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-threat-model/)
-- [How Centrifuge Vaults Work: Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-vaults/)
 
 ### Transports
 
@@ -448,3 +487,12 @@ The code enforces the arithmetic correctly. Whether the arithmetic means anythin
 ### Analyzed source
 
 - [centrifuge/protocol](https://github.com/centrifuge/protocol) — analyzed at commit [`a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1`](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1) (no release tag on this commit; it follows the `deploy-testnet-v3.2` tag), 2026-08-18
+
+### Related articles
+
+- [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
+- [Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
+- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)
+- [Chainlink CCIP — from DONs to Cross-Chain Verifiers]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/)
+- [Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/)
+- [How Centrifuge Vaults Work — Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol]({{site.url_complet}}/2026/08/18/centrifuge-vaults/)

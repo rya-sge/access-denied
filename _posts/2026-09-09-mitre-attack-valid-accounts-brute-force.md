@@ -2,7 +2,7 @@
 layout: post
 title: "Four ATT&CK Techniques for Getting Into Accounts - Valid Accounts, Brute Force, Password Guessing and Password Spraying"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -22,7 +22,19 @@ This article covers **Brute Force** ([T1110](https://attack.mitre.org/techniques
 
 [TOC]
 
-## The four techniques at a glance
+## What you need to know first
+
+The article assumes the reader knows what a password and a login are, and relies on the following mechanisms without deriving them.
+
+- **ATT&CK's vocabulary.** A *tactic* is the adversary's goal (for example Credential Access), a *technique* is how it reaches that goal, and a *sub-technique* is a narrower variant of a technique. Techniques carry IDs such as T1110 and sub-techniques IDs such as T1110.001. The knowledge base also numbers groups with a G prefix, software with an S and mitigations with an M; the tables below use those IDs.
+- **Password hashes.** A system that checks passwords usually stores a hash of each password rather than the password itself. An attacker who steals the hashes can test candidate passwords against them on their own hardware; the [Hashcat article]({{site.url_complet}}/2022/11/13/hashcat-summary/) shows such a tool.
+- **Online and offline attempts.** An online attempt is sent to a live login service, which can log it, count it and refuse it. An offline attempt is tested against stolen data such as a hash, and the victim's systems never see it.
+- **Account lockout and throttling.** A lockout policy disables an account for a time after a set number of failed logins; throttling slows down repeated attempts. Both count failures per account, which is the property Password Spraying is built to avoid.
+- **Identity provider and single sign-on.** An identity provider authenticates users once on behalf of many applications (single sign-on, often through a federation protocol), and it keeps the sign-in log of every account in one place. That central log is where cross-account patterns become visible.
+- **Conditional access.** Rules at the identity provider that allow or block a sign-in according to its location, device or risk, applied in addition to the password check.
+- **Local, domain and cloud accounts.** A local account exists on one machine, a domain account (for example in Active Directory) is valid on every machine of the domain, and a cloud account lives in a cloud identity service. ATT&CK splits Valid Accounts along these lines.
+
+## The four techniques and their tactics
 
 Three of these techniques sit under **Credential Access**, the tactic of stealing account names and passwords. The fourth, Valid Accounts, is different: it is the *use* of legitimate credentials, and ATT&CK maps it across four tactics at once because holding a valid account helps an adversary get in, stay in, gain privilege, and avoid detection.
 
@@ -53,6 +65,8 @@ Brute Force has four sub-techniques, distinguished by what the adversary knows a
 This article details two of them, Password Guessing and Password Spraying, which are the mirror image of each other.
 
 ### Who uses it, and how to counter it
+
+The first table gives examples of the groups and software ATT&CK records using Brute Force; the second lists the mitigations ATT&CK maps to it, with how each one helps.
 
 | Type | Examples |
 |------|----------|
@@ -150,15 +164,25 @@ Detection differs by technique: guessing shows as failure spikes and lockouts on
 
 ## Conclusion
 
-Valid Accounts, Brute Force, Password Guessing and Password Spraying describe one identity-centred path into an environment: acquire a working credential, then use it as a legitimate user. Guessing and spraying are opposite distributions of the same attempts, one deep on a single account and one wide across many, and each is tuned to the presence or absence of a lockout policy.
+Valid Accounts, Brute Force, Password Guessing and Password Spraying describe one identity-centred path into an environment: acquire a working credential, then use it as a legitimate user.
 
-Valid Accounts is what turns an acquired password into access, persistence and privilege, and it is hard to detect precisely because nothing about it is malware. The controls converge on a small set, with multi-factor authentication, password policies and account use policies appearing against all four, and multi-factor authentication the strongest because it separates knowing a password from being able to log in.
+- **Guessing and spraying are opposite distributions of the same attempts.** Guessing goes deep on a single account and spraying wide across many, and each is tuned to the presence or absence of a lockout policy.
+- **Valid Accounts turns an acquired password into access, persistence and privilege.** It is hard to detect precisely because nothing about it is malware.
+- **Each technique leaves a different signal.** Guessing shows as failure spikes and lockouts on one account, spraying only in cross-account correlation at the identity provider, and Valid Accounts as behavioural anomalies in otherwise legitimate sessions.
+- **The controls converge on a small set.** Multi-factor authentication, password policies and account use policies appear against all four techniques.
+- **Multi-factor authentication is the strongest of them**, because it separates knowing a password from being able to log in.
+
+The diagram below places those signals and controls on the path from a password attempt to an abused account; solid arrows follow the attack, dashed arrows point to what a defender can observe at each step.
+
+![Password Guessing and Password Spraying both yield a working credential that meets multi-factor authentication, which either refuses the password alone or lets it become Valid Accounts abuse, with dashed links to the failure spike, cross-account correlation and behavioural anomaly signals]({{site.url_complet}}/assets/article/securite/mitre-attack/2026-09-09-mitre-valid-accounts-brute-force-conclusion.png)
 
 ![Mindmap of the four ATT&CK techniques covering Brute Force and its sub-techniques, Password Guessing, Password Spraying, Valid Accounts and its account types, and the shared defensive controls]({{site.url_complet}}/assets/article/securite/mitre-attack/2026-09-09-mitre-valid-accounts-brute-force-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article relies on, from the ATT&CK tactic down to the controls that counter the four techniques.
 
 | Term | Definition |
 |------|------------|
@@ -225,6 +249,20 @@ Multi-factor authentication. ATT&CK lists it against all four, as it does Passwo
 **Q: A burst of failed logins hits one account, then stops. Guessing or spraying?**
 
 That pattern points to **guessing**, because the failures are concentrated on a single account, which is the guessing signature and the reason it often ends in a lockout. Spraying would instead show a low, steady rate of failures using the same password spread across many accounts, with no single account standing out. Confirming spraying requires correlating failures by password across the directory at the identity provider, a view that per-account monitoring alone does not provide.
+
+## Gaps
+
+The points below are not settled by the sources the article cites, or were added from general knowledge, and should be checked before the article is relied on.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article lists Defense Evasion among the four tactics of Valid Accounts. ATT&CK v19 renamed tactic TA0005 from Defense Evasion to Stealth and added a separate Defense Impairment tactic (TA0112). The v19.2 dataset, like the current T1078 page, maps T1078 to Stealth, Persistence, Privilege Escalation and Initial Access; v18.1 still had Defense Evasion. ATT&CK's own T1078 description still says "or Defense Evasion" in its first sentence, which the Valid Accounts section paraphrases. | The article states that it reflects v19.2, yet the outdated name appears in the overview table (Valid Accounts row), the opening paragraph of the Valid Accounts section, the Defense Evasion bullet of the FAQ "Why is Valid Accounts listed under four different tactics?", the Key Terms "Valid Accounts" row ("defence evasion"), the concept diagram's "Initial Access / Persistence / Privilege Escalation / Defense Evasion" box and the mindmap node "Priv Esc & Defense Evasion". The Conclusion and its summary diagram do not name the tactic. | The tactic list on [T1078 Valid Accounts](https://attack.mitre.org/techniques/T1078) (last modified 12 May 2026, accessed 2026-12-29) and [TA0005 Stealth](https://attack.mitre.org/tactics/TA0005) (last modified 12 May 2026, accessed 2026-12-29); the site now serves v20.2, released 13 October 2026, with the same four tactics for T1078. |
+| The Valid Accounts mitigation table lists M1026 twice, once alone and once in the combined last row, and does not list M1013 Application Developer Guidance. The v19.2 data and the current T1078 page map eight mitigations to T1078: M1013, M1015, M1017, M1018, M1026, M1027, M1032 and M1036. | A reader using the table as a complete control list misses one mitigation and counts another twice. | The Mitigations section of [T1078 Valid Accounts](https://attack.mitre.org/techniques/T1078) (last modified 12 May 2026, accessed 2026-12-29). |
+| The group and software tables are selections: the v19.2 data links 16 groups to T1110 and 47 to T1078, and the lists change between releases. | Attribution read from the tables is incomplete and tied to one release. | The Procedure Examples of [T1110 Brute Force](https://attack.mitre.org/techniques/T1110) and [T1078 Valid Accounts](https://attack.mitre.org/techniques/T1078). |
+| The detection guidance is written in the article's own words and does not cite the detection strategies and analytics that ATT&CK publishes for each technique. | The signals described (failure spikes, cross-account correlation, behavioural anomalies) may differ in detail from ATT&CK's own analytics and data components. | The Detection section of [T1110.001](https://attack.mitre.org/techniques/T1110/001), [T1110.003](https://attack.mitre.org/techniques/T1110/003) and [T1078](https://attack.mitre.org/techniques/T1078). |
+| Password Cracking (T1110.002) and Credential Stuffing (T1110.004) are named and defined in one line each, without a cited page of their own. | Their definitions, groups and mitigations are not checked by the article. | The sub-technique list and links on [T1110 Brute Force](https://attack.mitre.org/techniques/T1110). |
+| The checklist's "smart lockout that also detects distributed attempts" and the FAQ's "slow, salted hashing" come from general practice, not from the cited ATT&CK pages. | They are recommendations without a source in the article. | The identity provider's own lockout documentation and a password-storage guideline; neither is cited here. |
+| The prerequisites (hash storage, online and offline attempts, lockout and throttling, identity providers and single sign-on, conditional access, account types) were added from general knowledge. | They frame the body and were not checked against a source. | General references on authentication; the [Hashcat article]({{site.url_complet}}/2022/11/13/hashcat-summary/) on this site for offline cracking. |
 
 ## References
 

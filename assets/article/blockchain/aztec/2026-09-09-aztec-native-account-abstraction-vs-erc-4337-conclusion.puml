@@ -1,0 +1,32 @@
+@startuml
+title Programmable accounts on both: who runs validation decides the rest
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Accounts are programmable\non both designs" as Q
+
+rectangle "ERC-4337: validation runs\non the bundler, then onchain" as E
+rectangle "Validation must be constrained\nto protect the bundler" as E1
+rectangle "No consensus change:\ndeployed" as E2
+
+rectangle "Aztec: validation is proved\nin a client-side proof" as A
+rectangle "No constraint needed; sequencer cost\nis the same for 1 or 100 signatures" as A1
+rectangle "Proving is paid\nby the user" as C1 #FDEEEE
+rectangle "Protocol keys are in the address:\nrecovery restores transacting,\nnot reading or spending notes" as C2 #FDEEEE
+rectangle "An authwit authorises an action\ninside a transaction the owner joins,\nnot a later allowance" as C3 #FDEEEE
+
+Q --> E
+Q --> A
+E --> E1
+E --> E2
+A --> A1
+A1 --> C1 : costs
+A --> C2 : costs
+A --> C3 : costs
+@enduml

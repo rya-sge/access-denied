@@ -1,0 +1,39 @@
+@startuml
+title Where the order book lives, what it gives, what it costs
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam RectangleBorderColor #4A78B5
+skinparam RectangleFontColor #1F3A5F
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+left to right direction
+
+rectangle "Where does the\norder book live?" as Q #EEF5FF
+
+rectangle "Hyperliquid:\ninside consensus" as A1 #EEF5FF
+rectangle "dYdX v4:\nresting book kept\nout of consensus" as A2 #EEF5FF
+rectangle "GMX:\nno book at all" as A3 #EEF5FF
+
+rectangle "Conventional matching core:\nprice-time priority, ticks and lots,\npost-only and IOC semantics" as C1 #E8F6EC
+rectangle "Rules written into execution:\ncancels ahead of aggressive orders,\nresting side re-margined at every match,\ntwo Dutch auctions with burned proceeds\nand queryable winners" as G1 #E8F6EC
+rectangle "Lower latency and\nfree order placement" as G2 #E8F6EC
+rectangle "No queue, no cancel, no maker;\nthe pool takes the other side\nof every position" as G3 #E8F6EC
+
+rectangle "A fill can be verified,\nthe queue it came from cannot" as K2 #FDEDEC
+rectangle "Pricing reduces to the oracle\nprice a keeper delivers" as K3 #FDEDEC
+
+rectangle "Each design relocates trust:\nwhich failure can a user\nstill observe after it happens?" as T #FDEDEC
+
+Q --> A1
+Q --> A2
+Q --> A3
+A1 --> C1 : keeps
+A1 --> G1 : forced to answer with
+A2 --> G2 : gives
+A3 --> G3 : gives
+G2 --> K2 : costs
+G3 --> K3 : costs
+G1 --> T
+K2 --> T
+K3 --> T
+@enduml

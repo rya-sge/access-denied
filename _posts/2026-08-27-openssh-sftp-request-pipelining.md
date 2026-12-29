@@ -2,7 +2,7 @@
 layout: post
 title: "SFTP Request Pipelining in OpenSSH — Window Ramping, Negotiated Limits and scp"
 date:   2026-08-27
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security linux
@@ -22,6 +22,16 @@ The protocol itself was never finished as an RFC. The working document is [draft
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads the transfer loop of the OpenSSH client and assumes the following background.
+
+- **Round-trip time and bandwidth-delay product.** The round-trip time is how long a request takes to reach the server and its reply to come back. The bandwidth-delay product, bandwidth times round-trip time, is how much data must be in flight to keep a link full; the request window below is sized against it.
+- **SSH channels and their flow control.** [RFC 4254](https://datatracker.ietf.org/doc/html/rfc4254) multiplexes several channels over one SSH connection, each with its own window of bytes the peer may send. SFTP runs inside one such channel, and the FAQ explains why that window does not remove the need for pipelining.
+- **The SFTP subsystem.** The client starts `sftp-server` on the remote host as an SSH subsystem and then exchanges binary SFTP packets with it over the channel, much as a program talks to a child process over pipes.
+- **Request identifiers and handles.** Every SFTP request carries a 32-bit `id` that the server copies into its reply, which is what lets replies arrive for several requests at once. Opening a file returns a handle, and each later read or write names that handle and an offset.
+- **Vendor extensions.** The protocol lets an implementation add requests named `name@domain`, which a peer advertises at start-up and the other side uses only if it sees them; `limits@openssh.com` is one of OpenSSH's.
 
 ## Two numbers that set the shape of a transfer
 
@@ -184,11 +194,19 @@ The client's throughput comes from three mechanisms working together rather than
 
 The correctness of the result rests on the parts that handle imperfect replies: re-requesting a short read instead of treating it as end of file, flooring the adaptive buffer size, and asserting that the request queue is empty before declaring a transfer complete.
 
+Since OpenSSH 9.0, `scp` runs on the same client code, so it inherits the pipelining and the negotiated limits along with the SFTP path's filename handling; `scp -O` brings back the legacy protocol for servers that need it.
+
+The diagram summarises these claims: the three mechanisms behind throughput, the three safeguards behind a complete file, and `scp` as a second front end to both.
+
+![Summary diagram: pipelined requests, negotiated request sizes and a window ramping from one to sixty-four give throughput; re-requested short reads, a 512-byte floor and an empty-queue check give a complete file; sftp and scp both use this code]({{site.url_complet}}/assets/article/network/openssh-sftp-pipelining-conclusion.png)
+
 ![Mindmap of SFTP request pipelining in OpenSSH covering the request window, negotiated limits, short-read handling and the scp front end]({{site.url_complet}}/assets/article/network/openssh-sftp-pipelining.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the client's transfer loop and the protocol around it.
 
 | Term | Definition |
 |------|------------|
@@ -205,6 +223,8 @@ The correctness of the result rests on the parts that handle imperfect replies: 
 
 ### Invariants
 
+The properties below hold for every transfer the client runs, each with the code that enforces it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | At most `num_requests` operations are in flight at any moment. | The `max_req` ceiling on downloads and the `id - ackid` comparison on uploads. | Memory use tracks file size rather than configured window size. |
@@ -214,6 +234,8 @@ The correctness of the result rests on the parts that handle imperfect replies: 
 | A short reply is treated as incomplete data rather than as end of file. | The re-request path in the download loop. | Files are silently truncated at the first short read. |
 
 ### Integration Notes
+
+These behaviours can surprise someone who deploys or tunes `sftp`, `scp` or `sftp-server`.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -253,7 +275,25 @@ For behaviour, `scp` gained the SFTP path's filename semantics along with its pe
 
 For tuning, the two commands respond to the same underlying knobs, so a link that needs a larger window benefits from the same window size in both. The negotiation with `limits@openssh.com` also applies to both, which means a server that advertises conservative limits constrains `scp` exactly as it constrains `sftp`.
 
+## Gaps
+
+The rows below list what the code and the cited documents leave open, and the background this article states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The "about 2 MiB" request window assumes 32 KiB requests, but at the analysed commit `sftp-server.c` advertises max-read and max-write lengths of 261,120 bytes (`SFTP_MAX_MSG_LENGTH - 1024`, with `SFTP_MAX_MSG_LENGTH` at 256 KiB), and `sftp_init` adopts them when `-B` is unset. Towards an OpenSSH server the request window is therefore 64 × 261,120 bytes, about 16 MiB. The bytes in flight on the network stay capped by the SSH channel window, which is 2 MiB on the session channel that carries the subsystem and does not grow, since `channel_check_window` in `channels.c` only tops it up. | The 32 KiB request size describes only servers without `limits@openssh.com`, while the 2 MiB bandwidth-delay limit still holds against OpenSSH, set by the channel window instead of the request window. | Read `process_extended_limits` in `sftp-server.c`, `sftp_init` in `sftp-client.c`, and `ssh_session2_open` in `ssh.c` with `channel_check_window` in `channels.c`, at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), or run `sftp -vvv` against an OpenSSH server and read the "using … / …" buffer-size line. |
+| The statement that `scp` has used SFTP by default since OpenSSH 9.0 has no cited source; `scp(1)` documents `-O` but not the release that changed the default. The tagged source confirms it: `scp.c` initialises `mode` to `MODE_SCP` at `V_8_9_P1` and to `MODE_SFTP` at `V_9_0_P1`. SFTP mode itself arrived earlier, as the opt-in `scp -s` of `V_8_7_P1`. | A reader comparing behaviour across versions needs the exact release, and an 8.7 to 8.9 client may already run the SFTP path when given `-s`. | `scp.c` at the [`V_9_0_P1` tag](https://github.com/openssh/openssh-portable/blob/V_9_0_P1/scp.c) (2022-04-06, accessed 2026-12-29) against the [`V_8_9_P1` tag](https://github.com/openssh/openssh-portable/blob/V_8_9_P1/scp.c) (accessed 2026-12-29), or the OpenSSH 9.0 release notes on openssh.com (not opened in this pass, so not linked here). |
+| The 320 KiB per second ceiling and the claim that 64 requests keep a link busy are arithmetic from the constants, not measurements. | Real throughput also depends on the SSH channel window, cipher speed and the server's disk. | Time a transfer with different `sftp -B` and `-R` values over a link with added delay. |
+| The article cites [draft-ietf-secsh-filexfer-02](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02) but does not say which protocol version OpenSSH speaks; `sftp.h` at the commit defines `SSH2_FILEXFER_VERSION` as 3. | Servers built on later drafts of the protocol may answer differently. | `sftp.h` and the version exchange in `sftp_init` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| "Moves data between two SFTP connections directly" can read as host-to-host; in `scp.c` the default remote-to-remote path (`throughlocal`, flag `-3`) runs `sftp_crossload` inside the local client, which holds both connections. | The local host's link carries the data twice, which matters for a large copy. | `throughlocal_sftp` and the `-3` and `-R` options in `scp.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The commit carries no release tag, and `git describe` falls back to `V_9_7_P1` because portable OpenSSH tags each release on a side commit. The [`V_10_5_P1` tag](https://github.com/openssh/openssh-portable/releases/tag/V_10_5_P1) (2026-08-11, accessed 2026-12-29) points to an "autogenerated files for release" commit whose parent is on the main branch, and the analysed commit comes 18 commits after that parent, which matches the 10.5 of `version.h`. | A reader who downloads 10.5p1 gets the analysed code minus those 18 later commits. | `git log V_10_5_P1..0ef0f5a83` in a clone of [openssh/openssh-portable](https://github.com/openssh/openssh-portable). |
+| The prerequisites (bandwidth-delay product, subsystems, request identifiers, vendor extensions) are general background, not quoted from a cited section. | They frame the reading of the code and should match the specifications. | The relevant sections of [RFC 4254](https://datatracker.ietf.org/doc/html/rfc4254) and [draft-ietf-secsh-filexfer-02](https://datatracker.ietf.org/doc/html/draft-ietf-secsh-filexfer-02). |
+
 ## References
+
+### Analyzed source
+
+- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
 
 ### Specifications
 
@@ -270,6 +310,6 @@ For tuning, the two commands respond to the same underlying knobs, so a link tha
 - [scp(1)](https://man.openbsd.org/scp.1)
 - [sftp-server(8)](https://man.openbsd.org/sftp-server.8)
 
-### Analyzed source
+### Related articles
 
-- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)

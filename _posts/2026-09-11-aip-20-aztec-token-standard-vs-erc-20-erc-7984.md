@@ -2,7 +2,7 @@
 layout: post
 title: "AIP-20, the Aztec Token Standard, Compared with ERC-20 and ERC-7984"
 date:   2026-09-11
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -23,6 +23,17 @@ This article reads the AIP-20 reference implementation at a pinned commit, then 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes ERC-20 and the basics of zero-knowledge proofs, and relies on the following mechanisms of the two privacy platforms without deriving them.
+
+- **Noir circuits and constraints.** Aztec contracts are written in Noir and compiled to arithmetic circuits over a prime field of roughly 254 bits. The cost of a private function is the number of constraints its proof has to satisfy, which is why the article counts notes read per call.
+- **Constrained and unconstrained code.** Constrained code is part of the proof, so its result is enforced; unconstrained code runs on the client without being proven and can only inform the user. AIP-20's `balance_of_private`, a utility function, is of the second kind.
+- **Private first, public second.** An Aztec transaction runs its private functions on the user's device first, then the sequencer runs the public functions they *enqueued*. A private function never sees the result of a public call, and a public revert discards the transaction's revertible effects.
+- **Account contracts.** Every Aztec account is a contract that decides which signatures it accepts. An authentication witness is checked by calling that contract.
+- **FHE ciphertext handles.** Under fully homomorphic encryption a program can add and compare encrypted values without decrypting them. On Zama's protocol the EVM contract holds only a `bytes32` handle to each ciphertext, and an off-chain coprocessor performs the encrypted operations.
+- **Threshold key management and the ACL.** The FHE decryption key is split among the members of a key-management service (KMS), so decrypting needs a quorum of them. An on-chain access control list (ACL) records which addresses may use or decrypt each handle.
 
 ## Three answers to "where is the balance?"
 
@@ -243,6 +254,8 @@ Four behaviours define it, each covered in depth in the [ERC-7984 implementation
 
 ## Side by side
 
+The table sets the three standards against each other on fourteen axes, from where the balance lives to what drives the cost of a transfer; the AIP-20 column describes the pinned implementation.
+
 | Axis | ERC-20 | AIP-20 | ERC-7984 |
 |---|---|---|---|
 | Balance representation | `uint256` in public storage | private: set of `u128` notes on the owner's device; public: `u128` in public state | `euint64` ciphertext handle |
@@ -284,17 +297,27 @@ ERC-20 compliance is a code-level override. ERC-7984's extensions add restrictio
 
 ## Conclusion
 
-AIP-20 is an ERC-20 whose single balance has been split along the private/public seam of the Aztec execution model, and whose one `transfer` has been split into a function per pair of domains. The private side is a note set, so a debit selects and nullifies notes and returns change, bounded at 2 then 8 notes per round; the public side is an ordinary `u128` map with an ERC-20-style event.
+AIP-20 is an ERC-20 whose single balance has been split along the private/public seam of the Aztec execution model, and ERC-7984 is an ERC-20 whose amounts have been encrypted. The comparison comes down to these points:
 
-Authorisation drops `approve` for single-use authwits carried by a `from` plus `nonce` pair, commitments (partial notes) cover the case where the recipient is fixed before the amount is, and ARC-403 lets a policy contract veto spends without seeing recipients. Total supply stays public, which means mint and burn amounts are public even when their owners are not.
+- **AIP-20 splits the balance and the transfer.** Each account has a private note set and a public `u128` balance, and the one `transfer` becomes a function per pair of domains. A private debit selects and nullifies notes and returns change, bounded at 2 then 8 notes per round; the public side emits an ERC-20-style event.
+- **Authorisation drops `approve`.** Single-use authwits carried by a `from` plus `nonce` pair replace the allowance table.
+- **Commitments cover a recipient fixed before the amount.** Partial notes let a contract pay out privately an amount computed in public execution.
+- **ARC-403 lets a policy contract veto spends without seeing recipients.**
+- **AIP-20's total supply stays public**, so mint and burn amounts are public even when their owners are not.
+- **ERC-7984 keeps one balance and one call signature and encrypts the amounts, total supply included.** The cost is an operator model with no amount bound, a transfer that cannot revert on shortfall, and a transaction graph that stays fully visible.
+- **The two standards hide different things, fail differently and put the trust in different places**: a client-side proof on one side, a coprocessor and a decryption committee on the other.
 
-ERC-7984 keeps one balance and one call signature and encrypts the amounts, at the cost of an operator model with no amount bound, a transfer that cannot revert on shortfall, and a transaction graph that stays fully visible. The two standards are not competing implementations of one idea; they hide different things, fail differently, and put the trust in different places: a client-side proof on one side, a coprocessor and a decryption committee on the other. Which one fits depends on whether the requirement is hidden counterparties or hidden amounts, and on whether the integrator can live with asynchronous reconciliation or with client-side proving.
+Which one fits depends on whether the requirement is hidden counterparties or hidden amounts, and on whether the integrator can live with asynchronous reconciliation or with client-side proving. The diagram summarises that choice: each requirement leads to one standard, with what it hides, what it costs and where its trust sits.
+
+![Choice between AIP-20 for hidden counterparties and ERC-7984 for hidden amounts, with what each hides, what each costs, such as public mint amounts or zero-amount transfers, and where each puts its trust]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-11-aip20-vs-erc20-erc7984-conclusion.png)
 
 ![Mindmap of AIP-20 versus ERC-20 and ERC-7984 covering balance location, the AIP-20 interface, private transfer mechanics, authorization models, failure and disclosure behaviour, and compliance hooks]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-11-aip20-vs-erc20-erc7984-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Aztec and FHE terms the comparison uses, starting with the units of private state.
 
 | Term | Definition |
 |------|------------|
@@ -315,6 +338,8 @@ Both AIP-20 and ERC-7984 are interfaces that several teams implement independent
 
 #### AIP-20 implementations
 
+Each row pairs a property of the AIP-20 reference implementation with what a contract that lacks it would allow.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every spending function (transfers, burns) is annotated `#[authorize_once("from", nonce)]` or performs the equivalent authwit check and nullifier emission. | A caller debits any account, or a witness is replayed. |
@@ -330,6 +355,8 @@ Both AIP-20 and ERC-7984 are interfaces that several teams implement independent
 
 #### ERC-7984 implementations
 
+The same format for the properties of the OpenZeppelin ERC-7984 implementation.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | `_update` computes the transferred amount with `FHE.select(success, amount, 0)` and returns its handle; callers are told it can be zero. | A caller assumes the requested amount moved and releases counter-value for nothing. |
@@ -339,6 +366,8 @@ Both AIP-20 and ERC-7984 are interfaces that several teams implement independent
 | ☐ | Transfer-and-call paths reverse the credit when the callback returns an encrypted `false`, and are protected against reentrancy. | Funds are stuck in a contract that rejected them, or a callback re-enters `_update`. |
 
 ### Integration Notes
+
+Each row names a behaviour that differs from what an ERC-20 integrator would assume, and what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -389,12 +418,29 @@ AIP-20, whose private functions run on the client with plaintext notes, asserts 
 - **ERC-7984** lets the DEX transfer the encrypted output and, with the `AndCall` variants, notifies a recipient contract through a callback; the recipient can react but cannot learn the amount without decryption.
 - **AIP-20** uses a commitment: the user initialises a partial note naming themselves as owner in private execution, the DEX completes it with the amount in public execution via `transfer_public_to_commitment` or `mint_to_commitment`, and the result is a private note for the user whose amount was decided after the private phase ended.
 
+## Gaps
+
+The points below are left open by the sources the article read, or were added from general knowledge, and should be checked before relying on the comparison.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The AIP-20 code was read at a commit on the `dev` branch, after a prerelease tag and built against Aztec `v5.0.0-rc.2`, not at a release. | Function names, note caps and the hook placement may differ in the version a team deploys. | The tags and releases of [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards) against [the pinned commit](https://github.com/defi-wonderland/aztec-standards/tree/a3859e5ab2a41185543e9b4189ef1033dfcd1b65). |
+| The OpenZeppelin `ERC7984.sol` was read from `master` without a pinned revision. | The ERC-7984 behaviours compared here (shortfall handling, operators, disclosure) may have changed since that reading. | The pinned reading in the [ERC-7984 implementation analysis]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/) and the current [openzeppelin-confidential-contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts) releases. |
+| ERC-7984 is a Draft, and the interface quoted (eight transfer variants, the `AmountDisclosed` event) is the one read in September 2026. | A Draft can change names, events and signatures before it is final. | The current text and status of [ERC-7984](https://eips.ethereum.org/EIPS/eip-7984). |
+| The article says the ERC-7984 specification lists side channels and traffic analysis under its security considerations, without quoting the passage. | The claim that the visible transaction graph is the standard's acknowledged limit rests on that section. | The Security Considerations section of [ERC-7984](https://eips.ethereum.org/EIPS/eip-7984). |
+| The RFC and the implementation disagree on the metadata getter names and on the `mint_to_private` signature; the article follows the implementation. | Which one the Aztec documentation follows is not stated, and an integrator may code against the other. | The [AIP-20 documentation page](https://docs.aztec.network/developers/docs/aztec-nr/standards/aip-20) and the [AIP-20 RFC](https://forum.aztec.network/t/request-for-comments-aip-20-aztec-token-standard/7737). |
+| The cost row of the comparison (notes consumed versus FHE operations per transfer) gives no measured proving time or gas figure. | A reader cannot compare the cost of the two standards in numbers from this article. | The `benchmarks` directory of [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards), not read here, and a gas measurement of the [OpenZeppelin ERC7984](https://docs.openzeppelin.com/confidential-contracts/token) transfer functions. |
+| The body calls `balance_of_private` a `#[utility]` function; at the pinned commit it is declared `#[external("utility")]`, while the token README still shows `#[utility]`. | The attribute form differs between Aztec versions, so code written from the article should follow the toolchain it targets. | `balance_of_private` in `src/token_contract/src/main.nr` at [the pinned commit](https://github.com/defi-wonderland/aztec-standards/tree/a3859e5ab2a41185543e9b4189ef1033dfcd1b65) (2026-07-09, accessed 2026-12-29). |
+| The statement that a viewing key given to an auditor is a wallet-level arrangement has no cited source. | It is the article's only answer to the missing observer role in AIP-20. | The Aztec documentation on viewing keys, not read for this article. |
+| The reference ARC-403 policies were not read. | The article describes what the hook can and cannot express from the token side only. | [aztec-arc403-extensions](https://github.com/defi-wonderland/aztec-arc403-extensions). |
+| The prerequisites (Noir circuits and constraints, unconstrained code, the private-then-public order, account contracts, FHE handles, the threshold KMS and ACL) were added from general knowledge. | They frame the comparison and were not checked against a source in this article. | The [protocol article]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) on this site and the [ERC-7984 implementation analysis]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/). |
+
 ## References
 
 ### Analyzed source
 
 - [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards) — analyzed at commit [`a3859e5ab2a41185543e9b4189ef1033dfcd1b65`](https://github.com/defi-wonderland/aztec-standards/tree/a3859e5ab2a41185543e9b4189ef1033dfcd1b65) (branch `dev`, after tag `prerelease-0200230`, built against Aztec `v5.0.0-rc.2`), 2026-09-11
-- [OpenZeppelin/openzeppelin-confidential-contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts) — `ERC7984.sol` read from the `master` branch on 2026-09-11; the exact revision was not pinned, see the [dedicated analysis]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/) for a pinned reading
+- [OpenZeppelin/openzeppelin-confidential-contracts](https://github.com/OpenZeppelin/openzeppelin-confidential-contracts) — `ERC7984.sol` read from the `master` branch, revision not pinned (see the [dedicated analysis]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/) for a pinned reading); undated, accessed 2026-09-11
 
 ### Specifications
 
@@ -412,12 +458,9 @@ AIP-20, whose private functions run on the client with plaintext notes, asserts 
 
 ### Related articles
 
-- [Randomness on Aztec — One Oracle, Four Uses, and Why the Circuit Never Checks It]({{site.url_complet}}/2026/09/17/aztec-randomness-notes-oracle-unconstrained/)
 - [Aztec Contract Standards — AIP-20, AIP-721, ARC-1155, ARC-403, AIP-4626 and the Escrow Standard]({{site.url_complet}}/2026/09/11/aztec-contract-standards-overview/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/)
 - [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/)
 - [Technical Analysis of the OpenZeppelin ERC-7984 Implementation]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/)
 - [ERC-20 Implementation Comparison — OpenZeppelin, Solady, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc20-library-comparison-openzeppelin-solady-solarity/)
-- [Reading Public State from a Private Function on Aztec — Why a Pause Flag Comes with a Delay]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/)
-- [Code Reuse in Aztec Contracts — Modules, Traits and Library Crates Instead of Inheritance]({{site.url_complet}}/2026/09/15/aztec-noir-contract-code-reuse-without-inheritance/)

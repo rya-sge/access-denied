@@ -2,7 +2,7 @@
 layout: post
 title: "OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding"
 date:   2026-08-27
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security linux
@@ -20,6 +20,17 @@ This article reads that structure in `sshkey.h`, the validation in `sshkey.c`, t
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads OpenSSH's certificate code and assumes the following background on SSH authentication and on certificates in general.
+
+- **Public-key authentication in SSH.** A user proves possession of a private key whose public half the server lists in the account's `authorized_keys` file, the set-up an [earlier article on SSH]({{site.url_complet}}/2021/10/14/protocole-ssh/) walks through. A user certificate replaces that per-key list with trust in one CA key.
+- **Host keys and `known_hosts`.** The client checks the server's host key against the keys it has recorded in `known_hosts`. A host certificate lets the client trust every host signed by one CA instead of recording each host key separately.
+- **X.509 chains and path validation.** A TLS certificate is an ASN.1 structure, and a verifier builds a chain from it through intermediate CAs to a trusted root, checking each link. The opening paragraph contrasts OpenSSH certificates with this model, which [Mutual TLS (mTLS) - Overview]({{site.url_complet}}/2024/12/16/mtls-overview/) shows in use for client certificates.
+- **Revocation in general.** A certificate that must stop being accepted before it expires is put on a revocation list that every verifier has to obtain. The list protects only the verifiers holding the current copy, which is why the article treats distribution as part of revocation.
+- **Key fingerprints.** A fingerprint is a hash of a public key, used to name the key compactly in logs and lists. The KRL format has sections for SHA-1 and SHA-256 fingerprints.
+- **FIDO hardware keys.** A FIDO authenticator used with SSH generally asks for a touch before it signs, as proof that a user is present, and a key can also be made to ask for a PIN on each signature, which is called user verification. The `no-touch-required` extension and the `verify-required` critical option relax or demand those two checks.
 
 ## The whole structure
 
@@ -153,7 +164,9 @@ Expiry handles the ordinary case, and short-lived certificates are the usual ans
 #define KRL_SECTION_EXTENSION		255
 ```
 
-A KRL can therefore revoke a plain key by its full blob or by its fingerprint, and certificates by serial number or key identifier. It can also be signed, which is what `KRL_SECTION_SIGNATURE` is for, so a list can be distributed over a channel that is not itself trusted.
+A KRL can therefore revoke a plain key by its full blob or by its fingerprint, and certificates by serial number or key identifier.
+
+`KRL_SECTION_SIGNATURE` was meant to authenticate a list fetched over a channel without integrity protection, but the signature was never put to use. `PROTOCOL.krl` at this revision states that "KRL signatures are not supported by OpenSSH" and recommends "SSHSIG (`ssh-keygen -Y sign ...`) style signatures for KRLs instead", the detached format a [companion article covers]({{site.url_complet}}/2026/08/27/openssh-sshsig-detached-signatures/). A list distributed over a channel that is not itself trusted therefore needs a detached signature, checked before the file is installed.
 
 ### Choosing an encoding by cost
 
@@ -188,11 +201,17 @@ The certificate format is small because it delegates. There is no chain to valid
 
 The split between critical options and extensions is the part worth carrying to other systems. Separating a bag that must be understood from a bag that may be ignored lets one artefact be consumed by implementations of different capability without the older ones quietly becoming more permissive. The KRL encoder is a smaller lesson in the same direction, where measuring three candidate encodings against each other keeps a revocation list small enough to deploy.
 
+The diagram summarises these claims: the refusals a certificate must pass, the opposite handling of the two option bags, and the cost comparison that keeps a revocation list small.
+
+![Summary diagram: a certificate signed by a configured authority passes the type, validity-window and principal refusals, an unknown critical option rejects it while an unknown extension is skipped, and the KRL keeps the cheapest serial encoding]({{site.url_complet}}/assets/article/network/openssh-certificates-conclusion.png)
+
 ![Mindmap of OpenSSH certificates covering the certificate structure, validation checks, critical options versus extensions, and KRL revocation encodings]({{site.url_complet}}/assets/article/network/openssh-certificates.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the certificate and revocation vocabulary the article uses, in the order a certificate is read.
 
 | Term | Definition |
 |------|------------|
@@ -204,10 +223,12 @@ The split between critical options and extensions is the part worth carrying to 
 | **Extension** | An option that grants a privilege, and which is logged and skipped when unrecognised. |
 | **`force-command`** | The critical option that replaces the command the client requested with one chosen by the issuer. |
 | **`source-address`** | The critical option restricting the addresses a certificate may be presented from, syntax-checked when parsed. |
-| **KRL** | A Key Revocation List, a compact signed artefact enumerating revoked keys and certificates. |
+| **KRL** | A Key Revocation List, a compact binary artefact enumerating revoked keys and certificates; OpenSSH does not support its embedded signature section. |
 | **Serial bitmap** | The KRL encoding that records a dense region of revoked serials at one bit each. |
 
 ### Invariants
+
+Each property below holds for every certificate the server checks, with the code that enforces it and what fails without it.
 
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
@@ -220,13 +241,15 @@ The split between critical options and extensions is the part worth carrying to 
 
 ### Integration Notes
 
+These behaviours matter to whoever runs the CA, issues the certificates or distributes the revocation list.
+
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
 | Unrecognised extensions are logged and ignored rather than rejected. | Express any restriction that must be enforced as a critical option, never as an extension. |
 | A certificate's principal list is matched against a name supplied by the caller, with wildcards enabled by the caller. | Do not assume a principal entry is a literal string; check how the calling path sets the wildcard flag. |
 | `key_id` appears in server logs and is not otherwise interpreted. | Put something identifying in it at issuance, since it is the field an audit trail will have. |
 | Revocation requires the KRL to reach every server that must honour it. | Treat KRL distribution as part of the deployment, and prefer short validity windows so revocation is a fallback rather than the primary control. |
-| A KRL can carry its own signature. | Sign the list when it is distributed over a channel that is not already trusted, and verify it on the servers that consume it. |
+| The KRL format reserves a signature section, which OpenSSH does not support. | Sign a list distributed over a channel that is not already trusted with `ssh-keygen -Y sign`, and check that detached signature before installing the file on the servers that consume it. |
 
 ## Frequently Asked Questions
 
@@ -252,9 +275,28 @@ Because no single encoding is best across the distributions a real revocation li
 
 Expiry should be the primary control and revocation the exception. A certificate's validity window is enforced by every server independently, using only the certificate itself, whereas a KRL is enforced only by servers that have received the current list. That makes revocation dependent on a distribution step that can fail silently.
 
-Short validity windows reduce the exposure of a compromised key to the remaining lifetime, and reduce how often the KRL has to be updated. The revocation list then handles the cases that cannot wait for expiry, and signing it lets it travel over a channel that is not otherwise trusted.
+Short validity windows reduce the exposure of a compromised key to the remaining lifetime, and reduce how often the KRL has to be updated. The revocation list then handles the cases that cannot wait for expiry, and a detached SSHSIG signature over it lets it travel over a channel that is not otherwise trusted.
+
+## Gaps
+
+The rows below list what the code and the cited documents leave open, and the background this article states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Section 6 of [PROTOCOL.krl](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.krl) says OpenSSH 9.4 and later "will refuse to load KRLs that contain signatures", but the parse loop of `ssh_krl_from_blob` in `krl.c` at the analysed commit skips a `KRL_SECTION_SIGNATURE` section and carries on. Its comment "Handled above" refers to a first parsing pass that commit `beec17bb3` (2023-07-17, "remove vestigal support for KRL signatures") deleted, and the same skip is already in the code tagged `V_9_4_P1`. | Since 9.4 a KRL that carries a signature section is loaded and its signature ignored, so an old signed KRL still works but proves nothing about where it came from. | `ssh_krl_from_blob` in `krl.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), then `ssh-keygen -Q -f` on a KRL that carries a signature section. |
+| The article does not say which revision of [draft-miller-ssh-cert](https://datatracker.ietf.org/doc/draft-miller-ssh-cert/) it relies on, and the draft's field list and option names were not compared with `sshkey.h` and `auth-options.c`. | An Internet-Draft changes between revisions and is not a standard, so the two descriptions can drift apart. | The draft's revision history on its datatracker page, against the structure and option lists quoted here. |
+| The critical-options discussion describes user certificates. For host certificates, `sshkey_cert_check_host` in `sshkey.c` refuses any certificate whose critical-options bag is not empty, and it is also the path that turns wildcard principal matching on. | A reader may expect `force-command` or `source-address` to mean something on a host certificate, but every caller of that function (the `ssh` client, `ssh-agent` and host-based authentication in `sshd`) refuses such a certificate outright. | `sshkey_cert_check_host`, and the calls to `sshkey_cert_check_authority_now` in `auth2-pubkey.c` and `auth2-pubkeyfile.c`, at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The Integration Notes do not say what happens when the revocation file cannot be read: [sshd_config(5)](https://man.openbsd.org/sshd_config.5) states for `RevokedKeys` that "if this file is not readable, then public key authentication will be refused for all users". | A failed KRL deployment then locks every user out, which fails closed but turns distribution into an availability risk. | The `RevokedKeys` entry of sshd_config(5) and `auth_key_is_revoked` in `auth.c`. |
+| The structure lists `signature_type`, but the article does not say which algorithms a server accepts for the CA's signature. | A CA whose signature algorithm the server does not accept makes every certificate it signed unusable. | The `CASignatureAlgorithms` entry of [sshd_config(5)](https://man.openbsd.org/sshd_config.5). |
+| The benefit of the KRL cost model is argued from the formula, not measured: the article gives no KRL size for any set of revoked serials. | The claim that a fleet-wide list stays small has no number behind it. | Build KRLs with `ssh-keygen -k` from scattered, contiguous and dense serial sets and compare the file sizes; the KEY REVOCATION LISTS section of [ssh-keygen(1)](https://man.openbsd.org/ssh-keygen.1) gives the input format. |
+| The prerequisites (`authorized_keys`, `known_hosts`, X.509 path validation, FIDO touch and PIN checks) are general background, not quoted from a cited section. | They frame the reading of the code and should match the manual pages. | The CERTIFICATES and FIDO AUTHENTICATOR sections of [ssh-keygen(1)](https://man.openbsd.org/ssh-keygen.1), and the AUTHORIZED_KEYS FILE FORMAT and SSH_KNOWN_HOSTS FILE FORMAT sections of [sshd(8)](https://man.openbsd.org/sshd.8). |
+| The commit carries no release tag, and `git describe` falls back to `V_9_7_P1` because portable OpenSSH tags each release on a side commit. The [`V_10_5_P1` tag](https://github.com/openssh/openssh-portable/releases/tag/V_10_5_P1) (2026-08-11, accessed 2026-12-29) points to an "autogenerated files for release" commit whose parent is on the main branch, and the analysed commit comes 18 commits after that parent, which matches the 10.5 of `version.h`. | A reader who downloads 10.5p1 gets the analysed code minus those 18 later commits. | `git log V_10_5_P1..0ef0f5a83` in a clone of [openssh/openssh-portable](https://github.com/openssh/openssh-portable). |
 
 ## References
+
+### Analyzed source
+
+- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
 
 ### Specifications
 
@@ -273,10 +315,9 @@ Short validity windows reduce the exposure of a compromised key to the remaining
 - [sshd(8)](https://man.openbsd.org/sshd.8)
 - [sshd_config(5)](https://man.openbsd.org/sshd_config.5)
 
-### Analyzed source
-
-- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
-
 ### Related articles
 
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)
+- [Mutual TLS (mTLS) - Overview]({{site.url_complet}}/2024/12/16/mtls-overview/)
+- [How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/)
 - [How Fail2Ban Works — Architecture, Privilege Model and Residual Risk]({{site.url_complet}}/2026/09/03/fail2ban-architecture-privilege-model/)

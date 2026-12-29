@@ -2,7 +2,7 @@
 layout: post
 title: "Fluid on Solana — Porting a Liquidity Layer from the EVM to the SVM"
 date:   2026-08-26
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi solana
@@ -21,6 +21,19 @@ This article reads the six [Anchor]({{site.url_complet}}/2026/03/13/solana-ancho
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The port is read against Solana's execution model and two lending mechanisms that the article uses without deriving them.
+
+- **The Solana account model.** Programs hold no storage of their own: state lives in separate accounts, each owned by one program and funded with a rent-exempt deposit, and a transaction must list every account it will read or write before it runs. The [Solana core concepts article]({{site.url_complet}}/2024/09/19/solana-core-concept/) covers the model.
+- **Program derived addresses (PDAs).** A PDA is an address derived from a program ID and a list of seeds, with no private key, for which only that program can sign. Programs use PDAs as deterministic per-user or per-object state accounts, which is how ticks, branches and claims are stored here.
+- **Cross-program invocation and the instructions sysvar.** A program calls another through a CPI, and the runtime tracks the call depth as a stack height, with 1 for a top-level instruction. A transaction is an ordered list of instructions, and the instructions sysvar lets a program read the other instructions of the transaction it runs in.
+- **SPL tokens and Token-2022.** Token balances live in token accounts owned by a token program, usually the associated token account of a wallet for a mint. A mint can have a freeze authority, and Token-2022 mints can add extensions such as transfer fees and transfer hooks that run on each transfer.
+- **Versioned transactions and address lookup tables.** A legacy transaction carries every account address in full, which caps how many accounts it can name. A versioned transaction can point to addresses stored in an on-chain lookup table by index, so it can name many more.
+- **CDP liquidation.** In a collateralised debt position, a borrower's position becomes liquidatable once its debt is too large relative to its collateral; a liquidator repays part of the debt and takes collateral plus a penalty. Fluid groups positions by that ratio, which is what ticks encode.
+- **Utilization-based rate curves.** Lending pools set the borrow rate as a function of utilization, the share of supplied assets that is borrowed, with a kink after which the rate rises steeply to keep liquidity available for withdrawals.
+- **Upgradeable programs.** A Solana program deployed with the upgradeable loader keeps its code in a separate ProgramData account and can be replaced by its upgrade authority, often a multisig such as [Squads](https://squads.so/), unless that authority is removed.
 
 ## The program topology
 
@@ -67,7 +80,7 @@ if token_reserve.interacting_protocol != ctx.accounts.protocol.key()
 
 ### Why the tolerance is one percent
 
-The balance check is a band, not an equality:
+The balance check accepts a band of amounts:
 
 ```rust
 if net_amount_in < operate_amount_in
@@ -343,17 +356,32 @@ The code is not open source. It ships under the [Business Source License 1.1](ht
 
 ## Conclusion
 
-The port keeps Fluid's economic design intact and rebuilds its mechanics. The shared reserve, the tick-based liquidation with branches and debt factors, the dual rate curves and the per-protocol expanding limits all carry over with the same constants. What changed is everything that depended on EVM execution semantics: the pull-based deposit became a snapshot-and-compare handshake, the reentrant flash loan callback became instruction introspection, the storage mapping became a set of PDAs the caller must name in advance, and the unconditional token transfer gained a claim fallback for the case where a destination account will not accept it.
+The port keeps Fluid's economic design intact and rebuilds its mechanics. The shared reserve, the tick-based liquidation with branches and debt factors, the dual rate curves and the per-protocol expanding limits all carry over with the same constants. What changed is everything that depended on EVM execution semantics:
 
-For a reviewer, the parts that carry the most new risk are the ones with no EVM ancestor: the `interacting_*` handshake, whose safety rests on two equality checks and a reset; the caller-supplied account lists, whose safety rests on per-account owner and `vault_id` validation; and the flash loan introspection, whose safety rests on a byte-exact match against a hardcoded discriminator.
+- **Deposits.** The pull-based deposit became a snapshot-and-compare handshake.
+- **Flash loans.** The reentrant callback became instruction introspection.
+- **Storage.** The mapping became a set of PDAs the caller must name in advance.
+- **Transfers out.** The unconditional token transfer gained a claim fallback for the case where a destination account will not accept it.
 
-- **Risks.** All six programs are upgradeable by one Squads 4-of-6 multisig behind a 12-hour timelock, the shared reserve spreads any vault's unrecovered bad debt to every supplier of that mint with no insurance buffer, and liquidation runs on prices up to two hours old, with LSTs valued at their pool redemption rate rather than at market.
+For a reviewer, the parts that carry the most new risk are the ones with no EVM ancestor:
+
+- the `interacting_*` handshake, whose safety rests on two equality checks and a reset;
+- the caller-supplied account lists, whose safety rests on per-account owner and `vault_id` validation;
+- the flash loan introspection, whose safety rests on a byte-exact match against a hardcoded discriminator.
+
+**Risks.** All six programs are upgradeable by one Squads 4-of-6 multisig behind a 12-hour timelock, the shared reserve spreads any vault's unrecovered bad debt to every supplier of that mint with no insurance buffer, and liquidation runs on prices up to two hours old, with LSTs valued at their pool redemption rate rather than at market.
+
+The diagram summarises each EVM mechanism, the Solana mechanism that replaced it and the check its safety rests on, next to what carried over unchanged.
+
+![Summary diagram: the pull-based deposit became a balance snapshot guarded by two equality checks and a reset, the flash-loan callback became instruction introspection with a byte-exact discriminator match, mappings became caller-named PDAs checked by owner and vault_id, and transfers gained a claim fallback; the economic design carried over unchanged]({{site.url_complet}}/assets/article/blockchain/defi/fluid/2026-08-26-fluid-solana-jupiter-lend-conclusion.png)
 
 ![Mindmap of Fluid on Solana covering deployment and governance, the liquidity layer, the SVM adaptations, the vault tick machinery, the oracle, flash loans and lending]({{site.url_complet}}/assets/article/blockchain/defi/fluid/2026-08-26-fluid-solana-jupiter-lend-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol terms the article uses, from the liquidity layer's entry points to the vault's ticks, branches and debt factor.
 
 | Term | Definition |
 |------|------------|
@@ -370,6 +398,8 @@ For a reviewer, the parts that carry the most new risk are the ones with no EVM 
 
 ### Invariants
 
+Each row pairs a property the programs maintain with the check that enforces it and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | One `pre_operate` authorises at most one deposit-carrying `operate`. | `interacting_protocol` and `interacting_timestamp` equality checks, plus `reset_interacting_state()` at the end of `operate`. | The reset is skipped, or the timestamp check is relaxed to a range. |
@@ -382,6 +412,8 @@ For a reviewer, the parts that carry the most new risk are the ones with no EVM 
 | Vault math never sees a token with more than nine decimals. | `get_scale` returns `VaultInvalidDecimals` above `MAX_TOKEN_DECIMALS`. | The cap is raised without widening the scaled arithmetic. |
 
 ### Integration Notes
+
+These behaviours differ from what an integrator of the EVM version, or of a typical Solana program, would expect; each comes with what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -405,7 +437,7 @@ The protocol's own disclosure is short. The repository README has a "Security" s
 - **The source is readable, but it is not open source and is not tied to the deployed binary.** The code is public under the BSL 1.1 described above. The ProgramData accounts show that five of the six programs were redeployed after the commit this article analyses (dated 26 August 2026): liquidity, lending and the reward rate model at slots 453953579, 453954884 and 453954509 (6 October 2026, 41 days later), vaults and oracle at slots 449989995 and 449989861 (24 September 2026, 29 days later). Only the flash loan program (slot 430476301, 3 July 2026) predates it. Whether the deployed bytecode matches any public commit was not checked.
 - **Audits exist; their scope against the deployed code is unknown.** Jupiter's audit folder holds fifteen files whose names start with `lend-`: OtterSec (two), Offside (liquidity, oracle and flash loan, vault), MixBytes (vault), Zenith, Code4rena, two Certora formal-verification reports, and five whose names contain `amm`, which may concern another component. They were not read for this article, so which commit each one covers is open.
 - **Every program is upgradeable, and one authority upgrades all six.** Each program account is owned by `BPFLoaderUpgradeab1e11111111111111111111111`, and each ProgramData account names `4MsgBB5VPoTrUSp5XnfbViV386C1UnsTdifLBw33ZMSJ` as upgrade authority; none has been made immutable. The upside is that a bug can be patched without migrating positions, which the redeployments above show is used. The other side is that whoever controls that authority can replace the logic of the program that holds every deposited token, and a single approval can rewrite all six programs at once.
-- **The upgrade authority is a [Squads](https://squads.so/) v4 vault behind a 4-of-6 multisig with a 12-hour timelock.** `4MsgBB5…` is off the ed25519 curve (a PDA, with no private key) and is a data-less System account. The liquidity upgrade at slot 453953579 was executed by the Squads v4 program (`SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`, instruction `VaultTransactionExecute`) on behalf of multisig `J3mJ3wz6xkVUk3T8qHnuAYNxsRH3ixHsryYNZAU2vG8P`. Decoding that account at slot 460054156 gives a threshold of 4, six members all holding every permission, a `time_lock` of 43200 seconds (12 hours, matching the README), and the default config authority, so membership changes go through the same 4-of-6 vote and delay.
+- **The upgrade authority is a Squads v4 vault behind a 4-of-6 multisig with a 12-hour timelock.** `4MsgBB5…` is off the ed25519 curve (a PDA, with no private key) and is a data-less System account. The liquidity upgrade at slot 453953579 was executed by the Squads v4 program (`SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`, instruction `VaultTransactionExecute`) on behalf of multisig `J3mJ3wz6xkVUk3T8qHnuAYNxsRH3ixHsryYNZAU2vG8P`. Decoding that account at slot 460054156 gives a threshold of 4, six members all holding every permission, a `time_lock` of 43200 seconds (12 hours, matching the README), and the default config authority, so membership changes go through the same 4-of-6 vote and delay.
 - **Two authorities are compiled in.** `GOVERNANCE_MS` and `PROTOCOL_INIT_AUTH` are constants, so replacing either key after a compromise needs an upgrade and its 12-hour wait.
 - **The new mechanisms carry the most implementation risk.** The `interacting_*` handshake, the caller-supplied `remaining_accounts`, the instruction introspection of flash loans and the tick, branch and debt-factor bookkeeping are each small checks guarding large balances (*derived*). `close_position` is not exported, so position rent is locked at the analysed revision.
 
@@ -464,6 +496,8 @@ The three authorities were read on chain. Each is a System-owned, data-less, off
 - **None found in the code.** The programs have no KYC or allow-list for end users. Admin control by identifiable teams bears on whether a service counts as fully decentralised under the EU framework described in [MiCA explained]({{site.url_complet}}/2026/09/17/mica-explained-scope-token-categories-timeline/), a question this article does not settle (*derived*).
 
 #### Summary
+
+The table condenses the risks above: where each comes from, what the design does about it, and what is left open.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |------|---------------------|-------------------------------|--------------|
@@ -542,6 +576,8 @@ The risk analysis above depends on these points, which the sources read did not 
 | Bad-debt handling | No insurance or reserve was found in code; whether governance has covered shortfalls is undocumented. | Check Jupiter Lend and Fluid documentation and governance posts for a bad-debt policy. |
 | Squads v4 permission values | The reading of permission value 1 as "propose only" comes from general knowledge of Squads v4, not from a source cited here. | Confirm the `Permissions` bitmask in the Squads v4 program source. |
 | Solana halts | The statement that Solana mainnet has halted several times since 2020 is general knowledge. | Cite the Solana status page or incident reports for each halt. |
+| Flash-loan checks counted two ways | The body counts five checks on the payback and writes `get_stack_height() > FLASHLOAN_STACK_HEIGHT`; the FAQ counts four and writes `get_stack_height() == 1`. Both are right at commit `626b177`: `is_flashloan_payback_instruction` in `programs/flashloan/src/validate.rs` compares the data length (16), the account count and each account key, the discriminator and the amount, after the caller has skipped instructions of other programs, and the FAQ only merges length and discriminator. `FLASHLOAN_STACK_HEIGHT` is 1 in `constants.rs`, and a top-level instruction has stack height 1, so `> 1` rejects exactly what `== 1` admits. | Read `validate.rs` and `constants.rs` in [Instadapp/fluid-solana-programs at commit 626b177](https://github.com/Instadapp/fluid-solana-programs/tree/626b177f235224bc5d074d39439cd2558f542886). |
+| Background in *What you need to know first* | The bullets on the account model, PDAs, CPI stack height and the instructions sysvar, Token-2022 extensions, lookup tables, CDP liquidation, kinked rate curves and the upgradeable loader come from general knowledge, not from the analysed code. | Check them against the [Anchor framework documentation](https://www.anchor-lang.com/docs), the [Solana instructions sysvar](https://docs.rs/solana-program/latest/solana_program/sysvar/instructions/index.html) and [Address lookup tables](https://solana.com/developers/guides/advanced/lookup-tables) pages. |
 
 ## References
 
@@ -581,3 +617,5 @@ The risk analysis above depends on these points, which the sources read did not 
 - [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)
 - [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/)
 - [Integrating Pyth Network Price Feeds — A Security-Focused Guide]({{site.url_complet}}/2026/03/13/pyth-integration-security/)
+- [Pricing a Lending Position During an Incident - What the Oracle Reads, When, and Who Bears the Gap]({{site.url_complet}}/2026/10/11/oracle-kinds-pricing-lending-position-incident/)
+- [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)

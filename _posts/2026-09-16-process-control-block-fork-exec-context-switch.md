@@ -2,7 +2,7 @@
 layout: post
 title: "The Process Control Block, fork/exec/waitpid/exit and the Context Switch"
 date:   2026-09-16
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux programmation
@@ -23,6 +23,17 @@ The PCB is also what makes multitasking possible. When the kernel suspends one p
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article builds on the previous one in the series and uses a few memory-management and scheduling notions that it does not develop.
+
+- **System calls and kernel mode.** A process enters the kernel only through a system call or an interrupt, which switch the processor to privileged mode. The [previous article]({{site.url_complet}}/2026/09/16/system-calls-binary-image-process/) describes that mechanism; here every process operation and every context switch happens on such an entry.
+- **Page tables, the MMU and the TLB.** The MMU translates each virtual address of a process into a physical one, using page tables that the kernel builds per process. The TLB is the processor's cache of recent translations. The context switch has to change the page tables in use and deal with the translations left in the TLB.
+- **Caches and the working set.** The processor keeps recently used memory in caches close to the core. The working set of a process is the memory it touches over a short period; a process runs fast while its working set stays in the caches, which is what a switch to another process disturbs.
+- **Timer interrupts and time slices.** A hardware timer interrupts the processor at regular intervals, which gives the kernel control even when the running process never makes a system call. The scheduler uses those interrupts to end a process's time slice and preempt it.
+- **File descriptors.** A file descriptor is a small integer that indexes the process's table of open files, pipes and sockets. `dup2()` copies one descriptor onto another number, and a descriptor flagged close-on-exec is closed when the process loads a new program. The [series article on file descriptors]({{site.url_complet}}/2026/09/16/file-descriptors-ipc-pipes/) covers them in detail.
+- **Signals.** A signal is an asynchronous notification the kernel delivers to a process, and several signals terminate the process by default. This is why the status a parent collects has to say whether the child exited or was killed.
 
 ## The Process Control Block
 
@@ -201,17 +212,28 @@ Either way the lecture's conclusion holds: the scheduling policy has a large eff
 
 ## Conclusion
 
-The PCB is the kernel's record of a process: its state, identity, saved registers, address space, open files, children and exit code, in kernel memory only. It is allocated by `fork()` in the parent's context and released only after the parent has read the child's exit status with `waitpid()`, which is why a terminated but unreaped process remains as a zombie.
+The lecture covers the kernel's record of a process, the calls that create and end processes, and the operation that moves the processor from one process to another:
 
-Four system calls cover a process's life. `fork()` duplicates the caller and returns `0` in the child and the child's PID in the parent; `exec()`, a family of library functions over `execve()`, replaces the binary image while keeping the PID and the open descriptors; `exit()` stores a status in the PCB and ends the process; `waitpid()` blocks the parent until a child ends, delivers the status and frees the PCB. Starting a program is `fork()` in the parent followed by `exec()` in the child.
+- **The PCB.** The PCB is the kernel's record of a process: its state, identity, saved registers, address space, open files, children and exit code, in kernel memory only. It is allocated by `fork()` in the parent's context and released only after the parent has read the child's exit status with `waitpid()`, which is why a terminated but unreaped process remains as a zombie.
+- **Four system calls.** Four calls cover a process's life, and starting a program is `fork()` in the parent followed by `exec()` in the child:
+  - `fork()` duplicates the caller and returns `0` in the child and the child's PID in the parent;
+  - `exec()`, a family of library functions over `execve()`, replaces the binary image while keeping the PID and the open descriptors;
+  - `exit()` stores a status in the PCB and ends the process;
+  - `waitpid()` blocks the parent until a child ends, delivers the status and frees the PCB.
+- **The context switch.** A context switch happens inside the kernel when a process exits, blocks, or is preempted. It saves the outgoing process's registers and coprocessor state in its PCB, restores the incoming process's from its own, switches the MMU to the new address space, and returns to user mode at the new program counter.
+- **Its cost.** The direct cost is small on current hardware; the cache and TLB misses it causes are not, which is why schedulers try to switch as rarely as the workload permits.
 
-A context switch happens inside the kernel when a process exits, blocks, or is preempted. It saves the outgoing process's registers and coprocessor state in its PCB, restores the incoming process's from its own, switches the MMU to the new address space, and returns to user mode at the new program counter. Its direct cost is small on current hardware; the cache and TLB misses it causes are not, which is why schedulers try to switch as rarely as the workload permits.
+The diagram below summarises the two halves: the life of a PCB from `fork()` to `waitpid()`, and the context switch with its triggers, its steps and the cost that drives the scheduler.
+
+![Summary diagram in two parts: fork() allocates the PCB and returns 0 in the child and the child's PID in the parent, the child calls exec() which replaces the image but keeps the PID and descriptors, exit() stores the status and leaves a zombie, waitpid() in the parent delivers the status and frees the PCB; a context switch is triggered by exit, blocking or preemption, saves the outgoing registers in its PCB, restores the incoming ones, switches the MMU and returns at the new program counter, with a small direct cost and a large indirect cost in cache and TLB misses, so schedulers switch as rarely as possible]({{site.url_complet}}/assets/article/linux/sye-process-context-switch/2026-09-16-process-control-block-fork-exec-context-switch-conclusion.png)
 
 ![Mindmap of the lecture covering the Process Control Block (contents, allocation, lifetime), process creation (fork, exec, exit, waitpid, fork plus exec) and the context switch (triggers, four steps, hardware involved, cost)]({{site.url_complet}}/assets/article/linux/sye-process-context-switch/2026-09-16-process-control-block-fork-exec-context-switch.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the process record, the process calls and the context switch.
 
 | Term | Definition |
 |------|------------|
@@ -266,10 +288,31 @@ Because the indirect cost dominates. After a switch, the incoming process runs w
 
 A scheduler that switches less often lets each process amortise that warm-up over a longer run, at the price of longer response times for the processes waiting.
 
+## Gaps
+
+The lecture and the pages cited here leave the following points open, and the author should check them before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The direct cost of a Linux context switch, "one to a few microseconds", has no cited measurement on current hardware. The closest cited figure is Li, Ding and Shen's: 3.8 microseconds on average, measured with two processes exchanging one byte over two pipes on a dual 2.0 GHz Xeon under Linux 2.6.17 in 2007. | It is the number the cost section sets against the lecture's millisecond figure, and the only measurement behind it is nearly twenty years old. | A dated benchmark on a named kernel and processor; Section 3 of [*Quantifying The Cost of Context Switch*](https://www.cs.rochester.edu/u/kshen/papers/expcs2007.pdf) (ExpCS, 13 June 2007, accessed 2026-12-29) for the 2007 figure. |
+| The FAQ says the indirect cost "can exceed the direct switch cost by an order of magnitude". In Li, Ding and Shen's measurements the total cost per switch ranges from several microseconds to more than one thousand, against a direct cost of 3.8 microseconds; with a 128-byte access stride over data sets larger than the cache it reaches 1,496.1 microseconds, about 400 times the direct cost. The cost grows with the working set once it exceeds the 512 KB L2 cache. | The FAQ's figure is true but understates the paper, which shows the indirect cost exceeding the direct cost by two orders of magnitude for large working sets. | Sections 3 and 4 of [*Quantifying The Cost of Context Switch*](https://www.cs.rochester.edu/u/kshen/papers/expcs2007.pdf), Chuanpeng Li, Chen Ding and Kai Shen, Workshop on Experimental Computer Science (ExpCS), San Diego, 13 June 2007, [DOI 10.1145/1281700.1281702](https://doi.org/10.1145/1281700.1281702), accessed 2026-12-29. |
+| The lecture's "order of a millisecond" for a switch on the teaching platform is not tied to a measurement or a board. | A reader may take it as a property of ARM rather than of the 2020 SO3 setup. | The SYE lecture's speaker notes and the [SO3 repository](https://github.com/smartobjectoriented/so3). |
+| The mapping of the lecture's PCB fields onto `task_struct`, `mm_struct`, `files_struct`, `thread_struct`, `children`, `sibling` and `exit_code` was not re-checked against v6.12. | Field names move between kernel versions, and the article pins one. | [`include/linux/sched.h` at v6.12](https://elixir.bootlin.com/linux/v6.12/source/include/linux/sched.h). |
+| Orphans are said to be adopted by `init` or `systemd`. Since Linux 3.4 a process can mark itself a child subreaper with `prctl(PR_SET_CHILD_SUBREAPER)`; an orphan is then reparented to the nearest living ancestor subreaper, which receives its `SIGCHLD` and reaps it. The manual names systemd as one user of the mechanism. | The zombie FAQ answer and the body describe only the default case, so a reader may expect PID 1 to adopt every orphan when a subreaper ancestor takes it instead. | [PR_SET_CHILD_SUBREAPER(2const)](https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html) (man-pages 6.20, 2026-02-08, accessed 2026-12-29), and the orphan note of [wait(2)](https://man7.org/linux/man-pages/man2/wait.2.html). |
+| The statements on ASID (ARM) and PCID (x86) avoiding a full TLB flush, and on Win32 `CreateProcess` doing both steps at once, have no cited source. | Both support the cost and design comparisons in the body. | The Arm and Intel architecture manuals on TLB tagging, and Microsoft's documentation of `CreateProcess` (no URL opened for this revision). |
+| The prerequisites (page tables and TLB, caches and working set, timer interrupts, file descriptors, signals) are general background, not taken from the lecture. | They frame the context-switch and `waitpid()` explanations. | Tanenbaum and Bos, *Modern Operating Systems*, chapters on processes and memory management (no public URL known). |
+
 ## References
+
+### Source lecture and books
 
 - *SYE - S4 Processus, appels systèmes et changement de contexte*, DR, FG, MZ, HEIG-VD, 2020 (source lecture)
 - [SO3 - Smart Object Oriented operating system](https://github.com/smartobjectoriented/so3), the teaching kernel used by the lecture
+- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014
+- Chuanpeng Li, Chen Ding, Kai Shen, [*Quantifying The Cost of Context Switch*](https://www.cs.rochester.edu/u/kshen/papers/expcs2007.pdf), ACM Workshop on Experimental Computer Science (ExpCS), 13 June 2007, [DOI 10.1145/1281700.1281702](https://doi.org/10.1145/1281700.1281702), accessed 2026-12-29
+
+### Manual pages and kernel source
+
 - [fork(2) - Linux manual page](https://man7.org/linux/man-pages/man2/fork.2.html)
 - [clone(2) - Linux manual page](https://man7.org/linux/man-pages/man2/clone.2.html)
 - [execve(2) - Linux manual page](https://man7.org/linux/man-pages/man2/execve.2.html)
@@ -279,11 +322,10 @@ A scheduler that switches less often lets each process amortise that warm-up ove
 - [posix_spawn(3) - Linux manual page](https://man7.org/linux/man-pages/man3/posix_spawn.3.html)
 - [setbuf(3) - Linux manual page](https://man7.org/linux/man-pages/man3/setbuf.3.html), stdio buffering modes
 - [Linux `struct task_struct`, include/linux/sched.h (v6.12)](https://elixir.bootlin.com/linux/v6.12/source/include/linux/sched.h)
-- Chuanpeng Li, Chen Ding, Kai Shen, *Quantifying the Cost of Context Switch*, ACM Workshop on Experimental Computer Science (ExpCS), 2007
-- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014
 
 ### Related articles
 
 - [Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)]({{site.url_complet}}/2026/06/29/linux-advanced-security-seccomp-lsm/)
 - [Linux Isolation Primitives - Defense in Depth Beyond the Castle Model]({{site.url_complet}}/2026/06/29/linux-isolation-primitives-defense-in-depth/)
 - [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)
+- [C Strings and Files - Reading Input Safely in C23]({{site.url_complet}}/2026/12/29/c-strings-files-safe-input-output/)

@@ -2,7 +2,7 @@
 layout: post
 title: "Inside Circle's SponsorPaymaster — How a Verifying Paymaster Is Built"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity wallet
@@ -21,6 +21,16 @@ This article reads the contract as it stands at commit `3c47aa94`, walks through
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the basics of Ethereum smart contracts, and its first section recalls how ERC-4337 works. It also relies on five mechanisms that it uses without deriving them:
+
+- **Proxies, ERC-1967 and UUPS.** A proxy keeps the storage and the address, and forwards every call with `delegatecall` to an implementation contract whose address it keeps in a fixed ERC-1967 slot. Under UUPS the function that changes that address lives in the implementation, which must therefore guard it; [Programming proxy contracts with OpenZeppelin | Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) covers both patterns.
+- **Storage layout across inheritance.** Solidity assigns state variables to consecutive storage slots in inheritance order, parent contract first. A base contract that reserves a fixed-size array, a storage gap, can later add variables without moving the slots its children use. The OpenZeppelin 5 upgradeable parents used here keep their own variables in ERC-7201 namespaced slots instead, so the 50-slot gap is the only linear storage before the signer set, which is why the article can say in which slot the set sits.
+- **ECDSA recovery and signed-message prefixes.** From a hash and an ECDSA signature anyone can recover the signer's address, so a contract verifies a signature by comparing the recovered address with a trusted one, as [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/) explains. EIP-191's `\x19Ethereum Signed Message:\n32` prefix and EIP-712's typed-data domain are two standard ways of wrapping that hash before signing.
+- **Bundler simulation and reputation.** A bundler simulates each operation's validation off-chain under the ERC-7562 rules before including it, and keeps a reputation score for paymasters and factories, throttling or banning those whose operations keep failing. [Rundler — Inside Alchemy's ERC-4337 Bundler]({{site.url_complet}}/2026/07/30/rundler-alchemy-erc4337-bundler/) shows one bundler's implementation.
+- **CREATE2 deployment.** CREATE2 derives a contract's address from the deployer's address, a salt and the hash of the init code, so the same deployer, salt and code give the same address on every chain; [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/) explains the derivation.
 
 ## Where a paymaster sits in ERC-4337
 
@@ -137,7 +147,7 @@ Two choices are packed into those five lines.
 
 **`tryRecover` rather than `recover`.** The `try` variant returns an error enum instead of reverting, so a signature of the wrong length, a malleable `s` value, or a zero recovery all produce the same outcome as a signature by the wrong key.
 
-**The failure is reported, not thrown.** `_packValidationData(true, ...)` sets the low bit of the returned `validationData`, which the EntryPoint reads as `SIG_VALIDATION_FAILED` and converts into `FailedOp(opIndex, "AA34 signature error")`. ERC-4337 requires this distinction, because a revert inside validation is an unexpected condition that damages the paymaster's bundler reputation, while a returned signature failure is the normal way to say no. The contract's own comment says as much: *don't revert on signature failure: return SIG_VALIDATION_FAILED*.
+**The failure is returned as data.** `_packValidationData(true, ...)` sets the low bit of the returned `validationData`, which the EntryPoint reads as `SIG_VALIDATION_FAILED` and converts into `FailedOp(opIndex, "AA34 signature error")`. ERC-4337 requires this distinction, because a revert inside validation is an unexpected condition that damages the paymaster's bundler reputation, while a returned signature failure is the normal way to say no. The contract's own comment says as much: *don't revert on signature failure: return SIG_VALIDATION_FAILED*.
 
 The time window rides along in both branches. `_packValidationData` places `validUntil` at bit 160 and `validAfter` at bit 208, and the EntryPoint compares them against `block.timestamp`, rejecting with `"AA32 paymaster expired or not due"` when the operation is outside the window. Note that the window is taken from the calldata blob in both branches, including the failure branch, which is harmless because the failure bit already decides the outcome.
 
@@ -173,9 +183,13 @@ The contract is deployed behind an `ERC1967Proxy` with UUPS upgrade logic in the
 
 ## Operating the contract
 
-The owner holds a wide set of powers, and the pause modifier covers more functions than a reader might expect. `pause()` sets a flag that `whenNotPaused` checks on `validatePaymasterUserOp`, `postOp`, `deposit`, `receive`, `withdrawTo`, `addStake`, `unlockStake`, `withdrawStake`, `addVerifyingSigners` and `removeVerifyingSigners`. Three consequences follow:
+The owner holds a wide set of powers, and the pause covers more functions than a reader might expect: validation and the post-operation hook, every function that moves the deposit or the stake, and both signer-management functions.
 
-- **Sponsorship stops by reverting, not by declining.** Validation reverts with `EnforcedPause` rather than returning a signature failure, so operations already in the alt-mempool fail as `"AA33 reverted"` and count against the paymaster's reputation with bundlers.
+Implementation: `pause()` sets a flag that `whenNotPaused` checks on `validatePaymasterUserOp`, `postOp`, `deposit`, `receive`, `withdrawTo`, `addStake`, `unlockStake`, `withdrawStake`, `addVerifyingSigners` and `removeVerifyingSigners`.
+
+Three consequences follow:
+
+- **Sponsorship stops with a revert.** Validation reverts with `EnforcedPause` rather than returning a signature failure, so operations already in the alt-mempool fail as `"AA33 reverted"` and count against the paymaster's reputation with bundlers.
 - **A paused paymaster cannot be topped up.** Both `deposit()` and the `receive()` fallback are gated, and the test suite asserts that a plain ETH transfer to a paused contract fails.
 - **It cannot be drained either.** `withdrawTo` is gated too, so a pause freezes the deposit in both directions until the owner unpauses.
 
@@ -206,17 +220,23 @@ Deployment leaves the contract non-functional on purpose. The proxy is initialis
 The parts that repay attention are the ones that are easy to get wrong elsewhere:
 
 - Returning `SIG_VALIDATION_FAILED` instead of reverting keeps the paymaster in good standing with bundlers.
-- Covering both paymaster gas limits in the signed payload closes the gap a bundler could otherwise use to bill a larger validation budget than the service agreed to.
+- Covering both paymaster gas limits in the signed payload stops a bundler from billing a larger validation budget than the service agreed to.
 - Returning an empty context removes the `postOp` path and its `postOpReverted` re-entry entirely.
 - Reading the signer set during validation is what makes staking a hard requirement rather than an optional reputation boost.
 
 The residual risk sits off-chain and in the owner key. A compromised verifying signer drains the deposit up to whatever the validity windows allow, and a compromised owner key does so directly, or replaces the implementation. Neither is a flaw in the contract. Both are the trust this design deliberately places off-chain, in a service and a key rather than in code, and the contract at least makes it obvious where that trust sits.
+
+The diagram summarises the conclusion: the policy decision stays off-chain, the contract keeps a signature check, a window and a hash, each design choice above gives one property, and the residual trust sits in two keys.
+
+![SponsorPaymaster summary: an off-chain service signs, the contract checks the signer set, the window and the hash, four design choices each give one property, and the signer and owner keys hold the residual trust]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-09-09-circle-sponsor-paymaster-conclusion.png)
 
 ![Mindmap of Circle's SponsorPaymaster covering its role in ERC-4337, the split between the BasePaymaster inherited functions and the SponsorPaymaster policy, the paymasterAndData byte layout, what the signed payload commits to, the validation outcome encoding, and the operational surface]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-09-09-circle-sponsor-paymaster-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the ERC-4337 and contract terms the article uses, in the sense the contract gives them.
 
 | Term | Definition |
 |------|------------|
@@ -233,6 +253,8 @@ The residual risk sits off-chain and in the owner key. A compromised verifying s
 
 ### Invariants
 
+The table lists the properties `SponsorPaymaster` maintains, the code that enforces each one, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | Only the EntryPoint can trigger paymaster validation or `postOp`. | `_requireFromEntryPoint()` on both external entry points, comparing against the immutable `ENTRY_POINT`. | The guard is removed, turning the contract into a free signature oracle. |
@@ -244,6 +266,8 @@ The residual risk sits off-chain and in the owner key. A compromised verifying s
 | Only the owner changes signers, upgrades, pauses, or moves funds. | `onlyOwner` on every mutating function, and `_authorizeUpgrade` gated the same way. | The owner key is compromised, which is equivalent to compromising the deposit and the implementation. |
 
 ### Integration Notes
+
+The table lists behaviours of the contract that an operator or a wallet integrator might not expect, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -301,6 +325,22 @@ The cost is that the lookup is a read of the paymaster's own storage during vali
 
 The owner can unpause, transfer ownership, and upgrade the implementation, since `_authorizeUpgrade` carries no pause check. Everything touching money or policy is gated: `deposit`, `receive`, `withdrawTo`, `addStake`, `unlockStake`, `withdrawStake`, and both signer-management functions all carry `whenNotPaused`. So a paused paymaster can be neither refilled nor emptied, and its signer set cannot be corrected while paused. Any response that involves moving funds or rotating a compromised signer must go through an unpause first.
 
+## Gaps
+
+The article reads the repository at one commit; the points below are what that reading leaves open about the deployed contracts, the off-chain service and the background it assumes.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The deployed proxies were not checked against commit `3c47aa94`. | The live implementation behind `PAYMASTER_PROXY_ADDRESS` may differ from the code read here, for example in its pause coverage or its hash. | Read the ERC-1967 implementation slot of the proxy `0x03dF76C8c30A88f424CF3CBBC36A1Ca02763103b` on each chain and compare the verified source with [the analysed commit](https://github.com/circlefin/buidl-wallet-contracts/tree/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939); no explorer URL is cited in the article. |
+| Who owns the deployed proxy (an EOA, a multisig or a timelock) was not checked. | The article says the owner role does "most of the security work", so the answer sets the contract's real trust level. | Read `owner()` on the deployed proxy on each chain; no explorer URL is cited in the article. |
+| The stake amount and unstake delay of the deployed contracts were not read. | Bundlers reject an unstaked or under-staked paymaster, so a low stake would make the sponsorship path fail. | Read `getDepositInfo()` on the deployed proxy. [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) (created 2023-09-01, status Review, accessed 2026-12-29) defines a staked entity as one with at least `MIN_STAKE_VALUE`, set per chain, and an unstake delay of at least `MIN_UNSTAKE_DELAY`, one day. |
+| The validity windows Circle's service issues are not published. | The bound on a compromised signer's damage depends on them. | [Circle Programmable Wallets documentation](https://developers.circle.com/w3s/programmable-wallets) (undated, accessed 2026-12-29); no window length is quoted in the article. |
+| The body guesses that short validity windows are "presumably why" the EntryPoint address was left out of `getHash`. Checked: the eth-infinitism v0.7 `VerifyingPaymaster` sample leaves it out of its own `getHash` too, and Circle's function repeats the sample's comment, so following the reference is the more direct explanation. The replay is also narrow: the account's own signature covers `userOpHash`, which the v0.7 EntryPoint computes over its own address and the chain id, so only the account holder can produce the second operation, and only once the account accepts the new EntryPoint. | The exposure is the sponsor paying a second time for an identical operation inside its window, not a replay by a third party. The replay also needs the account's nonce sequence on the new EntryPoint to match the signed one, which in practice limits it to operations with sequence zero on their key. The exposure is at most one operation's gas per unexpired signature, which makes it informational and avoidable by rotating signers before the upgrade. | [`VerifyingPaymaster.sol`](https://github.com/eth-infinitism/account-abstraction/blob/v0.7.0/contracts/samples/VerifyingPaymaster.sol) and `getUserOpHash` in [`EntryPoint.sol`](https://github.com/eth-infinitism/account-abstraction/blob/v0.7.0/contracts/core/EntryPoint.sol), eth-infinitism release v0.7.0 (2024-02-22, accessed 2026-12-29); [`NonceManager.sol`](https://github.com/eth-infinitism/account-abstraction/blob/v0.7.0/contracts/core/NonceManager.sol), same release. |
+| The off-chain policy service is not public and was not analysed. | It decides who gets free gas and holds the verifying keys, which is where the article places the residual risk. | Circle's documentation on gas sponsorship, in the [Programmable Wallets documentation](https://developers.circle.com/w3s/programmable-wallets). |
+| The body (the validation section, the first FAQ answer, the Invariants row "A bad signature costs the paymaster no reputation" and the first Conclusion bullet) says a revert in validation hurts the paymaster's bundler reputation while a returned signature failure does not. Checked: ERC-7562 counts a paymaster's operations seen against those included, with no distinction between a revert and a returned failure, and Rundler rejects and penalises the paymaster for `AA33` and `AA34` alike. ERC-4337's rule to return `SIG_VALIDATION_FAILED` without reverting is written for accounts, and its stated purpose is gas estimation with a placeholder signature. | Bundlers penalise a paymaster equally for a revert and for a returned signature failure, so the contrast drawn in the validation section, the first FAQ answer, the Invariants row and the first Conclusion bullet does not hold. A forged or expired signature fails the bundler's first validation either way and is never counted. What returning instead of reverting buys is gas estimation with a placeholder paymaster signature, since the signed hash covers the gas limits. The eth-infinitism reference bundler also blames every `AA3x` error in one branch. | [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) reputation calculation and EREP-015 (created 2023-09-01, status Review, accessed 2026-12-29); the account interface in [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337) (created 2021-09-29, accessed 2026-12-29); `process_failed_op` in Rundler's [`bundle_proposer.rs`](https://github.com/alchemyplatform/rundler/blob/0fdf1e0759fcdef25c21660cbc2c71205d96b6f8/crates/builder/src/bundle_proposer.rs) (commit of 2026-07-24, accessed 2026-12-29).; eth-infinitism bundler [`BundleManager.ts`](https://github.com/eth-infinitism/bundler/blob/master/packages/bundler/src/modules/BundleManager.ts) (master branch, undated, accessed 2026-12-29). |
+| Whether another Circle repository holds a token-charging paymaster that uses `ChargeMode` was not checked. | The enum and the Chainlink conversion comment suggest a design the article could not locate. | Search the circlefin organisation on GitHub; only [buidl-wallet-contracts](https://github.com/circlefin/buidl-wallet-contracts/tree/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939) was read. |
+| The prerequisites section was written from general knowledge: proxy forwarding and the ERC-1967 slot, storage layout across inheritance, ECDSA recovery and the EIP-191 and EIP-712 wrappers, bundler reputation, the CREATE2 address formula. | These background statements are not taken from the analysed source. | [ERC-1967](https://eips.ethereum.org/EIPS/eip-1967), [ERC-1822](https://eips.ethereum.org/EIPS/eip-1822), [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) and the [OpenZeppelin upgradeable-contracts guide](https://docs.openzeppelin.com/contracts/5.x/upgradeable). |
+
 ## References
 
 ### Analyzed source
@@ -329,5 +369,4 @@ The owner can unpause, transfer ownership, and upgrade the implementation, since
 - [How Alchemy Implements Smart Wallets and Account Abstraction]({{site.url_complet}}/2026/07/30/alchemy-smart-wallet-account-abstraction/)
 - [Rundler — Inside Alchemy's ERC-4337 Bundler]({{site.url_complet}}/2026/07/30/rundler-alchemy-erc4337-bundler/)
 - [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/)
-- [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/)
 - [Inside Circle's UpgradableMSCA — A Modular Smart Contract Account Under ERC-6900]({{site.url_complet}}/2026/09/09/circle-upgradable-msca-erc6900/)

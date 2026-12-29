@@ -1,0 +1,40 @@
+@startuml
+title Merkle Patricia Forestry - each design choice, what it gives, what it leaves
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultTextAlignment center
+skinparam nodesep 18
+skinparam ranksep 40
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  FontColor #16324F
+}
+skinparam ArrowColor #4A78B5
+left to right direction
+
+rectangle "One root for the whole map,\nunder eUTXO" as C5
+rectangle "Every write invalidates\nevery outstanding proof" as G5 #FDEEEE
+
+rectangle "On-chain package holds\nonly a 32-byte root" as C4
+rectangle "including and excluding\nrebuild two roots from one proof" as G4
+rectangle "Insert, delete and update\nare comparisons of two roots" as R4
+
+rectangle "Compressed prefix folded\ninto branch and leaf nodes" as C3
+rectangle "Two node kinds\ninstead of three" as G3
+
+rectangle "Keys hashed into\n64-nibble paths" as C2
+rectangle "Logarithmic depth;\nno adversary can deepen a branch" as G2
+
+rectangle "Branch commits to a depth-4\nMerkle root over its 16 slots" as C1
+rectangle "4 sibling hashes per level (128 B)\ninstead of 15 (480 B)" as G1
+rectangle "Million-entry map usable inside\na 16 KB transaction; proof about\n4x smaller than Ethereum's MPT,\nclose to a compressed sparse tree\nbut with fewer proof steps" as R1
+
+C5 --> G5
+G4 --> R4
+C4 --> G4
+C3 --> G3
+C2 --> G2
+G1 --> R1
+C1 --> G1
+@enduml

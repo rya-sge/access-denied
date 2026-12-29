@@ -1,0 +1,34 @@
+@startuml
+title Reading public state from a private function: what each choice gives and costs
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+skinparam defaultTextAlignment center
+
+rectangle "Rule\na private function may act on public state\nonly while the protocol guarantees\nthat state has not changed" as RULE
+
+rectangle "PublicMutable\nno guarantee,\nno private read" as PM
+rectangle "Enqueued #[only_self] public check\nexact and immediate" as ENQ
+rectangle "Cost: the contract interaction\nis visible in the block" as VIS
+
+rectangle "DelayedPublicMutable\nevery write postponed by delay D" as DPM
+rectangle "Private read\nexpiration timestamp\nset to the time horizon" as READ
+rectangle "Inclusion window\nshort D strands slow provers" as WIN
+rectangle "Public expiration value\nclusters transactions by delay;\nshort or unique D singles out users" as FP
+
+rectangle "Rarely changing configuration\nread privately from\na delayed variable" as CFG
+rectangle "Switch that must act at once\npublic check,\nwith its visibility" as KILL
+
+RULE --> PM
+RULE --> DPM
+PM --> ENQ
+ENQ --> VIS
+DPM --> READ
+READ --> WIN
+READ --> FP
+DPM --> CFG : fits
+ENQ --> KILL : fits
+@enduml

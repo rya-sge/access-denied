@@ -2,13 +2,13 @@
 layout: post
 title: "How Centrifuge Vaults Work — Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol"
 date:   2026-08-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum defi solidity
 tags: blockchain ethereum solidity centrifuge erc-7540 erc-4626 erc-7575 rwa tokenized-vault
 series: centrifuge
-description: A technical walkthrough of Centrifuge V3 vaults - the ERC-7540 request lifecycle, the pool escrow reservation model, the pricing and rounding rules, and the transfer hook.
+description: "Centrifuge V3 vaults from the code: the ERC-7540 request lifecycle, pool escrow reservations, the pricing and rounding rules, and the transfer hook."
 image: /assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-vaults-mindmap.png
 isMath: true
 ---
@@ -19,13 +19,25 @@ A Centrifuge vault looks like an [ERC-4626](https://eips.ethereum.org/EIPS/eip-4
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the reader knows what a smart contract, an ERC-20 token and a DeFi vault are; the mechanisms below are used without being derived.
+
+- **ERC-4626 share accounting.** An ERC-4626 vault takes one ERC-20 asset and mints its own shares in return, at a rate given by `convertToShares` and `convertToAssets`. The standard's `preview*` functions must return a figure as close as possible to what the same call would give in the same transaction, and never more favourable to the user, which is the promise an asynchronous vault cannot keep.
+- **Rounding direction in integer arithmetic.** Solidity has no fractions, so every conversion between assets and shares rounds. ERC-4626 asks vaults to round against the user and in favour of the vault, so that repeated small operations cannot drain it; this article looks at where Centrifuge rounds up and where it rounds down.
+- **Fixed-point numbers and `mulDiv`.** A price such as 1.05 is stored as an integer scaled by $$10^{18}$$. A `mulDiv(a, b, c)` helper computes $$a \cdot b / c$$ with a full-width intermediate product and an explicit rounding direction, so the multiplication cannot overflow before the division.
+- **Cross-chain messages.** Two blockchains share no state: a contract on one chain learns about an event on another only through a message carried by a bridge or messaging layer, which arrives later, in a separate transaction. The [series article on Centrifuge's messaging layer]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/) covers how Centrifuge sends them.
+- **Permissioned tokens.** A token that represents a regulated fund share must refuse transfers to holders who are not eligible. [ERC-1404](https://github.com/ethereum/EIPs/issues/1404) standardises the check as `detectTransferRestriction(from, to, value)`, which returns a restriction code; a value of zero means the transfer is allowed.
+- **EIP-712 signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how a wallet signs a typed, structured message bound to one contract and chain (its domain separator), so that a contract can verify an off-chain approval. ERC-7741 uses it for operator authorisation.
+- **Reentrancy through token callbacks.** Some tokens call back into the receiver or sender during a transfer. A contract that moves tokens before it has finished updating its own state can be re-entered and observe a half-updated state, which is why the order of "update accounting" and "transfer" matters in the code below.
+
 ## Where a vault sits in the protocol
 
 Centrifuge V3 runs a hub-and-spoke topology. Each pool nominates exactly one **hub** chain, which owns the pool registry, the double-entry accounting ledger, the share prices, and the request approval logic. The pool then deploys onto any number of **spoke** chains, each of which acts as a separate balance sheet where share tokens are minted, held, and transferred, and where vaults accept deposits.
 
 Vaults live on the spoke side. They never decide anything. A vault validates the caller, records that a request exists, moves tokens into the pool escrow, and emits an event. The actual investment decision travels to the hub as a cross-chain message, gets batched into an epoch alongside every other investor's request for the same asset, is approved by the pool manager at a price the manager supplies, and comes back as a callback that unlocks the investor's claim.
 
-![Centrifuge V3 vault architecture]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-vault-architecture-concept.png)
+![Spoke-side Centrifuge vault stack: investor and VaultRouter call AsyncVault or SyncDepositVault, which call the managers, BalanceSheet, PoolEscrow and ShareToken, while AsyncRequestManager exchanges messages with the hub's BatchRequestManager]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-vault-architecture-concept.png)
 
 In practice, **the vault contract holds no assets and computes no authoritative price**. Assets live in a per-pool escrow, and the price an investor receives is set on the hub after the request was made, not when it was made.
 
@@ -70,7 +82,7 @@ Behind the vaults sit the managers, which hold all the state:
 
 The deposit path has three phases, separated by two cross-chain round trips.
 
-![Asynchronous deposit lifecycle]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-async-deposit-workflow.png)
+![Sequence of an asynchronous deposit in three phases: requestDeposit moves assets to the escrow and reserves them, the hub approves and issues shares, and the investor claims shares with mint]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-async-deposit-workflow.png)
 
 ### Phase 1, the request
 
@@ -148,13 +160,15 @@ The claim itself unreserves the shares in the escrow and calls `balanceSheet.wit
 
 Redemption mirrors the deposit path with the roles of the two token types swapped.
 
-![Asynchronous redemption lifecycle]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-async-redeem-workflow.png)
+![Sequence of an asynchronous redemption in three phases: requestRedeem moves shares to the escrow, the hub approves, revokes and burns them, and the investor claims assets with withdraw]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-async-redeem-workflow.png)
 
 `requestRedeem` transfers the investor's shares into the pool escrow immediately and reserves them under `REASON_REDEEM`. The shares are gone from the investor's balance from that moment, which is why the vault documents that `withdraw` and `redeem` do not support a `controller` other than `msg.sender` in the usual delegated sense: the economic transfer already happened at request time.
 
 On the hub, `approveRedeems` locks in an approved share amount and `revokeShares` supplies the share price. The `RevokedShares` callback does four things in one transaction: reserves the payout assets, unreserves the shares, calls `noteWithdraw` to queue the asset decrease, and burns the shares. The source comments the ordering explicitly, since queueing the asset decrease atomically with the burn is what prevents a window in which the hub's view of net asset value disagrees with the share supply.
 
-`notifyRedeem` then raises the investor's `maxWithdraw` and records a weighted-average `redeemPrice`. The final claim, `withdraw` or `redeem`, unreserves the assets and transfers them out in `EscrowAndTransfer` mode, which updates escrow accounting but skips the hub queue because `noteWithdraw` already handled that.
+`notifyRedeem` then raises the amount of assets the investor may withdraw and records a weighted-average redemption price. The final claim unreserves the assets and transfers them out in a mode that updates the escrow's accounting but skips the hub queue, because the asset decrease was already queued when the shares were burned.
+
+*Implementation:* `maxWithdraw` and `redeemPrice` in the spoke state; the claim is `withdraw` or `redeem`, in `EscrowAndTransfer` mode after `noteWithdraw`.
 
 ## Cancellation is a request too
 
@@ -252,7 +266,7 @@ The per-investor prices, `depositPrice` and `redeemPrice`, are running weighted 
 
 ## Transfer restrictions and the hook sentinels
 
-Share tokens are ERC-20 plus [ERC-1404](https://github.com/ethereum/EIPs/issues/1404), with an optional hook contract:
+Share tokens are ERC-20 plus ERC-1404, with an optional hook contract:
 
 ```solidity
 function detectTransferRestriction(address from, address to, uint256 value) public view returns (uint8) {
@@ -293,7 +307,9 @@ This is also why `maxDeposit` and `maxMint` return zero rather than reverting wh
 
 Vaults are created by the hub, not by anyone on the spoke. A `updateVault` message carries a `VaultUpdateKind` of `DeployAndLink`, `Link`, or `Unlink`, and `VaultRegistry` executes it.
 
-Deployment and linking are distinct steps. `deployVault` calls a factory, checks that an async vault has a request manager configured for its pool, and records `VaultDetails` with `isLinked = false`. `linkVault` then registers the vault in the `(poolId, scId, assetId, requestManager)` lookup, sets `isLinked = true`, and points the share token's per-asset vault pointer at it, which is the ERC-7575 `vault(asset)` accessor.
+Deployment and linking are distinct steps. Deploying calls a factory, checks that an async vault has a request manager configured for its pool, and records the vault as not yet linked. Linking then registers the vault in the lookup keyed by pool, share class, asset and request manager, marks it as linked, and points the share token's per-asset vault pointer at it, which is the ERC-7575 `vault(asset)` accessor.
+
+*Implementation:* `VaultRegistry.deployVault` and `linkVault`, with the `isLinked` flag in `VaultDetails` and the `(poolId, scId, assetId, requestManager)` lookup.
 
 Unlinking reverses all of that. Since every state-changing entry point in `AsyncRequestManager` begins with `_checkIsLinked`, unlinking a vault is the protocol's kill switch for a single asset on a single share class: existing requests freeze, new ones revert, and the rest of the pool is unaffected.
 
@@ -305,19 +321,37 @@ The **ward pattern** is the primary boundary. `Auth` exposes `wards[address] => 
 
 The **pool manager role** is separate. `BalanceSheet` and `BatchRequestManager` use an `isManager(poolId)` modifier resolved against the hub registry, so the entity that approves deposits for one pool has no authority over another.
 
-Investor-facing functions are deliberately outside both. `requestDeposit`, `deposit`, `mint`, `requestRedeem`, `withdraw` and `redeem` carry no `auth` modifier; they are gated by `_validateController`, by the operator mapping, and by the transfer hook. Three delegation routes exist: direct `setOperator`, signature-based `authorizeOperator` under ERC-7741 with a `bytes32` nonce that can be pre-invalidated, and `setEndorsedOperator`, restricted to contracts that `Root` has endorsed. `VaultRouter` uses the third to enable itself for a user, and wraps its own entry points in a reentrancy lock that also survives multicall by pinning the initiator address.
+Investor-facing functions are deliberately outside both. The request, claim, deposit and redeem entry points carry no `auth` modifier; they are gated by the controller check, by the operator mapping, and by the transfer hook. Three delegation routes exist:
+
+- a direct operator grant by the controller (`setOperator`);
+- a signed grant under ERC-7741 (`authorizeOperator`), whose `bytes32` nonce can be invalidated in advance;
+- an endorsed grant (`setEndorsedOperator`), restricted to contracts that `Root` has endorsed.
+
+`VaultRouter` uses the third to enable itself for a user, and wraps its own entry points in a reentrancy lock that also survives multicall by pinning the initiator address.
+
+*Implementation:* `requestDeposit`, `deposit`, `mint`, `requestRedeem`, `withdraw` and `redeem` in `BaseVaults.sol`, checked by `_validateController`.
 
 ## Conclusion
 
-The Centrifuge vault is an adapter. It presents the ERC-4626 and ERC-7540 surface that DeFi integrations expect, and forwards every decision to a request pipeline whose authority lives on another chain. The design constraints follow from that split: prices arrive with the fulfilment rather than being read at request time, requests are aggregated into epochs so a manager approves a batch instead of individual orders, and the pool escrow tracks a reserved amount alongside a total so that capital which is pending, issued, or being redeemed cannot be spent as though it were free.
+The Centrifuge vault is an adapter. It presents the ERC-4626 and ERC-7540 surface that DeFi integrations expect, and forwards every decision to a request pipeline whose authority lives on another chain. The design constraints follow from that split:
 
-The parts most worth attention when integrating or reviewing are the rounding policy in the claim path, where the ceiling and floor asymmetry protects a protocol invariant at the investor's expense, and the reservation reason codes, which are the mechanism keeping the deposit and redemption flows from unwinding each other's earmarks.
+- **Prices arrive with the fulfilment.** The price an investor receives is supplied by the pool manager on the hub after the request, so the `preview*` functions revert and `convertToShares` is only indicative.
+- **Requests are batched into epochs.** A manager approves a batch for an epoch instead of individual orders, and each investor's slice is computed in proportion to their pending amount.
+- **The escrow tracks a reserved amount alongside a total.** Capital that is pending, issued or being redeemed cannot be spent as though it were free, and the vault contract itself holds no assets.
+- **Rounding favours the protocol invariant.** In the claim path, the ceiling and floor asymmetry keeps the sum of claims within what was issued, at the cost of up to one wei per claim borne by the investor; `mint` avoids the dust that repeated `deposit` claims leak.
+- **Reservation reason codes separate the two flows.** `REASON_DEPOSIT` and `REASON_REDEEM` keep the deposit and redemption flows from unwinding each other's earmarks.
 
-![Centrifuge V3 vaults mindmap]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-vaults-mindmap.png)
+The rounding policy and the reason codes are the parts most worth attention when integrating or reviewing. The diagram below places each of these choices on the path from a request to a claim, with what it protects.
+
+![Summary of the Centrifuge vault design: a spoke vault forwards a request to the hub, which batches it into an epoch and prices it, then the escrow's reservations and the claim's rounding protect what was issued]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-vaults-conclusion.png)
+
+![Mindmap of Centrifuge V3 vaults covering the standards, the two vault types, the managers, the deposit lifecycle, escrow custody, pricing and transfer restrictions]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-vaults-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol vocabulary the article uses, from the topology down to the share token's hook.
 
 | Term | Definition |
 |------|------------|
@@ -413,6 +447,22 @@ A hook that only implements a memberlist check on ordinary transfers and treats 
 
 The corresponding positive check is that `checkTransferRestriction` is consulted on both legs of every movement, including the internal ones, which is what `AsyncRequestManager._canTransfer` is doing at each request and claim boundary.
 
+## Gaps
+
+The article reads the contracts at one commit and the public documentation; the points below are what those sources leave open or what the article adds from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The analyzed commit `a1aeae93` carries no release tag and follows the `deploy-testnet-v3.2` tag. | Vaults deployed on mainnet may run a different version, with a different claim path or rounding. | Compare the deployed vault bytecode on a live network with the [centrifuge/protocol](https://github.com/centrifuge/protocol) release it was built from. |
+| ERC-7714 (`isPermissioned`) is a draft that is not merged into the ERCs repository. | Its interface or semantics may change, and an integration that relies on it today may break. | Check the status of the ERC-7714 pull request in the ERCs repository before relying on it; no public page is linked in the article. |
+| The article does not say what happens to a request when a hub-to-spoke callback is delayed or fails. | An investor's assets stay reserved in the escrow until the callback lands, and the recovery path decides how long. | Read the failed-message retry path in the [series article on cross-chain messaging]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/) and in the [vaults architecture documentation](https://docs.centrifuge.io/developer/protocol/architecture/vaults/). |
+| The "up to one wei per claim" drift is derived from the rounding code, not measured. | An investor who claims in many small steps could lose more than the article suggests if other rounding steps add to it. | Write an invariant test in [centrifuge/protocol](https://github.com/centrifuge/protocol) that claims an allocation in many `deposit` calls and compares the result with one `mint`. |
+| The values of `maxReserve`, `maxSharePriceAge` and `maxAssetPriceAge` are per-pool settings that the article does not give. | They decide how often a synchronous vault stops accepting deposits for a cap or a stale price. | Read the configuration of a live pool through the SDK or the `SyncManager` storage on a deployed network. |
+| The timelock delay on `Root` spells is not stated. | It is the window investors have to react to a governance change of the vault stack. | Read the public `delay` of `Root` on a live network, and compare it with the `DELAY` constant of the deployment script `script/FullDeployer.s.sol` in [centrifuge/protocol](https://github.com/centrifuge/protocol). |
+| The FAQ question "Why is `requestRedeem` allowed to move shares immediately ... yet only the deposit can be fully returned by cancelling?" starts from a premise its own answer, and the code, contradict. At commit a1aeae93 both requests can be cancelled with the original tokens returned: `claimCancelDepositRequest` in `AsyncVault.sol` returns assets and `claimCancelRedeemRequest` in `BaseVaults.sol` returns shares. | A reader who stops at the question takes away that a redeem request cannot be undone. The real asymmetry, which the answer gives, is that `withdraw` and `redeem` do not support a controller other than `msg.sender`. | Read the two claim functions at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1); a question such as "If both requests move tokens at request time and both can be cancelled, where is the asymmetry?" would match the answer. |
+| The audit reports listed under References were not read for this article. | A finding on the request managers or the escrow may qualify the invariants listed in the annex. | Read the reports on the [security reviews page](https://docs.centrifuge.io/developer/security/audits) that cover `AsyncRequestManager`, `BatchRequestManager` and `PoolEscrow`. |
+| The prerequisites recall ERC-4626 rounding guidance, fixed-point `mulDiv`, EIP-712, ERC-1404 codes and reentrancy from general knowledge. | They frame how the reader understands the body, and the article's sources do not state them. | Check them against [ERC-4626](https://eips.ethereum.org/EIPS/eip-4626), [EIP-712](https://eips.ethereum.org/EIPS/eip-712) and [ERC-1404](https://github.com/ethereum/EIPs/issues/1404). |
+
 ## References
 
 ### Standards
@@ -435,3 +485,9 @@ The corresponding positive check is that `checkTransferRestriction` is consulted
 
 - [centrifuge/protocol](https://github.com/centrifuge/protocol) — analyzed at commit [`a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1`](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1) (no release tag on this commit; it follows the `deploy-testnet-v3.2` tag), 2026-08-18
 - [centrifuge/documentation](https://github.com/centrifuge/documentation) — analyzed at commit [`8cf0194170e0cfdadd88f82cd9f2946a7cccdb4d`](https://github.com/centrifuge/documentation/tree/8cf0194170e0cfdadd88f82cd9f2946a7cccdb4d), 2026-08-18
+
+### Related articles
+
+- [How Morpho Vault V2 Works - Adapters, Caps, Timelocks and In-Kind Redemption]({{site.url_complet}}/2026/10/10/morpho-vault-v2-architecture/)
+- [How Morpho Vault V1 (MetaMorpho) Works, and What Vault V2 Changes]({{site.url_complet}}/2026/10/10/morpho-vault-v1-metamorpho/)
+- [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)

@@ -1,0 +1,43 @@
+@startuml
+title MiCA Titles VI and VII: from prohibition to penalty
+skinparam shadowing false
+left to right direction
+skinparam rectangle {
+  BackgroundColor #EAF4F4
+  BorderColor #2F6F73
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2F6F73
+}
+skinparam ArrowColor #2F6F73
+
+rectangle "Scope (Art. 86)\nany person, any crypto-asset admitted to trading,\non or off platform, in or outside the Union" as Scope
+
+package "Title VI: duties and prohibitions" {
+  rectangle "Issuers disclose inside information\n(Art. 88): narrow right to delay,\nfive-year archive, ESAP from 2030" as Disc
+  rectangle "No insider dealing (Art. 89)\nledger insiders included;\ncancelling an order is use" as Insider
+  rectangle "No manipulation (Art. 91)\norder-book games,\nundisclosed promotion" as Manip
+  rectangle "Intermediaries detect and report\n(Art. 92), consensus anomalies included" as Detect
+}
+
+package "Title VII: enforcement" {
+  rectangle "National authority\nArt. 94 powers" as NCA
+  rectangle "Titles II-V: maximum fines of at least\nEUR 700 000 (individuals),\n3 % to 12.5 % of turnover (firms)" as PenA
+  rectangle "Title VI: maximum fines of at least\nEUR 5 000 000 (individuals) and 15 % of\nturnover (firms) for Arts 89-92,\nEUR 1 000 000 and 2 % for Art. 88; 3x profit" as PenB
+  rectangle "ESMA: registers, intervention\non ordinary crypto-assets" as ESMA
+  rectangle "EBA: supervises, inspects and fines\nsignificant stablecoin issuers" as EBA
+}
+
+Scope --> Disc
+Scope --> Insider
+Scope --> Manip
+Insider --> Detect
+Manip --> Detect
+Disc --> NCA
+Detect --> NCA : suspicious\norder reports
+NCA --> PenA
+NCA --> PenB
+NCA ..> ESMA : European layer
+NCA ..> EBA : European layer
+@enduml

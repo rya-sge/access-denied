@@ -1,0 +1,38 @@
+@startuml
+title FIPS 202: one permutation, what it builds, what it gains and what it costs
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #7A5BB5
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FBF8FF
+  BorderColor #7A5BB5
+}
+
+rectangle "KECCAK-p[1600, 24]\napproved only inside a mode" as Perm
+rectangle "KECCAK[c] sponge\ncapacity never output" as Sponge
+
+package "Approved modes" {
+  rectangle "SHA3-224 / 256 / 384 / 512\nsame digest sizes as SHA-2\nc = 2d for 2^d preimage" as Hash
+  rectangle "SHAKE128 / SHAKE256\napproved XOFs,\nnot approved as hashes" as Xof
+}
+
+package "Against SHA-2" {
+  rectangle "No length extension" as G1
+  rectangle "No 2nd-preimage decay\nwith message length" as G2
+  rectangle "Cost: slower in software\non CPUs with SHA-256 instructions" as C1
+}
+
+rectangle "Pre-standard Keccak (Ethereum keccak256)\nno suffix: different digests" as Eth
+
+Perm --> Sponge
+Sponge --> Hash : suffix 01
+Sponge --> Xof : suffix 1111
+Sponge ..> Eth : same permutation,\nno suffix
+Hash --> G1
+Hash --> G2
+Hash --> C1
+@enduml

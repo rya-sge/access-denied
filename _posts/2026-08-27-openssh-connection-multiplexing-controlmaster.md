@@ -2,7 +2,7 @@
 layout: post
 title: "OpenSSH Connection Multiplexing — ControlMaster, the Mux Protocol and Proxy Mode"
 date:   2026-08-27
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security linux
@@ -26,6 +26,17 @@ The mux protocol is private to OpenSSH. It is not part of [RFC 4254](https://dat
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads the multiplexing code of the OpenSSH client and assumes the following background on SSH and on local inter-process communication.
+
+- **SSH channels.** The connection protocol of RFC 4254 carries several channels over one authenticated transport, each a session, a forwarding or another stream. Multiplexing reuses OpenSSH's implementation of that layer, which [a companion article on the channel layer]({{site.url_complet}}/2026/08/27/openssh-channel-layer/) reads in detail.
+- **Unix domain sockets.** Local sockets named by a filesystem path rather than by an address and a port. The permissions on the socket and on its directory decide who may connect, and the kernel can tell the listening process which user is at the other end.
+- **File descriptor passing.** A process can send an open file descriptor to another process over a Unix domain socket as ancillary data (`SCM_RIGHTS`), and the receiver gets its own descriptor for the same open file. [File Descriptors, the IPC Subsystem and Pipes - Named, Anonymous and Shell Pipelines]({{site.url_complet}}/2026/09/16/file-descriptors-ipc-pipes/) covers what a descriptor is.
+- **Port forwarding.** `ssh -L` listens on the client and has the server connect onwards, `ssh -R` listens on the server and has the client connect onwards, and `ssh -D` turns a local port into a SOCKS proxy.
+- **Stdio forwarding and jump hosts.** `ssh -W host:port` connects its own standard input and output to a TCP connection that the server opens, and `ProxyJump` uses that to reach a host through an intermediate one.
+- **SSH wire types.** SSH messages are built from a few data types defined in [RFC 4251](https://datatracker.ietf.org/doc/html/rfc4251): a `uint32` is a four-byte big-endian integer, a `string` is a length followed by that many bytes, and a `bool` is one byte. The mux protocol reuses them, which is how the message layouts below are written.
 
 ## The socket and who listens on it
 
@@ -166,11 +177,17 @@ Multiplexing reuses two things rather than reimplementing them. The transport is
 
 The distinction between the two client modes is the part that carries beyond OpenSSH. Passenger mode keeps the client trivial by passing file descriptors and accepting that both processes must share a host. Proxy mode asks the client to implement part of the SSH connection protocol, and in exchange the client is no longer required to be local.
 
+The diagram summarises these claims: what the master reuses and what that gives, then the two client modes with what each asks of the client and what it allows.
+
+![Summary diagram: the mux master reuses its authenticated transport, so later commands skip the handshake, and its channel layer, so forwardings can be added live; passenger mode passes file descriptors and keeps the client on the same host, proxy mode speaks connection-protocol messages and lets the client be remote]({{site.url_complet}}/assets/article/network/openssh-connection-multiplexing-conclusion.png)
+
 ![Mindmap of OpenSSH connection multiplexing covering the control socket, the mux message set, passenger and proxy modes, and the channel types involved]({{site.url_complet}}/assets/article/network/openssh-connection-multiplexing.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the multiplexing vocabulary the article uses, from the two processes to the protocol they speak.
 
 | Term | Definition |
 |------|------------|
@@ -187,6 +204,8 @@ The distinction between the two client modes is the part that carries beyond Ope
 
 ### Invariants
 
+Each property below holds for every multiplexed connection, with the code or specification that enforces it and what fails without it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A mux client refuses a master whose protocol version it does not support. | The version check on `MUX_MSG_HELLO`, specified in `PROTOCOL.mux`. | Two versions exchange messages whose field layout has changed, and misparse them. |
@@ -196,6 +215,8 @@ The distinction between the two client modes is the part that carries beyond Ope
 | A multiplexed session performs no key exchange or authentication of its own. | The master owning the single authenticated transport. | The saved handshake is repeated, and the feature's purpose is lost. |
 
 ### Integration Notes
+
+These behaviours matter to anyone who scripts `ssh -O`, writes a mux client, or runs masters on a shared host.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -235,10 +256,29 @@ Multiplexing is implemented in terms of channels rather than alongside them. The
 
 This is why forwardings can be added to a running connection. The master already holds an authenticated transport and a working channel layer, so `MUX_C_OPEN_FWD` needs only to create a listener and open channels through them. Nothing about the transport has to be renegotiated, which is what makes `-O forward` cheap and its result indistinguishable from a `-L` given at startup.
 
+## Gaps
+
+The rows below list what the code and the cited documents leave open, and the background this article states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The Integration Notes say anyone able to write to the `ControlPath` socket can open sessions. At the analysed commit, `muxserver_listen` in `mux.c` creates the socket under a `0177` umask, so with mode `0600`, and `channel_post_mux_listener` in `channels.c` closes any connection whose peer is neither root nor the master's own user ("multiplex uid mismatch"). | On a shared host the exposure is to root and to the same user, which is narrower than the note suggests and changes the threat model. | Both functions at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), and the `ControlPath` entry of [ssh_config(5)](https://man.openbsd.org/ssh_config.5). |
+| [PROTOCOL.mux](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.mux) promises a proxy client "basically the full suite of connection protocol features", but the comment above the mux proxy code in `channels.c` says agent and X11 forwarding "are currently not supported". | A tool built on proxy mode cannot offer agent or X11 forwarding through the master. | The "mux proxy support" comment and `channel_proxy_downstream` in `channels.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The message list quoted from `mux.c` leaves out `MUX_C_EXT_INFO` (`0x20000001`) and `MUX_S_EXT_INFO` (`0x90000001`), which carry `ssh -O conninfo` and `ssh -O channels`; `PROTOCOL.mux` at the commit does not describe them. | A third-party mux client written from the specification will not know these codes, and the high-bit convention described in the body has a third pair of prefixes. | The `MUX_C_EXT_INFO` handling in `mux.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), against [PROTOCOL.mux](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.mux). |
+| `PROTOCOL.mux` also says the master answers `MUX_S_OK` "once the server has received the fds", while `mux_master_process_new_session` in `mux.c` receives the descriptors first and replies only with `MUX_S_SESSION_OPENED` or an error. | An implementer following the specification would wait for a reply that the code never sends. | Section 2 of [PROTOCOL.mux](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.mux) against `mux_master_process_new_session` and its confirmation callback in `mux.c`. |
+| The `%C` token is described as "a hash of the connection parameters"; [ssh_config(5)](https://man.openbsd.org/ssh_config.5) defines it as "Hash of %l%h%p%r%j", so the local host name and the `ProxyJump` value are part of it, and `ssh_connection_hash` in `readconf.c` uses SHA-1. | Two connections to the same target through different jump hosts get different masters, which a reader of the article would not expect. | The TOKENS section of ssh_config(5) and `ssh_connection_hash` in `readconf.c`. |
+| The prerequisites (Unix socket permissions and peer credentials, `SCM_RIGHTS` descriptor passing, `-W` and `ProxyJump`, the SSH wire types) are general background, not quoted from a cited section. | They frame the reading of the code and should match the specifications and manual pages. | Section 5 of [RFC 4251](https://datatracker.ietf.org/doc/html/rfc4251), and the `-W` and `-J` entries of [ssh(1)](https://man.openbsd.org/ssh.1). |
+| The commit carries no release tag, and `git describe` falls back to `V_9_7_P1` because portable OpenSSH tags each release on a side commit. The [`V_10_5_P1` tag](https://github.com/openssh/openssh-portable/releases/tag/V_10_5_P1) (2026-08-11, accessed 2026-12-29) points to an "autogenerated files for release" commit whose parent is on the main branch, and the analysed commit comes 18 commits after that parent, which matches the 10.5 of `version.h`. | A reader who downloads 10.5p1 gets the analysed code minus those 18 later commits. | `git log V_10_5_P1..0ef0f5a83` in a clone of [openssh/openssh-portable](https://github.com/openssh/openssh-portable). |
+
 ## References
+
+### Analyzed source
+
+- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
 
 ### Specifications
 
+- [RFC 4251 — The Secure Shell (SSH) Protocol Architecture](https://datatracker.ietf.org/doc/html/rfc4251)
 - [RFC 4254 — The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)
 
 ### OpenSSH documents
@@ -251,10 +291,7 @@ This is why forwardings can be added to a running connection. The master already
 - [ssh(1)](https://man.openbsd.org/ssh.1)
 - [ssh_config(5)](https://man.openbsd.org/ssh_config.5)
 
-### Analyzed source
-
-- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
-
 ### Related articles
 
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)
 - [File Descriptors, the IPC Subsystem and Pipes - Named, Anonymous and Shell Pipelines]({{site.url_complet}}/2026/09/16/file-descriptors-ipc-pipes/)

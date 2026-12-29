@@ -48,6 +48,6 @@ left side
 *** IOP of proximity (IOPP)\n//soundness only against delta-far inputs//
 *** Reed-Solomon IOPP\n//is the committed word close to the code//
 *** Distance-preserving transformation\n//far inputs give a far output//
-*** Proximity gap theorem (BCIKS)\n//combinations close for no r or every r//
+*** Proximity gap theorem (BCIKS)\n//close for almost no r, or for all r//
 *** Folding\n//even and odd split, degree and domain halve//
 @endmindmap

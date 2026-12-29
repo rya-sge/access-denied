@@ -2,13 +2,13 @@
 layout: post
 title: "Double-Entry Bookkeeping On-Chain — How the Centrifuge Hub Keeps a Multi-Chain Pool's Books"
 date:   2026-08-18
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum defi solidity finance
 tags: centrifuge accounting double-entry nav rwa tokenization hub-spoke bookkeeping valuation
 series: centrifuge
-description: How Centrifuge implements real double-entry accounting in Solidity - debit-normal accounts, balanced journals, cross-chain snapshots, and the NAV and share price derived from them.
+description: "Double-entry accounting in Solidity at Centrifuge: debit-normal accounts, balanced journals, cross-chain snapshots, and the NAV and share price built on them."
 image: /assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-onchain-accounting-mindmap.png
 isMath: true
 ---
@@ -18,6 +18,18 @@ isMath: true
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows Solidity and what a fund share is; the concepts below are used without being derived.
+
+- **Double-entry bookkeeping.** Every movement of value is recorded twice, as a debit to one account and an equal credit to another, so that total debits always equal total credits. Each account has a normal side: assets and expenses grow with debits, while equity, liabilities and income grow with credits.
+- **Net asset value and price per share.** A fund's net asset value (NAV) is what it owns minus what it owes, and its price per share is the NAV divided by the shares in issue. Investors subscribe and redeem at that price, which is why it has to describe the assets and the issuance at the same moment.
+- **Share classes.** A Centrifuge pool can issue several share classes, each with its own token and its own price; holdings and queues in this article are kept per share class.
+- **Hub-and-spoke pools.** A pool's ledger, prices and approvals live on one hub chain, while its vaults and the assets investors deposit sit on spoke chains. The [series article on vaults]({{site.url_complet}}/2026/08/18/centrifuge-vaults/) describes that model and the [series article on messaging]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/) how the two sides talk.
+- **Asynchronous deposits and redemptions.** Under [ERC-7540](https://eips.ethereum.org/EIPS/eip-7540), an investor submits a request that is fulfilled later. The standard leaves the exchange rate to the vault; in Centrifuge it is the price the hub manager passes to `issueShares` or `revokeShares` after the request. The share price computed here is the figure a manager would pass, but `issueShares` takes the price as an argument and does not read it from the ledger.
+- **Transient storage.** [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) added storage that keeps its value for one transaction and is cleared afterwards; the ledger keeps its open-journal state there, as described in [Transient Storage in Practice]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/).
+- **D18 fixed-point numbers.** Centrifuge stores prices as integers scaled by $$10^{18}$$ (the `D18` type), so `d18(1, 1)` is a price of exactly one.
 
 ## The ledger
 
@@ -105,7 +117,7 @@ enum AccountType {
 }
 ```
 
-![Holding to account wiring]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-chart-of-accounts-concept.png)
+![Chart of accounts: an ordinary holding is wired to per-asset asset and per-chain equity, gain and loss accounts, while a liability holding is wired to a per-asset expense account and a per-chain liability account]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-chart-of-accounts-concept.png)
 
 An ordinary holding gets an asset, equity, gain and loss account. A holding flagged as a liability gets an expense and a liability account instead, and the two sets are created through different entry points, `initializeHolding` and `initializeLiability`. `NAVManager.initializeNetwork` creates the per-chain accounts once with the right normal balances:
 
@@ -276,7 +288,7 @@ function _callOnSync(PoolId poolId, ShareClassId scId, uint16 centrifugeId, Snap
 
 The nonce is per pool, share class and chain, and messages that arrive out of order revert rather than being applied. Combined with the retry mechanism in the messaging layer, that turns an unordered transport into an ordered stream per share class and chain.
 
-![From a spoke balance change to a new share price]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-snapshot-nav-workflow.png)
+![Flow from a spoke balance change to a new share price: the spoke queues deltas and submits them with a nonce and a snapshot flag, the hub checks the nonce and posts the journal, and only a snapshot triggers the NAV computation and the share-price update]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-snapshot-nav-workflow.png)
 
 The reason the flag matters is that a share price is a ratio of two quantities that live in different places. Assets are reported by the spoke's balance sheet; issuance is tracked by the hub's `ShareClassManager`. If the hub priced a share the moment an asset message arrived, it would divide new assets by an issuance figure that had not yet caught up, and the price would spike or collapse for as long as the mismatch lasted. The snapshot flag delays the calculation until both halves describe the same moment.
 
@@ -358,11 +370,17 @@ The Centrifuge hub keeps a general ledger rather than a set of balances. Account
 
 The part that is specific to a multi-chain protocol is the snapshot flag. A spoke reports not only its net asset movement but whether that movement leaves its assets and its share issuance mutually consistent, and the hub recalculates the price only on the reports where it does. The nonce alongside it makes the stream ordered per share class and chain. Together they reduce a distributed accounting problem to one the ledger can treat as a sequence of balanced journals.
 
-![Centrifuge onchain accounting mindmap]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-onchain-accounting-mindmap.png)
+The diagram below follows one balance change from a spoke to the share price: solid arrows follow every update, while the dashed arrows lead to how journals are grouped and to the step that runs only on a snapshot.
+
+![Summary of Centrifuge on-chain accounting: a spoke reports its net asset movement with a nonce and a snapshot flag, the hub posts a pool-scoped journal that must balance, and only a snapshot triggers the per-chain NAV and the share price computed from account balances]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-onchain-accounting-conclusion.png)
+
+![Mindmap of Centrifuge on-chain accounting covering the ledger primitives, transaction scoping, the posting rules, multi-chain synchronisation and the derived NAV and share price]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-onchain-accounting-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the accounting and protocol terms the article uses, from the account types to net asset value.
 
 | Term | Definition |
 |------|------------|
@@ -423,12 +441,24 @@ The balance check guarantees internal consistency, not correspondence with reali
 - **The initialisation gap.** Value can arrive before a holding's accounts exist, and correctness then depends on the catch-up posting in `initializeHolding` running exactly once.
 - **Snapshot liveness.** Nothing forces a share class to reach a quiet state, and a price that stops updating reports no error.
 
+## Gaps
+
+The article reads the contracts at one commit; the points below are what that source leaves open, or what the article adds from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| How `OracleValuation` obtains its price, and whether it checks staleness or bounds, is not described. | The article's main risk is that a quote is taken at face value, so the valuation's own checks decide how far a bad price can move NAV. | Read `OracleValuation.sol` and `IdentityValuation.sol` at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| The article says `increase` and `decrease` use "a price passed in the message" but does not say who sets that price on the spoke. | That price converts every deposit and withdrawal into pool units before the ledger sees it. | Read `BalanceSheet.submitQueuedAssets` and the price it reads on the spoke at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| Nothing in the article shows what, if anything, brings a busy share class to a quiet state so that `isSnapshot` becomes true. | A share class that never reports a snapshot keeps a stale price, and the article notes that this failure reports no error. | Read who may call the queue submission functions of `BalanceSheet`, and whether a manager or keeper submits on a schedule. |
+| The fee hook called by `hub.updateSharePrice` is named but not analysed. | Fees accrued at each price update change what investors receive at the same price. | Read the fee hook interface and the fee accrual in `Hub.updateSharePrice` at the analyzed commit. |
+| Only `SimplePriceManager`, the hook for single-share-class pools, is described. | Pools with several share classes need a different hook, and `NAVManager` assumes assets shared across classes. | Look for other NAV or price hooks in [centrifuge/protocol](https://github.com/centrifuge/protocol) and in the [onchain accounting documentation](https://docs.centrifuge.io/developer/protocol/features/onchain-accounting/). |
+| When managers call `closeGainLoss` in practice is not stated. | Until it runs, gains and losses stay out of equity, which changes what a report reads from the equity account, though not NAV, whose formula adds gain and loss back. | Read the `closeGainLoss` calls of a live pool's manager on the hub chain. |
+| The Conclusion says NAV and price per share are "not stored and updated in place". At commit a1aeae93 only `NAVManager.netAssetValue` is a view computed from balances: `SimplePriceManager` keeps `metrics` and `networkMetrics` in storage and updates the pool NAV by difference, as "From NAV to a share price" shows, and `hub.updateSharePrice` stores the price. | A reader may assume no stale NAV figure can exist, while the stored per-chain figure stays as it was until the next snapshot. | Read `onUpdate` and the `metrics` and `networkMetrics` mappings in `src/managers/hub/SimplePriceManager.sol` at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| The analyzed commit carries no release tag and follows the `deploy-testnet-v3.2` tag. | The ledger or the NAV hook deployed on mainnet may differ from the code quoted. | Compare the verified source of deployed `Accounting`, `Holdings` and `NAVManager` contracts with the analyzed commit. |
+| The audit reports listed under References were not read for this article. | A finding on the ledger, the holdings or the price manager may qualify the review points. | Read the reports on the [security reviews page](https://docs.centrifuge.io/developer/security/audits) that cover the hub accounting. |
+| The prerequisites recall double-entry bookkeeping, NAV and price per share, share classes, ERC-7540 requests, transient storage and D18 numbers from general knowledge. | They frame how the reader reads the body, and the analyzed source does not state all of them. | Check them against [ERC-7540](https://eips.ethereum.org/EIPS/eip-7540), [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) and the [onchain accounting documentation](https://docs.centrifuge.io/developer/protocol/features/onchain-accounting/). |
+
 ## References
-
-### Related articles on this site
-
-- [How Centrifuge Vaults Work: Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-vaults/)
-- [Centrifuge Cross-Chain Messaging: Per-Pool Adapter Quorums, Batching and Failure Recovery](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-cross-chain-messaging/)
 
 ### Protocol documentation
 
@@ -445,3 +475,11 @@ The balance check guarantees internal consistency, not correspondence with reali
 ### Analyzed source
 
 - [centrifuge/protocol](https://github.com/centrifuge/protocol) — analyzed at commit [`a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1`](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1) (no release tag on this commit; it follows the `deploy-testnet-v3.2` tag), 2026-08-18
+
+### Related articles
+
+- [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)
+- [The EU Money Market Fund Regulation (EU) 2017/1131 — Fund Types, Portfolio Rules, Valuation and Liquidity Tools]({{site.url_complet}}/2026/10/01/eu-money-market-fund-regulation-2017-1131/)
+- [Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/)
+- [How Centrifuge Vaults Work — Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol]({{site.url_complet}}/2026/08/18/centrifuge-vaults/)
+- [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)

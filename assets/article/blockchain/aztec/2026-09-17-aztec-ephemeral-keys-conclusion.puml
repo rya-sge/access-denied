@@ -1,0 +1,34 @@
+@startuml
+title Aztec ephemeral keys: from an address to a ciphertext, and what a quantum computer breaks
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 8
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "Address = x of pre_address * G + Ivpk_m\nsecret held by the owner: pre_address + ivsk" as A
+rectangle "Fresh Grumpkin key pair per message\n(native arithmetic inside the circuit)" as E
+rectangle "S = eph_sk * address_point" as S
+rectangle "Poseidon2 siloing to the contract,\ntwo AES-128-CBC key/IV pairs" as K
+rectangle "15 fields: eph_pk.x first,\nPoseidon2 masks, random padding" as F
+rectangle "No MAC: authenticity comes from\nthe note hash in the tree" as M
+rectangle "Handshake: a second key for the tag secret,\na third to announce it" as H
+rectangle "Shor's algorithm breaks\nECDH on Grumpkin" as Q #FDEEEE
+rectangle "Every onchain log with its eph_pk.x\nbecomes readable" as R #FDEEEE
+rectangle "Commitments and nullifiers hold;\nproof soundness does not" as C
+rectangle "Hybrid KEM would need a larger frame,\na KEM key in the address\nand in-circuit encapsulation" as P
+
+A --> S
+E --> S
+S --> K
+K --> F
+F --> M
+E --> H : same mechanism
+S --> Q : quantum attacker
+Q --> R
+Q --> C
+R --> P : a fix would need
+@enduml

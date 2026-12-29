@@ -1,0 +1,31 @@
+@startuml
+title One shared design: what each Aztec standard adds or drops
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #4A78B5
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+
+rectangle "Shared design\nprivate note balance + public balance\ntransfers named by domain\nper-call authwit (from + nonce)\ncommitments for a recipient fixed first\nERC-shaped events with PRIVATE_ADDRESS" as D #D6E4F7
+
+rectangle "AIP-20\nsets the pattern\nkeeps a public total supply" as T
+rectangle "AIP-721\nownership maps\nno hook" as N
+rectangle "ARC-1155\nmany ids in one note set\nno total supply" as M
+rectangle "ARC-403\npolicy sees spender, amount, function\nnever the recipient" as H
+rectangle "AIP-4626\nseparate share token\nstandard and exact patterns" as V
+rectangle "Escrow\nkeys + salt-encoded owner\nno public footprint" as E
+
+rectangle "Documented privacy limits\npublic supply: private mint amounts visible\npublic side of every cross-domain move\nrecipient (to) leak in some vault functions\nopen u128 overflow in the vault" as L #FFFFFF
+
+D --> T
+D --> N
+D --> M
+D --> H
+D --> V
+D --> E
+T ..> L
+V ..> L
+D ..> L : cross-domain moves
+@enduml

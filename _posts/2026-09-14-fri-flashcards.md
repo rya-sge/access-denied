@@ -2,6 +2,7 @@
 layout: post
 title: "FRI in Twelve Cards — The Definitions to Memorise"
 date:   2026-09-14
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
@@ -13,7 +14,7 @@ isMath: true
 
 FRI, the Fast Reed-Solomon Interactive Oracle Proof of Proximity, is the low-degree test underneath STARKs and most hash-based SNARKs. It was introduced by Ben-Sasson, Bentov, Horesh and Riabzev in [a 2017 paper](https://eccc.weizmann.ac.il/report/2017/134/), and it is the subject of a two-part [ZK Whiteboard Sessions lecture by Dan Boneh](https://www.youtube.com/watch?v=MBDBrEr2XQg). This deck is for someone who has met the protocol once and wants a mental map that survives a week.
 
-Twelve cards, each with a plain-words definition, a precise one, and one thing to remember, plus a revision table at the end. The cards define the pieces and the two phases of the protocol; they do not derive its soundness. The lecture's first half, which builds the coding-theory and oracle-proof toolbox, has its own deck in [The FRI Toolbox in Twelve Cards]({{site.url_complet}}/2026/09/14/fri-toolbox-flashcards/), and the full thirty-term vocabulary is in [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/).
+Twelve cards, each with a plain-words definition, a precise one, one thing to remember and a link to a paper that states its definition, plus a revision table at the end. The cards define the pieces and the two phases of the protocol; they do not derive its soundness. The lecture's first half, which builds the coding-theory and oracle-proof toolbox, has its own deck in [The FRI Toolbox in Twelve Cards]({{site.url_complet}}/2026/09/14/fri-toolbox-flashcards/), and the full thirty-term vocabulary is in [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/).
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -29,6 +30,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** few coefficients, many evaluations
 
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
+
 ### Reed-Solomon code
 
 **In plain words:** A Reed-Solomon code turns a short formula into a long list by writing down the formula's answer at many points.
@@ -36,6 +39,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** The code whose codewords are the values of a [low-degree polynomial](#low-degree-polynomial) at every point of a fixed domain $$L$$. Two distinct codewords agree in fewer than $$d$$ positions, so different polynomials produce very different tables.
 
 **Remember:** polynomial → evaluations; different polynomials rarely agree
+
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
 
 ### Rate
 
@@ -45,6 +50,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** $$\rho = d/n$$; work below $$1 - \sqrt\rho$$
 
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
+
 ### Proximity
 
 **In plain words:** A list is close to a valid one when only a small share of its entries are wrong, and far from it when many are.
@@ -52,6 +59,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** A word is $$\delta$$-close to the [Reed-Solomon code](#reed-solomon-code) if some codeword differs from it in at most a $$\delta$$ fraction of positions, and $$\delta$$-far otherwise. FRI tests closeness, not equality.
 
 **Remember:** close to a polynomial, not necessarily equal to one
+
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
 
 ### Merkle commitment
 
@@ -61,6 +70,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** root = the whole table; path = one entry
 
+**Reference:** [Ben-Sasson, Chiesa, Spooner, *Interactive Oracle Proofs* (ePrint 2016/116)](https://eprint.iacr.org/2016/116)
+
 ### IOP of proximity
 
 **In plain words:** An IOP of proximity is a game in which the verifier reads a few sealed entries and rejects any list that has many errors.
@@ -68,6 +79,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** An interactive protocol in which the prover commits to words, the verifier sends random challenges and reads a few entries, and soundness is required only against words that are [$$\delta$$-far](#proximity): codewords always pass, far words almost never do.
 
 **Remember:** accept codewords, reject the far, read few entries
+
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
 
 ### Random challenge
 
@@ -77,11 +90,13 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** $$r$$ after the commitment, never before
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ### Folding
 
 **In plain words:** Folding blends each entry of a list with its mirror entry, producing a list half as long that comes from a formula half as big.
 
-**Precisely:** Combining the values of a word at $$x$$ and $$-x$$ into one value at $$x^2$$, weighted by the [random challenge](#random-challenge), so the degree bound and the domain both halve. A far word folds to a far word with high probability.
+**Precisely:** Combining a word's values at $$x$$ and $$-x$$ into one value at $$x^2$$, weighted by the [random challenge](#random-challenge), so degree bound and domain both halve. Below the Johnson bound, a far word folds to a far one with high probability.
 
 $$
 \begin{aligned}
@@ -91,6 +106,8 @@ $$
 
 **Remember:** combine $$f(x)$$ and $$f(-x)$$; halve the degree
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ### Commit phase
 
 **In plain words:** In the commit phase the prover seals the list, receives a random number, folds the list, and seals it again, until the list is tiny.
@@ -98,6 +115,8 @@ $$
 **Precisely:** The first half of FRI. The prover commits to $$f_0$$, receives $$r_0$$, computes and commits to the [fold](#folding) $$f_1$$, and repeats, each layer on a domain half the size, until the word is small enough to send in the clear.
 
 **Remember:** commit → challenge → fold, repeat until tiny
+
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
 
 ### Final polynomial
 
@@ -107,6 +126,8 @@ $$
 
 **Remember:** the last layer is sent in the clear
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ### Query phase
 
 **In plain words:** In the query phase the verifier picks a random spot, checks it in every sealed layer, and repeats with new spots.
@@ -114,6 +135,8 @@ $$
 **Precisely:** The second half of FRI. The verifier picks a random position $$s$$ and, for every layer, opens $$f_i(s)$$ and $$f_i(-s)$$ to check that $$f_{i+1}(s^2)$$ is their fold, down to the [final polynomial](#final-polynomial); repeated for several positions.
 
 **Remember:** one position, checked through every layer, repeated
+
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
 
 ### FRI
 
@@ -123,7 +146,11 @@ $$
 
 **Remember:** fold it down, then spot-check every layer
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ## Flashcard table
+
+The table repeats each card's plain-words line and its Remember line, in deck order, so the deck can be revised from one screen.
 
 | # | Term | In plain words | One thing to remember |
 |:---:|------|----------------|------------------------|
@@ -144,7 +171,7 @@ $$
 
 Three cards carry the deck. [Folding](#folding) is the operation; the [commit phase](#commit-phase) and the [query phase](#query-phase) are the two halves of the protocol that apply it and check it. The two phases are separate cards on purpose: queries are not made once per round but once per sampled position, across every layer, and the distinction is what makes the proof-size and soundness arguments in the papers readable.
 
-The cards before folding are the vocabulary the protocol is stated in. A reader who wants the reasons behind them, in particular why the fold preserves distance and why the proximity parameter stops at the Johnson bound, should go to the Part 1 deck and then to the technical article.
+The cards before folding are the vocabulary the protocol is stated in. A reader who wants the reasons behind them, in particular why the fold preserves distance and why the proximity parameter stops at the Johnson bound, should go to the [toolbox deck]({{site.url_complet}}/2026/09/14/fri-toolbox-flashcards/) and then to the [technical article]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/).
 
 ![Mindmap of the FRI flashcards grouped into objects, the proximity property, commitments and challenges, and the protocol phases]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-14-fri-flashcards-mindmap.png)
 

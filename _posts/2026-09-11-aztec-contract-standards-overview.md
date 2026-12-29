@@ -2,7 +2,7 @@
 layout: post
 title: "Aztec Contract Standards — AIP-20, AIP-721, ARC-1155, ARC-403, AIP-4626 and the Escrow Standard"
 date:   2026-09-11
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -22,7 +22,20 @@ This article reads every contract in the repository at one pinned commit, explai
 
 [TOC]
 
-## The family at a glance
+## What you need to know first
+
+The article assumes the Ethereum token standards it maps (ERC-20, ERC-721, ERC-1155, ERC-4626) and relies on the following Aztec and vault mechanisms without deriving them.
+
+- **Private first, public second.** An Aztec transaction runs its private functions on the user's device, then the sequencer runs the public functions they *enqueued*. A private function never sees the result of a public call, which shapes every cross-domain transfer and the vault design.
+- **Circuits and unconstrained code.** Aztec contracts are written in Noir and their private functions are proven as circuits, so each note read costs constraints. Code marked unconstrained runs on the client without a proof; the private balance readers of the standards are of that kind.
+- **Account contracts.** Every Aztec account is a contract that decides which signatures it accepts, and an authentication witness is checked by calling it.
+- **An Aztec key set.** An account has several keys derived from one secret key, among them a nullifier key, needed to spend a note, and an incoming viewing key, needed to decrypt the notes it receives. The Escrow standard exists because a contract needs such keys to hold a private balance.
+- **Addresses computed in advance.** An Aztec contract's address is derived from its deployment data, a *salt* included, so anyone with that data can compute the address before or without a public deployment.
+- **The vault inflation attack.** On an empty ERC-4626 vault, an attacker who donates assets can raise the share price so that a later depositor's shares round down to almost nothing. Adding virtual shares, an offset in the conversion formula, makes the attack unprofitable; AIP-4626 uses that defence.
+
+## The standards and their Ethereum analogues
+
+The table lists each contract of the repository with its closest Ethereum standard and what it standardises; the last row holds the two utilities.
 
 | Standard | Contract | Ethereum analogue | What it standardises |
 |---|---|---|---|
@@ -209,11 +222,17 @@ Standard by standard:
 
 For an integrator, the practical summary is that the family is consistent enough that the conventions transfer between contracts, and that the places where privacy is weaker than it looks are documented in the READMEs rather than hidden: the public supply in AIP-20, the public side of every cross-domain move, the `to` leak in some vault functions, and the vault's open overflow issue.
 
+The diagram summarises that structure: the shared design in the centre, what each standard adds or drops, and the documented places where privacy is weaker than it looks.
+
+![The shared design of private and public balances, domain-named transfers, per-call authwits, commitments and sentinel events feeds six standards, each with what it adds or drops, and dashed links from AIP-20, AIP-4626 and the cross-domain moves lead to the documented privacy limits]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-11-aztec-contract-standards-overview-conclusion.png)
+
 ![Mindmap of the Aztec contract standards covering shared conventions, AIP-20, AIP-721, ARC-1155, ARC-403, AIP-4626, the Escrow standard and the utilities]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-11-aztec-contract-standards-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses across the family, from the units of private state to the vault and escrow roles.
 
 | Term | Definition |
 |------|------------|
@@ -229,6 +248,8 @@ For an integrator, the practical summary is that the family is consistent enough
 | **Logic contract** | The application-specific contract that owns one or more Escrows (its address is their salt) and decides when and to whom they release funds. |
 
 ### Integration Notes
+
+Each row names a behaviour of the standards that differs from what an Ethereum integrator would assume, and what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -283,6 +304,23 @@ ARC-1155. AIP-20 keeps a public `total_supply`, and every private mint or burn e
 - From a public-to-public transfer, a public mint or burn, or an AIP-20 private mint's supply update: everything, as on Ethereum.
 - From the vault's `*_public_to_private*` functions: possibly the recipient, through the documented authwit brute-force.
 
+## Gaps
+
+The points below are left open by the repository and documentation the article read, or were added from general knowledge, and should be checked before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Every contract was read at one commit on the `dev` branch, after a prerelease tag and built against Aztec `v5.0.0-rc.2`, not at a release. | Function names, caps, storage layouts and the standards' status may differ in a released version. | The tags and releases of [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards) against [the pinned commit](https://github.com/defi-wonderland/aztec-standards/tree/a3859e5ab2a41185543e9b4189ef1033dfcd1b65). |
+| The vault's `u128` overflow is described as an open TODO and the vault section as "not yet production-ready" at the pinned commit. | A fix or a change of status after that commit would make the vault limits in the article, the Integration Notes and the diagram out of date. The documentation source of 2026-12-15 adds a limit the pinned comment does not state: the ordering-based reentrancy protection quoted in the vault section does not hold when the asset or the share token has an ARC-403 hook configured. | The vault README and the open issues of [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards), and the [AIP-4626 documentation page](https://docs.aztec.network/developers/docs/aztec-nr/standards/aip-4626) (undated, accessed 2026-12-29), whose [source](https://github.com/AztecProtocol/aztec-packages/blob/e999dfc7ded7591a8778c03c6b2dd10a165d28b9/docs/docs-developers/docs/aztec-nr/standards/aip-4626.md) carries that warning (commit of 2026-12-15, accessed 2026-12-29). |
+| The introduction says the standards are mirrored in the Aztec developer documentation, but the documentation has no ARC-1155 or ARC-403 page. Checked in its source on 2026-12-29: the standards folder holds pages for AIP-20, AIP-721, AIP-4626, Escrow, Dripper and Generic Proxy, and the AIP-20 page mentions ARC-403 only as "a draft extension". | A reader looking for those two standards in the documentation finds only the repository. | The [Aztec Contract Standards](https://docs.aztec.network/developers/docs/aztec-nr/standards) index (undated, accessed 2026-12-29) and the [Aztec developer documentation source](https://github.com/AztecProtocol/aztec-packages/tree/e999dfc7ded7591a8778c03c6b2dd10a165d28b9/docs/docs-developers/docs/aztec-nr/standards) (commit of 2026-12-15, accessed 2026-12-29). |
+| The ARC-403 row compares the hook with ERC-1400 and ERC-3643 transfer hooks; that comparison is the article's own and no source makes it. | A reader may take the comparison as the standard authors' intent. | The transfer-restriction design of [ERC-3643: T-REX](https://eips.ethereum.org/EIPS/eip-3643) and the [ERC-1400 discussion](https://github.com/ethereum/EIPs/issues/1411). |
+| The body says a reentrancy fix in the refund ordering, PR #298, "is why the hook sits where it does", and that upgradeability "was removed from the vault (PR #295)". Checked in the repository history: PR #298 changed only the vault, moving the share mint after the refund in `settle_issue_private_to_public_exact_internal` and renaming ARC-430 to ARC-403. The token contract had no hook then; its ARC-403 hook arrived with PR #336. PR #295 removed upgradeability from the token, NFT and vault contracts, not from the vault alone. | No source supports the reason the body gives for the token hook's position; PR #298 is a vault ordering fix. | [PR #298](https://github.com/defi-wonderland/aztec-standards/pull/298) (merged 2026-03-05), [PR #295](https://github.com/defi-wonderland/aztec-standards/pull/295) (merged 2026-03-05) and [PR #336](https://github.com/defi-wonderland/aztec-standards/pull/336) (merged 2026-07-06), all accessed 2026-12-29. |
+| The AIP-721 section names a public `owner_of`; at the pinned commit the function is `public_owner_of`, as the Integration Notes row says. | An integrator who searches the contract for `owner_of` will not find it. | `public_owner_of` in `src/nft_contract/src/main.nr` at [the pinned commit](https://github.com/defi-wonderland/aztec-standards/tree/a3859e5ab2a41185543e9b4189ef1033dfcd1b65) (2026-07-09, accessed 2026-12-29). |
+| The escrow's key-derivation module depends on an SHA-512 library for Noir that the README flags as unreviewed and unaudited; the article does not name it. | The escrow's keys, and so its funds, depend on that library being correct. | [noir-lang/sha512](https://github.com/noir-lang/sha512), named in the escrow README. |
+| The example Logic contracts and the reference ARC-403 policies live in two other repositories that were not read. | The article describes the escrow and the hook from the standard's side only, not how a real policy uses them. | [aztec-escrow-extensions](https://github.com/defi-wonderland/aztec-escrow-extensions) and [aztec-arc403-extensions](https://github.com/defi-wonderland/aztec-arc403-extensions). |
+| The virtual-shares offset is described as the OpenZeppelin defence against inflation attacks without a cited OpenZeppelin source. | The attribution and the effect of a small offset are stated from general knowledge. | The OpenZeppelin ERC-4626 documentation, not read for this article, and the [AIP-4626 RFC](https://forum.aztec.network/t/request-for-comments-aip-4626-tokenized-vault/8079). |
+| The prerequisites (the private-then-public order, circuits and unconstrained code, account contracts, the key set, address derivation with a salt, the inflation attack) were added from general knowledge. | They frame the body and were not checked against a source in this article. | The [protocol article]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) on this site and the escrow README of [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards). |
+
 ## References
 
 ### Analyzed source
@@ -310,6 +348,5 @@ ARC-1155. AIP-20 keeps a public `total_supply`, and every private mint or burn e
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/)
 - [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/)
-- [Aztec: A Privacy-First Layer 2 for Ethereum]({{site.url_complet}}/2025/10/29/aztec-architecture-overview/)
 - [Reading Public State from a Private Function on Aztec — Why a Pause Flag Comes with a Delay]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/)
 - [Code Reuse in Aztec Contracts — Modules, Traits and Library Crates Instead of Inheritance]({{site.url_complet}}/2026/09/15/aztec-noir-contract-code-reuse-without-inheritance/)

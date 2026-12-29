@@ -2,7 +2,7 @@
 layout: post
 title: "Stablecoins Under MiCA — Asset-Referenced Tokens and E-Money Tokens (Titles III and IV)"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: regulation blockchain defi
@@ -23,6 +23,18 @@ This article walks through the two titles in the order a prospective issuer woul
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a stablecoin is and how a crypto exchange lists one; it relies on the following points of EU financial law and stablecoin mechanics without explaining them.
+
+- **Electronic money.** Under the [E-Money Directive](https://eur-lex.europa.eu/eli/dir/2009/110/oj), electronic money is monetary value stored electronically, issued on receipt of funds and accepted for payments by persons other than the issuer. Its issuer must redeem it at par and safeguard the funds it receives, and Title IV builds the e-money token on that model.
+- **Credit institution and electronic money institution.** A credit institution is a bank: it takes deposits and grants credit under banking law and prudential supervision. An electronic money institution holds a narrower licence to issue electronic money and provide payment services, with lighter capital rules and no right to take deposits or lend the funds it receives.
+- **Own funds and Common Equity Tier 1.** Own funds are the capital a supervised firm must hold to absorb losses. Common Equity Tier 1 is the highest-quality part, mainly paid-up shares and retained earnings, less deductions such as intangible assets.
+- **Minting, redemption and the peg.** A reserve-backed stablecoin is issued when someone pays in funds and destroyed when it is redeemed. As long as redemption at the reference value is credible, traders buy below the peg and redeem, or pay in and sell above it, which holds the market price close to the reference.
+- **Runs and liquidity mismatch.** If many holders redeem at once, an issuer whose reserve sits in assets that cannot be sold quickly at full value has to sell at a loss or stop paying. The reserve, liquidity and plan requirements of Title III are written against that scenario.
+- **Monetary sovereignty.** A central bank steers interest rates and credit through the currency used in its area. A privately issued token that replaced that currency in everyday payments would weaken that control, which is the concern behind the central-bank veto and the means-of-exchange cap.
+- **European Banking Authority.** EBA is the EU agency, set up by Regulation (EU) No 1093/2010, that drafts technical standards and guidelines for banking supervisors. MiCA gives it those drafting tasks for stablecoins and, for significant tokens, the direct supervision of the issuer.
 
 ## Two categories, two entry tickets
 
@@ -157,7 +169,7 @@ Supervision of the issuer passes from the national authority to EBA under Articl
 
 ## E-money tokens (Title IV)
 
-Title IV is shorter because it borrows most of its content from the [E-Money Directive](https://eur-lex.europa.eu/eli/dir/2009/110/oj) (Directive 2009/110/EC). Article 48(3) applies Titles II and III of that Directive to e-money tokens unless MiCA says otherwise, and Article 48(2) declares that e-money tokens "shall be deemed to be electronic money".
+Title IV is shorter because it borrows most of its content from the E-Money Directive (Directive 2009/110/EC). Article 48(3) applies Titles II and III of that Directive to e-money tokens unless MiCA says otherwise, and Article 48(2) declares that e-money tokens "shall be deemed to be electronic money".
 
 ### Who may issue, and how
 
@@ -210,11 +222,17 @@ MiCA treats a stablecoin as a claim on an identified issuer backed by ring-fence
 - **Interest is prohibited** in both titles, on a definition wide enough to catch yield paid by third parties.
 - **Size moves supervision to EBA.** Three of seven criteria, among them 10 million holders, EUR 5 billion in value or 2.5 million transactions a day, make a token significant and raise the reserve and capital floors.
 
+The diagram summarises how these claims follow one another: the reference asset sends a token to one of the two titles, each title sets its own entry and backing rules, both share the interest ban and the plans, and size decides whether EBA takes over.
+
+![Decision flow from the reference asset to an e-money token issued at par by a bank or e-money institution, or an asset-referenced token with its own authorisation, reserve and own funds, then to the shared interest ban and plans, and to EBA supervision for a significant token]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-stablecoins-conclusion.png)
+
 ![Mindmap of Titles III and IV covering ART and EMT definitions, authorisation, reserve, custody, redemption, own funds, the interest ban, significance criteria and the e-money token regime]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-stablecoins-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the categories, institutions and mechanisms of Titles III and IV as the article uses them.
 
 | Term | Definition |
 |------|------------|
@@ -235,6 +253,8 @@ Titles III and IV are written as conditions and ongoing obligations for issuers.
 
 #### Articles 16 to 23 — ART authorisation and reporting
 
+These rows cover entry: who may offer an ART, what the application contains, and the reporting that starts above EUR 100 000 000.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 16(1) | The offeror is the issuer, and is either an EU legal person authorised under Art. 21 or a credit institution complying with Art. 17. |
@@ -249,6 +269,8 @@ Titles III and IV are written as conditions and ongoing obligations for issuers.
 
 #### Articles 27 to 35 — Conduct, information, governance and own funds
 
+These rows are the ongoing duties of every authorised ART issuer, whatever its size.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 27 | Act honestly, fairly and professionally; communicate fairly; treat holders equally unless preferential treatment is disclosed. |
@@ -262,6 +284,8 @@ Titles III and IV are written as conditions and ongoing obligations for issuers.
 | ☐ | 35(3)–(5) | The authority may require up to 20 % more (20–40 % in stress situations); the issuer runs stress tests. |
 
 #### Articles 36 to 40 — Reserve, custody, investment, redemption, interest
+
+These rows describe the reserve from its composition to the holder's redemption, then the interest ban.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -280,6 +304,8 @@ Titles III and IV are written as conditions and ongoing obligations for issuers.
 
 #### Articles 43 to 47 — Significance, recovery and redemption plans
 
+The significance rows apply only after EBA's classification; the two plans apply to every ART issuer.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 43(1)–(2) | EBA classifies the token as significant when at least three criteria are met: 10 million holders; EUR 5 billion value or reserve; 2.5 million transactions and EUR 500 million per day; DMA gatekeeper; international significance; interconnectedness; multiple tokens plus a crypto-asset service. |
@@ -291,6 +317,8 @@ Titles III and IV are written as conditions and ongoing obligations for issuers.
 | ☐ | 47(1)–(2) | A redemption plan demonstrating orderly redemption of all tokens, with a temporary administrator and equitable treatment of holders. |
 
 #### Articles 48 to 58 — E-money tokens
+
+These rows apply to a bank or e-money institution issuing an EMT, with the significance rows last.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -353,6 +381,21 @@ EBA therefore classifies it as significant under Article 56 and supervision of t
 - allow **custody by CASPs outside its group** on fair terms;
 - mandate the **six-monthly reserve audit** from the date of the classification decision.
 
+## Gaps
+
+The article reads only the consolidated text of MiCA; the points below are left open by that text, rest on the article's own reading of it, or were added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| EBA's technical standards on reserve liquidity, the minimum deposit shares, the own-funds add-ons and stress testing (Articles 35, 36 and 45) were not read; the article gives only the floors set in the Regulation. | The standards fix the maturity buckets, the deposit share per currency above the 30 % and 60 % floors, and how an authority sets the add-on. | The adopted standards listed on [EBA's MiCA page](https://www.eba.europa.eu/activities/single-rulebook/regulatory-activities/markets-crypto-assets-mica). |
+| The method for estimating means-of-exchange use under Articles 22 and 23 is left to technical standards that the article does not read. | Whether a token crosses 1 million transactions and EUR 200 000 000 a day depends on how transactions are counted and assigned to a currency area. | The standards on the Article 22 reporting, from the same [EBA MiCA page](https://www.eba.europa.eu/activities/single-rulebook/regulatory-activities/markets-crypto-assets-mica). |
+| EBA's guidelines on the recovery plan (Article 46(6): its format and the information it contains) and on the redemption plan (Article 47(5): its content, review periodicity and triggers) were not read. | The recovery-plan guidelines shape how an issuer documents liquidity fees, redemption limits or a suspension, which the article presents only as options the text names; the redemption-plan guidelines decide when the orderly wind-down starts. | Articles 46(6) and 47(5) of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09) (accessed 2026-12-29) and EBA's guidelines on its [MiCA page](https://www.eba.europa.eu/activities/single-rulebook/regulatory-activities/markets-crypto-assets-mica). |
+| The article does not say when EBA's supervision of significant issuers started: Article 143(7) ties it to the date of application of the delegated acts under Article 43(11). | That act is Commission Delegated Regulation (EU) 2024/1506 of 22 February 2024, published on 30 May 2024 and in force from the twentieth day after publication with no later application date, so EBA's Article 117 role was available when Titles III and IV applied on 30 June 2024. | [Commission Delegated Regulation (EU) 2024/1506](https://eur-lex.europa.eu/eli/reg_del/2024/1506/oj), 22 February 2024, accessed 2026-12-29, and Article 143(7) of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09). |
+| The classification of an over-collateralised, algorithmically stabilised euro token as an EMT is the article's reading of Article 3(1)(7); the operative text gives no such example. | Recital 41 supports it: Title III or IV applies whatever the stabilisation mechanism, including so-called algorithmic stablecoins that reference an official currency. What stays open is how such an issuer, which must be a bank or e-money institution, issues at par on receipt of funds. | Recital 41 of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), 9 June 2023, accessed 2026-12-29, and any EBA or Commission answers on the classification. |
+| The reading of Articles 40 and 50 as catching any time-based reward programme a CASP runs on stablecoin balances, and the FAQ's view that treasury bills fit Article 54(b), are the article's interpretations. | Where the interest ban stops (loyalty rewards, fee rebates, lending) and which instruments count as highly liquid are left to supervisors and technical standards. | Articles 38, 40, 50 and 54 of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09) and the EBA standards on highly liquid financial instruments. |
+| The article lists no authorised ART issuer, notified EMT or significant classification. | A reader cannot check which tokens the rules have been applied to. | The register of ART and EMT issuers on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The prerequisites (electronic money, the two kinds of issuer, Common Equity Tier 1, peg arbitrage, runs, monetary sovereignty, EBA's ordinary role) come from general knowledge, not from the cited texts. | They frame the body and should be correct. The e-money points were checked against Articles 2(2), 6, 7 and 11 of the Directive, and the monetary-sovereignty concern against recital 5 and Article 21(4) of MiCA. | The [E-Money Directive](https://eur-lex.europa.eu/eli/dir/2009/110/oj), 16 September 2009, accessed 2026-12-29; the [Capital Requirements Regulation](https://eur-lex.europa.eu/eli/reg/2013/575/oj), Articles 26 and 36; Regulation (EU) No 1093/2010. |
+
 ## References
 
 ### Legal texts
@@ -373,8 +416,6 @@ EBA therefore classifies it as significant under Article 56 and supervision of t
 
 - [Tether USDT smart contract - Overview]({{site.url_complet}}/2025/07/06/tether-stablecoin-overview/)
 - [USD₮0 - Omnichain Fungible Token]({{site.url_complet}}/2025/11/07/usdt0-Omnichain-fungible-token/)
-- [Introduction to MakerDAO]({{site.url_complet}}/2023/11/21/makerdao/)
-- [10 Key Differences Between MakerDAO and Liquity]({{site.url_complet}}/2024/12/16/10-Key-Differences-Between-MakerDAO-and-Liquity/)
 - [How Liquity V2 Works - BOLD, User-Set Interest Rates, Redemption Routing and Branch Shutdown]({{site.url_complet}}/2026/10/22/liquity-v2-bold-user-set-interest-rates/)
 - [The EU Money Market Fund Regulation (EU) 2017/1131 — Fund Types, Portfolio Rules, Valuation and Liquidity Tools]({{site.url_complet}}/2026/10/01/eu-money-market-fund-regulation-2017-1131/)
 - [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)

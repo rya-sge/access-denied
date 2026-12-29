@@ -1,0 +1,42 @@
+@startuml
+title Hyperliquid HIPs: how entry is paid, what the deployer keeps, what protects users
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam RectangleBorderColor #4A78B5
+skinparam RectangleFontColor #1F3A5F
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+left to right direction
+
+rectangle "HIP-1\nnative token" as H1 #EEF5FF
+rectangle "HIP-2\nHyperliquidity" as H2 #EEF5FF
+rectangle "HIP-3\nbuilder-deployed perps" as H3 #EEF5FF
+rectangle "HIP-4\noutcome markets" as H4 #EEF5FF
+
+rectangle "Entry bought\nat auction" as E1 #E8F6EC
+rectangle "No deployer role\nto price" as E2 #E8F6EC
+rectangle "Entry bought by\nposting stake" as E3 #E8F6EC
+rectangle "Entry bought by\nposting stake" as E4 #E8F6EC
+
+rectangle "Fee share that can only fall,\nplus an optional freeze privilege" as C1 #EEF5FF
+rectangle "Nothing at all" as C2 #EEF5FF
+rectangle "Publishes the\noracle prices" as C3 #EEF5FF
+rectangle "Settles the\nmarkets" as C4 #EEF5FF
+
+rectangle "Answers to a\nstake-weighted vote;\nslashed stake is burned" as V #FDEDEC
+rectangle "Protections are ex ante:\nincentive not to be slashed,\ncross-margin eligibility checks,\nHIP-4 collateralisation" as P #FDEDEC
+rectangle "No rung below where\nlosses are made whole" as N #FDEDEC
+
+H1 --> E1 : entry
+H2 --> E2 : entry
+H3 --> E3 : entry
+H4 --> E4 : entry
+E1 --> C1 : control after launch
+E2 --> C2 : control after launch
+E3 --> C3 : control after launch
+E4 --> C4 : control after launch
+C3 --> V
+C4 --> V
+V --> P : so
+P --> N
+@enduml

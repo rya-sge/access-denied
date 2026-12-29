@@ -1,0 +1,41 @@
+@startuml
+title Stablecoins under MiCA: reference asset, regime, size
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #EAF4F4
+  BorderColor #2F6F73
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #2F6F73
+}
+skinparam ArrowColor #2F6F73
+start
+:Token meant to keep a stable value;
+if (References one official currency?) then (yes)
+  :E-money token (Title IV)
+  issuer: bank or e-money institution
+  white paper notified, no MiCA authorisation;
+  :Issued and redeemed at par, any time, no fee;
+else (no)
+  :Asset-referenced token (Title III)
+  own authorisation: governance, fit and proper,
+  legal opinion, central-bank veto;
+  :Segregated, custodied reserve
+  at least 30 % bank deposits per currency
+  audited every six months, reported monthly;
+  :Own funds: highest of EUR 350 000,
+  2 % of reserve or 1/4 of fixed overheads
+  redemption at market value;
+endif
+:Both titles: no interest, even when a third party pays
+recovery and redemption plans turn a run into a queue;
+if (Three of seven criteria met?
+e.g. 10 M holders, EUR 5 bn,
+2.5 M transactions a day) then (yes)
+  :Significant token
+  supervision moves to EBA
+  own funds 3 %, deposits at least 60 %;
+else (no)
+  :National authority supervises;
+endif
+stop
+@enduml

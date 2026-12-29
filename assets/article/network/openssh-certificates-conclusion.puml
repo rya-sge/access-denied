@@ -1,0 +1,45 @@
+@startuml
+title What an OpenSSH server decides about a certificate
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+rectangle "Certificate\n(no chain, no ASN.1)" as CERT
+rectangle "Signing key configured\nas an authority?" as CA
+
+package "Validation: a list of refusals" {
+  rectangle "Wrong type\n(user or host)" as T
+  rectangle "Outside the\nvalidity window" as W
+  rectangle "Empty or non-matching\nprincipal list" as P
+}
+
+package "Option bags" {
+  rectangle "Unknown critical option:\ncertificate refused" as C
+  rectangle "Unknown extension:\nlogged and skipped" as E
+}
+
+rectangle "Older servers never\nbecome more permissive" as O
+
+package "Revocation by serial (KRL)" {
+  rectangle "List, range or bitmap,\neach costed in bits" as K
+  rectangle "Cheapest kept: small enough\nto send to every server" as S
+}
+
+CERT --> CA
+CA --> T
+T --> W
+W --> P
+P --> C
+P --> E
+C --> O
+E --> O
+CERT ..> K : withdrawn early
+K --> S
+@enduml

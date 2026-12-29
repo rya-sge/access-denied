@@ -1,0 +1,49 @@
+@startuml
+title Process states, threads and the shared counter
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+skinparam arrow {
+  Color #2E8B67
+}
+
+package "Five states (one PCB list per state)" {
+  rectangle "New" as new
+  rectangle "Ready" as ready
+  rectangle "Running\n(one per processor)" as running
+  rectangle "Waiting" as waiting
+  rectangle "Zombie\nuntil the parent reaps it" as zombie
+}
+
+package "Threads of one process" {
+  rectangle "Per thread (TCB)\nprogram counter, registers,\nstack, state" as own
+  rectangle "Shared by all threads\ncode, data, heap,\nopen files" as shared
+  rectangle "pthread_create()\npthread_join()\npthread_exit()" as api
+}
+
+package "Shared counter" {
+  rectangle "count++ in two threads\nload, add, store" as inc
+  rectangle "Interleaving loses updates\ntotal at most 200000" as lost
+  rectangle "Data race\nfixed by a mutex\nor a C11 atomic" as race
+}
+
+new --> ready : initialised
+ready --> running : scheduler
+running --> ready : preemption
+running --> waiting : blocks
+waiting --> ready : wake-up
+running --> zombie : exit
+
+api --> own : creates and joins
+own --> shared : uses
+shared --> inc
+inc --> lost
+lost --> race
+@enduml

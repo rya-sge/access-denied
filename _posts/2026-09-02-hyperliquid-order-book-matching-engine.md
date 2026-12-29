@@ -2,7 +2,7 @@
 layout: post
 title: "Hyperliquid's Onchain Order Book - Matching, Ordering, and How It Differs from a CEX and from GMX"
 date:   2026-09-02
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -13,7 +13,7 @@ image: /assets/article/blockchain/hyperliquid/hyperliquid-order-book.png
 isMath: true
 ---
 
-Almost every venue that calls itself a decentralised exchange has moved the order book somewhere the chain cannot see. dYdX v4 keeps short-term orders in validator memory and commits only the fills. GMX has no book at all and prices trades from an oracle. A centralised exchange runs a single matching engine in a private process nobody outside the company can inspect.
+Almost every venue that calls itself a decentralised exchange has moved the order book somewhere the chain cannot see. dYdX v4 keeps short-term orders in validator memory and commits only the fills. GMX has no book at all and prices trades from an oracle. A centralised exchange runs a single matching engine in a private process that only the company can inspect.
 
 Hyperliquid takes the other option: the book is consensus state. Every validator holds it, every order and cancel is a committed transaction, and the matching rules are part of the state machine rather than part of an operator's implementation. That is a small sentence with large consequences, because once the ordering of transactions is a protocol rule rather than an operational detail, the protocol has to decide what fairness means and write it down.
 
@@ -22,6 +22,17 @@ This article looks at how HyperCore matches, what its transaction-ordering rule 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with blockchains, smart contracts and trading in general, and relies on the following mechanisms without deriving them.
+
+- **HotStuff-style BFT consensus.** Validators vote on proposals in rounds, and a quorum holding more than two thirds of the stake certifies each block. A pipelined variant overlaps the rounds of consecutive blocks, so a block commits only once later blocks have been certified on top of it, usually two on Hyperliquid. HyperBFT is a variant of [HotStuff]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/), and the article uses its commit delay and its two-thirds honesty assumption.
+- **Mempool, proposer and front-running.** Pending transactions wait in a mempool, and on a general-purpose chain the block proposer chooses their order. Whoever controls that order can place a transaction ahead of one submitted earlier, which is the risk Hyperliquid's ordering rule addresses.
+- **Order types and time-in-force.** A *maker* order rests on the book and a *taker* order removes liquidity from it. A good-til-cancelled order, GTC, executes what crosses and rests the remainder; an immediate-or-cancel order, IOC, never rests; an ALO order is post-only and only rests; and a reduce-only order may only shrink an existing position.
+- **Perpetuals, oracle price and margin.** A perpetual future is margined against a mark price that the protocol computes from an external oracle price together with the local book and external perpetual prices, and a position whose equity falls below the maintenance margin is liquidated. The [oracle article]({{site.url_complet}}/2026/09/02/hyperliquid-oracle-mark-price/) explains how Hyperliquid builds both prices.
+- **Dutch auction.** The price starts high and falls over time until a bidder accepts it. Hyperliquid sells gossip priority this way.
+- **Keepers and signed oracle prices.** A keeper is an off-chain bot that submits the transaction executing a request someone else created onchain, usually attaching a price report signed by an oracle network. GMX executes every trade this way.
 
 ## Where the book lives
 
@@ -132,6 +143,8 @@ Read together, these say something the fee schedule alone does not: block space 
 
 ## How a centralised order book differs
 
+The table sets a centralised exchange and Hyperliquid side by side, from where the book lives to the failure a trader cannot observe.
+
 | | Centralised exchange | Hyperliquid |
 |---|---|---|
 | **Where the book lives** | Operator memory, in a private process | Consensus state, replicated by every validator |
@@ -167,7 +180,7 @@ Several of the mechanics that follow from that choice invert what an order-book 
 - **Execution is a two-step, asynchronous flow.** The trader creates an order request onchain; a keeper then fetches a signed Chainlink Data Streams price and executes the order in a separate transaction. Nothing has traded when the request lands.
 - **The entry price is the oracle price.** A long opens at `maxPrice` and closes at `minPrice`; a short opens at `minPrice` and closes at `maxPrice`.
 - **There is no price impact at entry.** Impact applies when a position is closed or decreased, computed from the change in pool imbalance, and it adjusts the exit price rather than deducting collateral so that leverage is preserved.
-- **Fees are steered by imbalance, not by aggression.** The position fee is 0.04% when a trade reduces the gap between long and short open interest and 0.06% when it widens it, which is the pool's substitute for a maker-taker schedule.
+- **Fees are steered by imbalance.** The position fee is 0.04% when a trade reduces the gap between long and short open interest and 0.06% when it widens it, which is the pool's substitute for a maker-taker schedule.
 - **Two separate carrying costs exist.** Funding flows continuously between longs and shorts according to open-interest imbalance, while the borrowing fee is paid only by the side with the larger open interest and accrues to liquidity providers and the protocol.
 - **Execution is not guaranteed.** An order can fail to execute because of an oracle price gap, insufficient liquidity, or a max-leverage constraint.
 
@@ -183,7 +196,7 @@ where $$I_0$$ and $$I_1$$ are the imbalance before and after the trade. A trade 
 
 Four consequences distinguish this from a book:
 
-- **Depth is a pool parameter, not a queue.** On Hyperliquid, a large IOC order walks the book and fills at progressively worse prices set by makers who chose those prices. On GMX, size is bounded by open-interest caps and priced by a formula, so slippage is predictable in advance but nobody chose it.
+- **Depth is a pool parameter.** On Hyperliquid, a large IOC order walks the book and fills at progressively worse prices set by makers who chose those prices. On GMX, size is bounded by open-interest caps and priced by a formula, so slippage is predictable in advance but nobody chose it.
 - **There is no queue to be ahead of.** Priority fees, cancel prioritisation, ALO queue position and price-time priority have no meaning where there is no queue. The equivalent competitive surface is keeper behaviour and oracle timing.
 - **The counterparty is passive.** GM liquidity providers hold the other side of every position whether they want the exposure or not. A Hyperliquid maker chooses each quote and can pull it.
 - **The oracle is the whole attack surface for pricing.** A book can be manipulated by trading against it, which costs money and leaves a trail. An oracle-priced venue lives or dies on the freshness and integrity of the signed price the keeper submits.
@@ -193,6 +206,8 @@ Four consequences distinguish this from a book:
 A [constant-function market maker]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/) sits further from an order book still. Price is a function of reserves, liquidity is passive, and there is neither a queue nor a resting quote to cancel. The closest thing Hyperliquid has to it is HIP-2 Hyperliquidity, an onchain strategy that posts discrete post-only orders **into the shared book**, so an active market maker can quote inside its ladder and improve the market without liquidity having to migrate anywhere.
 
 ## What each design costs
+
+The table compares the four designs on counterparty, price source, verifiability, cancel guarantee, latency advantage, cost of an order and main failure mode.
 
 | | CEX | Hyperliquid | dYdX v4 | GMX V2 |
 |---|---|---|---|---|
@@ -210,11 +225,17 @@ Hyperliquid's matching engine is conventional in its core: price-time priority, 
 
 dYdX v4 buys latency and free order placement by keeping the resting book out of consensus, which means a fill can be verified but the queue it came from cannot. GMX removes the book entirely: there is no queue, no cancel and no maker, the pool takes the other side of every position, and the entire pricing surface reduces to an oracle price a keeper delivers. Each design relocates trust rather than removing it, and the question that separates them is not which is most decentralised but which failure a user can still observe after it happens.
 
+The diagram summarises where each design keeps the order book, what that choice gives, and what it costs:
+
+![Hyperliquid's book inside consensus keeping a conventional matching core and answering with written ordering, margin and auction rules; dYdX v4 keeping the resting book out of consensus for latency and free placement at the cost of an unverifiable queue; GMX with no book, the pool as counterparty and pricing reduced to a keeper-delivered oracle price; all three leading to the question of which failure a user can observe]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-order-book-conclusion-summary.png)
+
 ![Mindmap of Hyperliquid's order book covering consensus state, the two margin checks, intra-block ordering, priority auctions, rate limits and the CEX, dYdX v4 and GMX comparisons]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-order-book.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the matching and venue-design terms the article uses, in the order they appear.
 
 | Term | Definition |
 |------|------------|
@@ -231,6 +252,8 @@ dYdX v4 buys latency and free order placement by keeping the resting book out of
 
 ### Invariants
 
+Each row is a property of the HyperCore book, the mechanism that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | The resting book at any height is derivable from chain state. | Every order, modify and cancel is a committed L1 action executed deterministically. | Orders are moved to validator memory, as in the dYdX v4 short-term design. |
@@ -243,6 +266,8 @@ dYdX v4 buys latency and free order placement by keeping the resting book out of
 | Two orders from one address never trade with each other. | Self-trade prevention cancels the resting order, with no fill and no fee. | The expire-maker behaviour is replaced by a fill. |
 
 ### Integration Notes
+
+Each row pairs a documented behaviour of the book with what a market maker or integrator should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -323,6 +348,21 @@ The placement check confirms the account can support the order at submission. Th
 
 This is also why the intra-block ordering rule matters beyond fairness: putting cancels ahead of aggressive orders gives a maker a usable way to withdraw a quote before the oracle moves it into a position they no longer want.
 
+## Gaps
+
+The points below are left open by the sources as read for this article, or rest on the article's own characterisation; check them before relying on the corresponding claims.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The latency figures (about 380 ms end to end, 25 ms per gossip slot, 45 ms per basis point of IOC priority) are given without a measurement date or method. | A strategy sized on them may rest on numbers that no longer hold. | The [Optimizing latency](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/optimizing-latency) and [Priority fees](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/priority-fees) pages. |
+| The documentation says which non-validator respects the gossip priority ordering, but not whether validators or other nodes do. | The value of a gossip slot depends on how many hops between a node and the validating set honour it. | The gossip priority section of [Priority fees](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/priority-fees). |
+| How the three-class intra-block sort, the per-bundle rule for ALO orders and cancels, and the mempool effective-time sort combine is described in separate places, not as one algorithm. | The claim that cancel priority spans several blocks rests on reading those descriptions together. | [Order book (HyperCore)](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/order-book) together with [Priority fees](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/priority-fees). |
+| `order_book_server` was read from its default branch on 2026-09-02, not at a pinned commit. | The `insertBefore` handling recommended in the Integration Notes may have changed since. | The commit history of [hyperliquid-dex/order_book_server](https://github.com/hyperliquid-dex/order_book_server). |
+| The dYdX v4 description (twenty-block short-term orders, proposer matching, free placement) is cited to the documentation's home page, not to a versioned page. | The comparison may not match the current dYdX v4 release. | The order and matching pages of the [dYdX documentation](https://docs.dydx.xyz/). |
+| The GMX V2 figures (0.04% and 0.06% position fees, the impact formula) are per-market parameters that GMX can change. The "Trading on V2" page cited in the References returned HTTP 404 on 2026-12-29; the Positions and order types page is still served and still describes keepers executing orders against oracle prices, with no order book. | The fee comparison holds only for the markets and the date the figures were taken from, and one cited GMX page has moved. | [GMX documentation — Fees](https://docs.gmx.io/docs/trading/fees/) and [Positions and order types](https://docs.gmx.io/docs/trading/order-types/), undated, accessed 2026-12-29. |
+| The CEX column of the comparison tables (colocation, tiered rate limits, private DMM programmes) is a general characterisation, not tied to a named exchange's documentation. | A specific exchange may publish its queue rules or rate limits differently. | The matching and market-maker documentation of the exchange being compared. |
+| The prerequisites (pipelined BFT, mempool front-running, order types, margin, Dutch auction, keepers) are short general summaries added in the 2026-12-29 revision and checked the same day against the Hyperliquid pages on order types, liquidations, priority fees and optimizing latency, and against the HotStuff paper. The commit delay of "usually two blocks" is Hyperliquid's own figure; HyperBFT's exact commit rule is not published. | The BFT bullet describes the HotStuff family, not a HyperBFT specification. | [Optimizing latency](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/optimizing-latency) for the commit delay, [Order types](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/order-types) and [GMX documentation — Positions and order types](https://docs.gmx.io/docs/trading/order-types/). |
+
 ## References
 
 ### Hyperliquid documentation
@@ -348,10 +388,9 @@ This is also why the intra-block ordering rule matters beyond fairness: putting 
 
 ### Tooling
 
-- [hyperliquid-dex/order_book_server](https://github.com/hyperliquid-dex/order_book_server) — reference implementation for reconstructing the book from node output, read on 2 September 2026 from the default branch
+- [hyperliquid-dex/order_book_server](https://github.com/hyperliquid-dex/order_book_server) — reference implementation for reconstructing the book from node output, default branch, undated, accessed 2026-09-02
 
 ### Related articles
 
 - [Automated Market Makers (AMMs) - Overview]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/)
 - [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
-- [Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)]({{site.url_complet}}/2026/09/17/mica-casp-authorisation-capital-custody/)

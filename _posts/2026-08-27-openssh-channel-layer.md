@@ -2,7 +2,7 @@
 layout: post
 title: "The OpenSSH Channel Layer — One Abstraction Behind Forwarding, X11, Agent Access and Tunnels"
 date:   2026-08-27
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security linux
@@ -22,6 +22,19 @@ The connection protocol itself is specified in [RFC 4254](https://datatracker.ie
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads the connection layer of OpenSSH and assumes the following background on SSH and on stream I/O.
+
+- **SSH protocol layers.** [RFC 4251](https://datatracker.ietf.org/doc/html/rfc4251) splits SSH into a transport layer (key exchange, encryption, integrity), a user-authentication layer, and a connection protocol running over both. Channels belong to the connection protocol, so everything in this article happens after authentication.
+- **Port forwarding.** `ssh -L` listens on the client and has the server connect onwards, `ssh -R` listens on the server and has the client connect onwards, and `ssh -D` turns a local port into a SOCKS proxy. Each forwarded connection becomes one channel.
+- **SOCKS.** A proxy protocol in which the client's first bytes name the destination host and port, so the proxy learns where to connect from the connection itself.
+- **X11 and agent forwarding.** X11 forwarding lets a graphical program on the remote host draw on the local display. Agent forwarding lets a remote command ask the local `ssh-agent` to sign with a key that never leaves the client.
+- **Unix domain sockets.** Local sockets named by a filesystem path rather than by an address and a port. The "streamlocal" channel types carry them in place of TCP ports.
+- **Credit-based flow control.** The receiver grants the sender an allowance of bytes, the sender stops once it is spent, and the receiver tops it up as it consumes data. TCP keeps one such window per connection, and the SSH connection protocol keeps one per channel.
+- **Half-close and EOF.** A byte stream can be shut in one direction while the other keeps flowing, as when a program signals the end of its input and still reads the reply.
+- **Event loop.** A single-threaded program watches many file descriptors with `poll` and runs the handler of each one that is ready. OpenSSH services every channel from such a loop.
 
 ## A single type list as the layer's vocabulary
 
@@ -147,11 +160,17 @@ The channel layer works by keeping one object and one event loop, then expressin
 
 The two mechanisms worth taking away separately are the per-channel window, which is what stops one stalled forwarding from freezing an interactive session on the same connection, and the half-close machine, which is what prevents a process that exits immediately after writing from losing its output.
 
+The diagram summarises these claims: the single object and loop every feature shares, what a new kind of channel costs, and the two shared mechanisms with the failure each one prevents.
+
+![Summary diagram: struct Channel and one event loop serve every feature, a new kind of forwarding costs only a type string, a dispatch branch and a listener state, the per-channel window keeps a stalled forwarding from freezing the shell, and the half-close machine keeps output written before exit]({{site.url_complet}}/assets/article/network/openssh-channel-layer-conclusion.png)
+
 ![Mindmap of the OpenSSH channel layer covering the type list, wire type strings, per-channel flow control and the half-close state machine]({{site.url_complet}}/assets/article/network/openssh-channel-layer.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the channel vocabulary the article uses, from the channel itself to the states of its teardown.
 
 | Term | Definition |
 |------|------------|
@@ -168,6 +187,8 @@ The two mechanisms worth taking away separately are the per-channel window, whic
 
 ### Invariants
 
+Each property below holds for every channel, with the code that enforces it and what fails without it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | `SSH2_MSG_CHANNEL_CLOSE` is sent only after both directions have reached a closed state. | The `istate` and `ostate` machines in `nchan.c`. | A direction closes before draining, discarding output already written by a process that has exited. |
@@ -177,6 +198,8 @@ The two mechanisms worth taking away separately are the per-channel window, whic
 | Every channel kind, wherever it is allocated, is serviced by the same event loop. | All allocation sites calling `channel_new` and returning a `struct Channel`. | A feature acquires its own buffering and teardown path, and diverges from the others under load. |
 
 ### Integration Notes
+
+These behaviours matter to anyone who tunes forwarding, benchmarks it, or writes a peer that talks to OpenSSH.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -216,7 +239,25 @@ It costs a type string, a branch in the dispatch chain in `channels.c`, and a li
 
 Unix-domain-socket forwarding was added on exactly those terms, as `direct-streamlocal@openssh.com` and `forwarded-streamlocal@openssh.com`. That is the reason `-L` and `-R` take a socket path in the same argument position as a port, and the reason both forms behave identically with respect to windows, half-close and cleanup.
 
+## Gaps
+
+The rows below list what the code and the cited documents leave open, and the background this article states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The 2 MiB window the client advertises on a session channel holds only when no terminal is requested: `ssh_session2_open` in `ssh.c` and `mux_master_process_new_session` in `mux.c` halve both the window and the packet size when a tty is allocated, to 1 MiB and 16 KiB. `sshd` does not: `session_set_fds` in `session.c` opens its side to `CHAN_SES_WINDOW_DEFAULT` with or without a tty. | In an interactive session, the most common case, the server-to-client direction runs with half the window the article, its Key Terms and its Integration Notes give. | The three functions at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), and `ssh -vvv` output for a session with and without `-T`. |
+| The "four packets rather than 64" figure is the `CHAN_X11_WINDOW_DEFAULT` constant, which `channels.h` builds from 16 KiB packets. The X11 listener uses it, but the client's `x11-connection` channel in `client_request_x11` (`clientloop.c`) is created with `CHAN_TCP_WINDOW_DEFAULT`, and the agent channels use the X11 constant. | The statement that X11 channels are configured far more tightly may not hold for the channel that carries X11 data on the client side. | `CHAN_X11_*` in `channels.h` and every `channel_new` call that uses them in `clientloop.c`, `session.c` and `channels.c`, at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The article does not say when a receiver sends `SSH2_MSG_CHANNEL_WINDOW_ADJUST`. | Throughput on a single channel depends on how early the credit is topped up, not only on the window size. | `channel_check_window` in `channels.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| "The largest hand-written C source in the tree" depends on the qualifier: `ed25519.c` (202,411 bytes against 153,197 for `channels.c`) is larger, and it is generated by the in-tree script `ed25519.sh` from the public-domain SUPERCOP reference code. The generated header `libcrux_internal.h`, extracted from libcrux, is larger still at about 855 KB. | Without the qualifier the size claim reads as false to someone who lists the tree. | File sizes at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| [nchan.ms and nchan2.ms](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/nchan2.ms) date from 1999 and 2000, and their state diagrams were not compared with the four-state machines of the current `nchan.c`. | A reader who follows the design notes may meet states or transitions that the code has since changed. | The `.PS` diagrams in both files against `chan_*` transitions in `nchan.c`. |
+| The prerequisites (protocol layers, forwarding forms, SOCKS, credit-based flow control, half-close, `poll` loops) are general background, not quoted from a cited section. | They frame the reading of the code and should match the specifications. | Sections 5 to 7 of [RFC 4254](https://datatracker.ietf.org/doc/html/rfc4254) and the `-D`, `-L` and `-R` entries of [ssh(1)](https://man.openbsd.org/ssh.1). |
+| The commit carries no release tag, and `git describe` falls back to `V_9_7_P1` because portable OpenSSH tags each release on a side commit. The [`V_10_5_P1` tag](https://github.com/openssh/openssh-portable/releases/tag/V_10_5_P1) (2026-08-11, accessed 2026-12-29) points to an "autogenerated files for release" commit whose parent is on the main branch, and the analysed commit comes 18 commits after that parent, which matches the 10.5 of `version.h`. | A reader who downloads 10.5p1 gets the analysed code minus those 18 later commits. | `git log V_10_5_P1..0ef0f5a83` in a clone of [openssh/openssh-portable](https://github.com/openssh/openssh-portable). |
+
 ## References
+
+### Analyzed source
+
+- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
 
 ### Specifications
 
@@ -234,6 +275,7 @@ Unix-domain-socket forwarding was added on exactly those terms, as `direct-strea
 - [ssh_config(5)](https://man.openbsd.org/ssh_config.5)
 - [sshd_config(5)](https://man.openbsd.org/sshd_config.5)
 
-### Analyzed source
+### Related articles
 
-- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)
+- [File Descriptors, the IPC Subsystem and Pipes - Named, Anonymous and Shell Pipelines]({{site.url_complet}}/2026/09/16/file-descriptors-ipc-pipes/)

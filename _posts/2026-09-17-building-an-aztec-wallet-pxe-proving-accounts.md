@@ -2,7 +2,7 @@
 layout: post
 title: "Building a Wallet for Aztec — What a MetaMask for a Private Chain Has to Contain"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -21,6 +21,17 @@ This article lays out what such a wallet is made of, using the framework's own b
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes Ethereum wallets, smart contracts and zero-knowledge proofs are familiar; the points below are the more specific mechanisms it relies on without deriving them.
+
+- **Account abstraction and paymasters.** On Ethereum, [ERC-4337]({{site.url_complet}}/2025/05/02/erc-4337-overview/) lets a smart contract act as a user's account and lets a *paymaster* contract pay the gas on the user's behalf. Aztec makes every account a contract and calls its paymaster a fee-paying contract; [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/) compares the two.
+- **Note discovery by tag.** Each private log on Aztec is prefixed with a tag derived from a secret that sender and recipient share; a node indexes logs by tag, and a recipient asks for the tags it can compute. A *handshake* is how two parties come to share that secret.
+- **Manifest V3 browser extensions.** A Chrome extension runs its background logic in a service worker that the browser stops when idle, injects *content scripts* into web pages, shows a popup for its interface, and can open an *offscreen document*, a hidden page with full DOM APIs.
+- **Cross-origin isolation.** Multithreaded WebAssembly needs `SharedArrayBuffer`, which browsers only enable on a page served with the COOP and COEP headers, where `crossOriginIsolated` is true; that is why the prover's worker threads constrain how the wallet's pages are served.
+- **Password-based key derivation.** PBKDF2 applies HMAC, keyed with the password, to a salt over a set number of iterations to produce a key, so each guess in a brute-force search costs that many HMAC computations, and a per-user salt rules out precomputed tables. AES-GCM then encrypts and authenticates each record; its IV must never repeat under the same key.
+- **Authenticated key exchange with a short string.** An unauthenticated Diffie-Hellman exchange can be intercepted by a party that runs one exchange with each side. If both ends display a short value derived from the exchange and the user checks that they match, such an interposition shows up as a mismatch, provided the attacker cannot try many keys until the values agree. Protocols such as ZRTP prevent that search by having one side commit to its key before the other reveals its own. The wallet SDK's emoji grid is such a value.
 
 ## What is different from an Ethereum wallet
 
@@ -171,11 +182,17 @@ An Aztec wallet is four products that Ethereum lets a wallet skip, plus the one 
 
 The privacy duties are the part with no Ethereum precedent: which contract may read what, which handshake to publish, which node to trust with tag queries, and what a backup must contain beyond the seed. Two wallets exist for users today, Azguard as an extension and Obsidion as a web wallet, alongside the team's CLI and the embedded library; the reference extension shows the structure, and the build order above is what remains to make it a product.
 
+The diagram summarises the five components with what each must handle, and the privacy duties that the private-state database and the key store carry on top.
+
+![Five wallet components (key store, PXE, prover, fee strategy, dApp gateway), each with what it must handle, and the PXE and key store leading to the privacy duties with no Ethereum precedent]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-wallet-conclusion.png)
+
 ![Mindmap of building an Aztec wallet covering what differs from Ethereum, the components (keys and accounts, PXE, prover, transaction pipeline, fees, wallet SDK protocol, approval UI), the build order, the traps, and the wallets available today]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-wallet-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the components and Aztec terms the article uses, in the sense a wallet builder meets them.
 
 | Term | Definition |
 |------|------------|
@@ -196,6 +213,8 @@ For a team building a wallet, or reviewing one.
 
 #### Keys and storage
 
+These checks cover how secrets are stored, how the address is derived and what a backup holds.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Root secrets and salts are encrypted at rest with a password-derived, non-extractable key (PBKDF2 with a high iteration count, AES-GCM, fresh IV per record) and are never held in the service worker or a content script. | Extension storage is readable by anyone with the profile; a plaintext secret there is the whole wallet. |
@@ -204,6 +223,8 @@ For a team building a wallet, or reviewing one.
 | ☐ | Backup includes the contract salt, registered senders and off-chain notes, and the recovery UI states what it cannot restore. | A seed-only backup silently loses funds delivered off chain or from unregistered senders. |
 
 #### Private state and privacy
+
+These checks cover what the wallet discloses, to which contract, dApp or node.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -214,6 +235,8 @@ For a team building a wallet, or reviewing one.
 | ☐ | Sync covers blocks before the account's deployment. | Notes received before deployment are never found. |
 
 #### Transactions and dApp channel
+
+These checks cover approvals, authorisations, the session channel and the fee path.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -277,6 +300,22 @@ As of September 2026:
 - for dApps and tests rather than users, the **`EmbeddedWallet`** library and the sandbox's test accounts.
 
 The documentation notes that more are being built and lists none for hardware or mobile at the time of writing.
+
+## Gaps
+
+The sources read for this article leave the following points open, or the article states them without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The wallet table is a snapshot of September 2026, and the Obsidion acquisition date comes from a press article rather than an Aztec Labs announcement. | The list of wallets and their status changes quickly. | The Aztec documentation's [Wallets (participate)](https://docs.aztec.network/participate/basics/wallets) page, the ecosystem page it defers to, and the [Crypto Briefing article](https://cryptobriefing.com/aztec-labs-acquires-obsidion-zkpassport/) against an Aztec Labs announcement. |
+| Obsidion's features (passkey and Google/Apple sign-in, email registry, encrypted snapshot sync) are described without a cited Obsidion document. | They are the only description of the web wallet in the article. | Obsidion's own documentation, from [app.obsidion.xyz](https://app.obsidion.xyz/) (no documentation page was opened). |
+| The service-worker limits (stopped after 30 seconds idle, or when one request exceeds five minutes) are stated without a citation. Chrome's lifecycle page confirms both, and adds a third case: a `fetch()` response that takes more than 30 seconds. The Aztec tutorial's architecture page instead says service workers "terminate after 5 minutes of inactivity", which does not match Chrome's page. | The offscreen-document design rests on these limits, and Chrome changes extension lifecycles between versions. A builder who trusts the tutorial's figure will expect the worker to live ten times longer than it does. | Chrome for Developers, [The extension service worker lifecycle, "Idle and shutdown"](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle), undated, accessed 2026-12-29; Aztec documentation, [Building a Wallet Extension: architecture](https://docs.aztec.network/developers/docs/tutorials/js_tutorials/wallet-extension/architecture), undated, accessed 2026-12-29. |
+| The key-storage parameters (AES-256-GCM, PBKDF2 at 600,000 iterations) are those of the tutorial extension, which the article itself calls "not a product"; what Azguard or Obsidion use was not checked. | A reader may take them as what production wallets do. | `docs/examples/webapp-tutorial/test-extension/` in [aztec-packages at v5.2.0](https://github.com/AztecProtocol/aztec-packages/tree/v5.2.0) and the [Azguard GitHub organisation](https://github.com/AzguardWallet). |
+| The proving time of 10 to 60 seconds is the documentation's figure, with no stated hardware, and in-app proving on mobile is not covered by any source read. | The approval UI and the choice of platform depend on it. | The [Private Execution Environment (PXE)](https://docs.aztec.network/developers/docs/foundational-topics/pxe) page and a benchmark of `@aztec/bb.js` on the target devices. |
+| Which ecosystem fee-paying contracts exist on mainnet, and on what terms, is not listed; the article only states that the Sponsored FPC is absent there. | A wallet targeting mainnet needs a working fee path. | The [Fees](https://docs.aztec.network/developers/docs/foundational-topics/fees) page and the ecosystem FPC list it points to, if any. |
+| Oblivious retrieval of tagged logs is reported as a stated long-term goal, without a design document. | Tag queries to a third-party node remain a privacy leak until it exists. | The [Note discovery](https://docs.aztec.network/developers/docs/foundational-topics/advanced/storage/note_discovery) page and any Aztec forum design post on private log retrieval. |
+| The prerequisites recall background from general knowledge (ERC-4337 paymasters, the Manifest V3 extension parts, COOP and COEP, PBKDF2 and AES-GCM, short authentication strings against interception), not from the article's sources. | It is outside what the cited sources establish. | Chrome for Developers, [chrome.offscreen](https://developer.chrome.com/docs/extensions/reference/api/offscreen), undated; MDN, [SharedArrayBuffer, security requirements](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer), last modified 2026-10-28; NIST [SP 800-132](https://csrc.nist.gov/pubs/sp/800/132/final) (December 2010), sections 5.1 and 5.2; NIST [SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) (November 2007), section 8; [RFC 6189, ZRTP](https://www.rfc-editor.org/rfc/rfc6189) (April 2011), section 4.4.1.1; all accessed 2026-12-29. |
+| The wallet SDK's emoji grid has no commitment step. At v5.2.0 the grid shows the first 9 bytes of the verification hash, each mapped to one of 256 emojis, so it carries 72 bits. The protection against a key search is the order of the messages: the wallet makes a fresh key pair only after it has received the dApp's key. A party in the middle would have to match a fixed 72-bit value within the dApp's waiting time, which would take about 2^72 tries. This analysis comes from a review of the code; the SDK does not state it. Once a user has confirmed an origin, the reference extension trusts it and skips the emoji check on later connections, as the SDK's dApp integration guide also describes, so for those origins nobody compares the emojis. | The article presents the emoji check as the defence against interposition; its strength rests on that ordering and on the user comparing the grid. | `yarn-project/wallet-sdk/src/crypto.ts` (`hashToEmoji`, `DEFAULT_EMOJI_GRID_SIZE`) and `emoji_alphabet.ts` in [aztec-packages at v5.2.0](https://github.com/AztecProtocol/aztec-packages/tree/v5.2.0/yarn-project/wallet-sdk/src) (2026-08-17), accessed 2026-12-29; [Wallet SDK: dApp integration, "Trusted Origins"](https://docs.aztec.network/developers/docs/tutorials/js_tutorials/webapp/wallet-sdk/dapp-integration), Aztec documentation, undated, accessed 2026-12-29. |
 
 ## References
 

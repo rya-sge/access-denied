@@ -2,7 +2,7 @@
 layout: post
 title: "Issuing a Token Under MiCA — The Crypto-Asset White Paper and Its Exemptions (Title II)"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: regulation blockchain
@@ -23,6 +23,17 @@ The text below follows the consolidated version of 9 January 2024. Article numbe
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a token sale, an airdrop and an exchange listing are. It relies on the following points without developing them.
+
+- **The residual category.** Title II applies only to a crypto-asset that is not excluded by Article 2(4), for example as a financial instrument, and is neither an e-money token nor an asset-referenced token. The [first article of the series]({{site.url_complet}}/2026/09/17/mica-explained-scope-token-categories-timeline/) sets out that test.
+- **Home and host Member State.** The home Member State is, for an offeror established in the Union, the state of its registered office, and its authority receives the notification; a host Member State is any other state where the token is offered or listed.
+- **The prospectus regime.** A public offer of securities in the EU needs a prospectus approved by a national authority under Regulation (EU) 2017/1129 before it starts. The MiCA white paper is built as the lighter counterpart: notified, not approved.
+- **Technical standards.** MiCA leaves templates and indicators to regulatory and implementing technical standards that ESMA drafts and the Commission adopts. The white-paper format and the sustainability indicators are among them.
+- **Market sounding.** A communication to selected potential investors before a transaction is announced, to gauge their interest and the possible price or size. EU market-abuse law already uses the concept, and Article 7(2) leaves it outside the ban on early marketing.
+- **Management body.** The board or boards that run a company: a single board of directors, or a management board and a supervisory board in a two-tier structure. MiCA makes its members sign the white-paper statement and share the liability.
 
 ## Who is caught: offers to the public and admissions to trading
 
@@ -184,16 +195,22 @@ Title II replaces licensing with disclosure. An offeror of an ordinary crypto-as
 
 - **Two triggers, one document.** An offer to the public and an admission to trading each require a white paper under Article 6, and one white paper serves every subsequent offer and every EU listing of the same token.
 - **The exemptions are where the analysis happens.** Small offers skip the white paper: under 150 persons per Member State, under EUR 1 million in twelve months, or qualified investors only; free tokens, protocol rewards, live utility tokens and limited-network tokens are outside Title II entirely. Every exemption is lost the moment a listing is announced.
-- **Notification, not approval.** The white paper is filed with the home authority 20 working days before publication together with the offeror's own classification analysis, and no authority reviews it before it goes live.
+- **A notification regime.** The white paper is filed with the home authority 20 working days before publication together with the offeror's own classification analysis, and no authority reviews it before it goes live.
 - **Fixed-wording warnings and a management statement** are mandatory, as is a disclosure on the climate impact of the consensus mechanism.
 - **Retail buyers in a primary sale get 14 days** to withdraw; buyers of an already-listed token get nothing.
 - **Liability is personal and cannot be contracted away.** The offeror and its board answer to holders for a misleading white paper.
+
+The diagram summarises how these claims follow one another, from the trigger and the exemptions to the notification, the withdrawal right and liability.
+
+![Flow of a Title II offer: a listing removes every exemption, Article 4(3) and 4(2) offers stop early, the others need a white paper, a notification without approval, publication, a 14-day withdrawal right and board liability]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-white-paper-conclusion.png)
 
 ![Mindmap of Title II covering the offer and admission triggers, exemptions, white-paper content, marketing, notification, modifications, withdrawal right, liability and transition]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-white-paper-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of Title II that the body uses, with the article that defines or applies each.
 
 | Term | Definition |
 |------|------------|
@@ -214,6 +231,8 @@ Title II replaces licensing with disclosure. An offeror of an ordinary crypto-as
 Title II is written as a set of conditions an offeror or person seeking admission must meet before and during an offer. The rows below transcribe them article by article so a token launch can be checked against the text.
 
 #### Article 4 — Offers to the public
+
+The conditions come first, then the two lists of exemptions and the limits on them.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -236,6 +255,8 @@ Title II is written as a set of conditions an offeror or person seeking admissio
 
 #### Article 5 — Admission to trading
 
+These rows add what changes when the trigger is a listing instead of an offer.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 5(1) | The person seeking admission meets the same seven conditions as an offeror under Art. 4(1). |
@@ -244,6 +265,8 @@ Title II is written as a set of conditions an offeror or person seeking admissio
 | ☐ | 5(4) | No new white paper where the token is already admitted on another EU platform and the existing white paper is compliant, updated and its author consents. |
 
 #### Article 6 — Content and form of the white paper
+
+The first rows follow the ten information blocks of Annex I, the others the form requirements.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -264,6 +287,8 @@ Title II is written as a set of conditions an offeror or person seeking admissio
 
 #### Article 7 — Marketing communications
 
+Each row is a condition every marketing communication must meet.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 7(1)(a)–(b) | Clearly identifiable as marketing; fair, clear and not misleading. |
@@ -272,6 +297,8 @@ Title II is written as a set of conditions an offeror or person seeking admissio
 | ☐ | 7(2) | No marketing disseminated before the white paper is published (market soundings excepted). |
 
 #### Articles 8 and 9 — Notification and publication
+
+These rows cover the filing with the authority and the publication on the offeror's website.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -284,6 +311,8 @@ Title II is written as a set of conditions an offeror or person seeking admissio
 | ☐ | 9(2) | The published version is identical to the notified (or modified) version. |
 
 #### Articles 10 to 15 — Life of the offer, withdrawal and liability
+
+The rows follow the offer after publication, up to the withdrawal right and liability.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -336,6 +365,20 @@ The token is in the residual category, so Title II applies to the admission to t
 - **The EU platform** takes over the duties by written agreement (Article 5(3)) or, if it lists on its own initiative, must comply itself (Article 5(2)).
 
 In either case the platform's operating rules must refuse admission until a white paper is published (Article 76(1)), and the liability of Article 15 falls on whoever drew up the document, with the foundation also responsible for the information it supplied.
+
+## Gaps
+
+The article reads Title II in the consolidated text of MiCA; the points below are interpretations, Level 2 acts it does not cite, or background added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The technical standards on the sustainability indicators (Article 6(12)) and on the white-paper templates and machine-readable format (Article 6(10) and (11)) are described as mandates, not as adopted acts. | The content of the climate disclosure and the format of the document are set there, not in the Regulation. | The adopted standards listed on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The statement that a proof-of-work token "has more to disclose" than a proof-of-stake one is an inference from the mandate, not a rule of Article 6. | The indicators may treat the two kinds of mechanism differently from what the sentence suggests. | The sustainability-indicator standard on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The reading that an unincorporated collective, for example a DAO without a legal wrapper, cannot make an offer rests on the wording of Article 4(1)(a) alone. | Recital 23 supports it (all offerors and persons seeking admission should be legal persons), but recital 22 adds that crypto-assets with no identifiable issuer fall outside Titles II to IV, while a CASP servicing them stays covered; whether a DAO token has an identifiable issuer is left to national authorities. | Recitals 22 and 23 of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), 9 June 2023, accessed 2026-12-29, and any ESMA Q&A on Article 4. |
+| The FAQ treats following a social-media account as a "non-monetary benefit" under Article 4(3); that reading is not in the text. The body's view that a Telegram message with the offer terms is an offer to the public does follow from Article 3(1)(12), which covers a communication "in any form, and by any means". | The first point decides whether a common airdrop campaign needs a white paper; the second shows that the channel does not matter. | Articles 3(1)(12) and 4(3), second subparagraph, of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09), accessed 2026-12-29, and ESMA Q&As on Title II on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The "Union standards" for systems and security access protocols in Article 14(1) are to be specified by ESMA guidelines that the article does not identify. | An offeror cannot check its compliance with Article 14 without them. | The Article 14 guidelines on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| National civil liability, preserved by Article 15(6), is not described. | The holder's remedy beyond Article 15 differs by Member State. | The civil law of the home Member State; no source was read for this pass. |
+| The prerequisites on the prospectus regime, market soundings in EU market-abuse law and two-tier management bodies come from general knowledge, not from the cited texts. | They frame the body and should be correct. The prospectus point was checked against Articles 3(1) and 20(1) of Regulation (EU) 2017/1129, and the market-sounding definition against Article 11(1) of the Market Abuse Regulation. | [Regulation (EU) 2017/1129](https://eur-lex.europa.eu/eli/reg/2017/1129/oj), 14 June 2017, and the [Market Abuse Regulation](https://eur-lex.europa.eu/eli/reg/2014/596/oj), 16 April 2014, both accessed 2026-12-29. |
 
 ## References
 

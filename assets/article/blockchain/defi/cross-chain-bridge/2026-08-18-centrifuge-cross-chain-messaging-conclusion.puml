@@ -1,0 +1,27 @@
+@startuml
+title Centrifuge messaging: the security decision and the failure handling
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "Gateway, outbound\nbatches per chain and pool\nprices from benchmarked gas figures\npays directly, by subsidy or as unpaid" as GwOut
+rectangle "Transports\nAxelar, Wormhole, LayerZero, CCIP\ninterchangeable" as T
+rectangle "MultiAdapter\nforwards once threshold of quorum\nhave delivered\nset per pool and destination" as MA
+rectangle "Gateway, inbound\nfailure counter: one bad message\ndoes not block the batch" as GwIn
+rectangle "Signed vote counters\nduplicates are safe,\nno second execution" as Signed
+rectangle "Session identifiers\npartial votes discarded\nwhen the set changes" as Sess
+rectangle "recoveryIndex split\nstandby adapters\ncarry no vote debt" as Rec
+rectangle "Remaining trust\nthreshold transports must not fail together\nquorum of one skips the vote" as Trust
+
+GwOut --> T : payload per adapter
+T --> MA : one delivery per adapter
+MA --> GwIn : threshold reached
+MA ..> Signed
+MA ..> Sess
+MA ..> Rec
+MA ..> Trust : rests on
+@enduml

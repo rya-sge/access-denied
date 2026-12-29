@@ -1,0 +1,47 @@
+@startuml
+title SponsorPaymaster: where each decision sits, and what each design choice gives
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageBackgroundColor #F7FAFF
+skinparam packageBorderColor #4A78B5
+skinparam componentBackgroundColor #EEF5FF
+skinparam componentBorderColor #4A78B5
+skinparam ArrowColor #4A78B5
+
+package "Off-chain" {
+  component "Sponsorship service:\nwho deserves free gas?\n(business policy)" as SVC
+}
+
+package "On-chain residue" {
+  component "ECDSA check against\na rotatable signer set" as SIG
+  component "Validity window" as WIN
+  component "Signed hash fixes the operation,\nchain, paymaster and nonce" as HASH
+}
+
+package "Design choices and what they give" {
+  component "Return SIG_VALIDATION_FAILED,\ndo not revert" as C1
+  component "Validation runs to the end,\nso gas can be estimated\nwith a placeholder signature" as G1
+  component "Both paymaster gas\nlimits in the hash" as C2
+  component "No larger validation\nbudget billed" as G2
+  component "Empty context" as C3
+  component "No postOp and no\npostOpReverted path" as G3
+  component "Signer set read\nduring validation" as C4
+  component "Stake is a hard\nrequirement" as G4
+}
+
+package "Residual trust" {
+  component "Verifying signer key:\ndrains the deposit within\nthe validity windows" as R1
+  component "Owner key: drains the\ndeposit directly, or\nreplaces the implementation" as R2
+}
+
+SVC --> SIG : signs
+SIG --> WIN
+WIN --> HASH
+C1 --> G1
+C2 --> G2
+C3 --> G3
+C4 --> G4
+HASH -[hidden]-> C1
+G4 -[hidden]-> R1
+SIG ..> R1 : if compromised
+@enduml

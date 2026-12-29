@@ -2,7 +2,7 @@
 layout: post
 title: "Inside Circle's UpgradableMSCA — A Modular Smart Contract Account Under ERC-6900"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity wallet
@@ -21,6 +21,18 @@ This article reads the contracts at commit `3c47aa94`. It covers what `Upgradabl
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the basics of Ethereum smart contracts and of smart-contract wallets. It relies on seven mechanisms that it uses without deriving them:
+
+- **The ERC-4337 account interface.** The singleton EntryPoint calls an account in two phases. First `validateUserOp` returns a packed `validationData`, which holds an authorizer field and a validity window bounded by `validAfter` and `validUntil`; then the EntryPoint executes the operation's call data. On first use, the operation's `initCode` deploys the account through a factory; [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/) covers the flow.
+- **Function selectors and dispatch.** The first four bytes of call data, the selector, name the function being called. A modular account routes each selector either to its own code or to a module, and its permission checks are written per selector.
+- **Proxies, `delegatecall` and UUPS.** A proxy keeps the storage and the address and forwards every call with `delegatecall`, so the implementation's code runs against the proxy's storage; a plain `call` runs the callee against its own storage. Under UUPS the upgrade function lives in the implementation; [Programming proxy contracts with OpenZeppelin | Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) covers both.
+- **ERC-1271 contract signatures.** A contract can act as a signer by implementing `isValidSignature(hash, signature)` and returning a fixed magic value when it accepts; [ERC-1271 and ERC-7913 Signature Verification]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/) compares implementations.
+- **ERC-165 interface detection.** `supportsInterface(bytes4)` lets a caller ask whether a contract implements an interface, identified by an interface id.
+- **CREATE2 counterfactual addresses.** CREATE2 derives an address from the deployer, a salt and the hash of the creation code with its constructor arguments, so a wallet knows its address before it is deployed; [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/) explains it.
+- **ERC-7562 storage rules and staking.** During validation, bundlers let an unstaked factory or paymaster touch only the account's own storage and storage associated with the account; a staked one may also use its own storage. The factory and the cold-storage module below are shaped by that rule.
 
 ## Two generations live in the repository
 
@@ -58,7 +70,7 @@ function _authorizeUpgrade(address newImplementation) internal override {}
 
 ![Proxy, implementation and module surface: the factory deploys one shared UpgradableMSCA implementation and one ERC1967Proxy per user, the proxy delegatecalls into BaseMSCA which reads an ERC-7201 namespaced storage region, and validation and hook logic lives in separate module contracts]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/upgradable-msca-architecture-concept.png)
 
-## Storage: a namespace, not a slot
+## Storage in an ERC-7201 namespace
 
 An upgradeable account that also hosts third-party modules has two ways to corrupt itself. A new implementation can shift the layout under the old data, and a module can write where the account expected something else. `WalletStorageV2Lib` answers the first:
 
@@ -235,11 +247,17 @@ The parts worth studying are the ones the standard leaves room to get wrong:
 
 Two things are worth keeping in view when reading this code as a user rather than an author. The v0.8 tree is not deployed; the accounts holding funds today run the v0.7 plugin design. And the flexibility that makes the account durable is also its risk surface, since a module installed with global validation can drive every native function, including the upgrade.
 
+The diagram summarises the conclusion: where each decision is made, the four guard rails with what each one prevents, and the two points to keep in view when reading the code as a user.
+
+![UpgradableMSCA summary: the account, BaseMSCA and the modules each decide one layer, four guard rails each block one escalation, and two cautions remain, v0.8 not deployed and a global-validation module able to upgrade the account]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-09-09-circle-upgradable-msca-conclusion.png)
+
 ![Mindmap of Circle's UpgradableMSCA covering the two ERC-6900 generations in the repository, what the account contract adds over BaseMSCA, the ERC-7201 storage layout, the validation model and hook ordering, the self-call guard rails, the factory, and the shipped modules]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-09-09-circle-upgradable-msca-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the ERC-6900 and Circle-specific terms the article uses, in the v0.8 sense unless the row says otherwise.
 
 | Term | Definition |
 |------|------------|
@@ -256,6 +274,8 @@ Two things are worth keeping in view when reading this code as a user rather tha
 
 ### Invariants
 
+The table lists the properties the v0.8 account maintains, the code that enforces each one, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | Only the EntryPoint may call `validateUserOp` and `executeUserOp`. | An explicit `msg.sender != address(ENTRY_POINT)` check reverting with `UnauthorizedCaller` in both. | The check is removed, allowing anyone to drive execution without validation. |
@@ -268,6 +288,8 @@ Two things are worth keeping in view when reading this code as a user rather tha
 | The account's state survives an implementation change. | All state hangs off the ERC-7201 slot derived from `circle.msca.v2.storage`. | A replacement implementation uses a different namespace id or adds plain state variables. |
 
 ### Integration Notes
+
+The table lists behaviours of the account and its factory that a wallet or module integrator might not expect, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -315,7 +337,7 @@ The two digests are distinguished by the signature type byte: a signature over t
 
 **Q: What stops a module from corrupting the account's storage?**
 
-Modules are separate contracts called with `CALL`, not `DELEGATECALL`, so they execute in their own storage context and physically cannot write to the account. That is why module state is keyed by account address inside the module, as in `signers[entityId][account]`. The one place this does not hold is v0.7, where `installPlugin` delegatecalls into `PluginManager` — but `PluginManager` is a fixed contract deployed by Circle, not a user-supplied module, and its address is an immutable in the account implementation.
+Modules are separate contracts called with `CALL`, not `DELEGATECALL`, so they execute in their own storage context and physically cannot write to the account. That is why module state is keyed by account address inside the module, as in `signers[entityId][account]`. The one place this does not hold is v0.7, where `installPlugin` delegatecalls into `PluginManager`. That `PluginManager` is a fixed contract deployed by Circle, not a user-supplied module, and its address is an immutable in the account implementation.
 
 **Q: Combining the storage design and the factory, why does upgrading an account's implementation not change its address, while redeploying the factory changes every address?**
 
@@ -328,6 +350,22 @@ Redeploying the factory creates a *new* `ACCOUNT_IMPLEMENTATION` in its construc
 Yes, and this is the case worth checking. `_uninstallValidation` zeroes the validation flags and removes the registered selectors unconditionally, but it only touches the hooks when `hookUninstallData` is non-empty, and then it requires exactly one entry per validation hook plus one per execution hook. Calling it with an empty array leaves both hook lists in `validationStorage` for that `ModuleEntity`.
 
 The validation itself is unusable, since its flags are cleared, but reinstalling the same module and entity id later would find the old hooks still attached.
+
+## Gaps
+
+The article reads the v0.8 tree of the repository at one commit; the points below are what that reading leaves open, mostly about the deployed v0.7 accounts and about claims the code alone cannot settle.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The deployed generation is v0.7, and the article reads it only in summary (installation through `PluginManager`, `FunctionReference`, per-selector validation). | The guard rails, hook ordering and invariants described for v0.8 may not hold, or may hold differently, in the accounts that hold funds. | Read `src/msca/6900/v0.7/account/` and the v0.7 plugin manager at [the analysed commit](https://github.com/circlefin/buidl-wallet-contracts/tree/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939). |
+| The article does not say which version of the [ERC-6900](https://eips.ethereum.org/EIPS/eip-6900) text the v0.8 tree matches. | The EIP page may have moved past v0.8, so terms and interfaces in the article could differ from the current standard. | Compare the EIP's current text with the [erc6900/reference-implementation](https://github.com/erc6900/reference-implementation) release the v0.8 tree follows. |
+| The factory comment says only "fully audited modules" are allowed at creation, but no audit report is cited. The repository holds none at the analysed commit: its `CHANGELOG.md` calls some v0.7 deployments "audited" without naming an auditor or a report. | The allowlist's value rests on those audits, and on which modules they covered. | Circle's documentation or a published audit report; the [repository at the analysed commit](https://github.com/circlefin/buidl-wallet-contracts/tree/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939) (2025-08-15, accessed 2026-12-29) has no audit folder. |
+| The contents of the deployed factories' `isModuleAllowed` allowlists were not read. | Which modules a new account can start with is a deployment fact, not a code fact. | Read the allowlist on the deployed factory on each chain; no explorer URL is cited in the article. |
+| The deployed cold-storage restriction is the v0.7 `ColdStorageAddressBookPlugin`, which the article does not read. | Its recipient decoding and its unsupported cases may differ from the unfinished v0.8 module described. | Read the v0.7 plugin at [the analysed commit](https://github.com/circlefin/buidl-wallet-contracts/tree/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939). |
+| The article does not say how the multisig module verifies raw secp256r1 keys. Checked at the analysed commit: `WebAuthnLib.verify` first calls the RIP-7212 precompile address `0x100` and falls back to FreshCryptoLib's Solidity `FCL_ecdsa.ecdsa_verify` when the call returns nothing, so an invalid signature is checked twice. | Gas cost per passkey signature differs between chains with and without the precompile. | [`src/libs/WebAuthnLib.sol`](https://github.com/circlefin/buidl-wallet-contracts/blob/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939/src/libs/WebAuthnLib.sol) (commit of 2025-08-15, accessed 2026-12-29) and [RIP-7212](https://github.com/ethereum/RIPs/blob/master/RIPS/rip-7212.md) (undated, accessed 2026-12-29). |
+| "Circle's backend can partition the address space per user" through `_sender` is an inference from the salt construction. The v0.8 factory has no NatSpec for it; the v0.7 factory describes `_sender` as the deployment sender or the owner, an address or a public-key hash, or else "something unique, consistent and private to yourself", and the v0.8 tests pass the owner address. | How Circle's service fills `_sender` is not documented in the code. | [Circle Programmable Wallets documentation](https://developers.circle.com/w3s/programmable-wallets) (undated, accessed 2026-12-29); the `createAccount` NatSpec in [`src/msca/6900/v0.7/factories/UpgradableMSCAFactory.sol`](https://github.com/circlefin/buidl-wallet-contracts/blob/3c47aa94a8422bbd69a5e71ef21dbaa5ff6e1939/src/msca/6900/v0.7/factories/UpgradableMSCAFactory.sol) (commit of 2025-08-15, accessed 2026-12-29). |
+| The 256-slot alignment is justified by a library comment about gas changes after a Verkle migration. | Whether that migration is still planned affects the weight of the justification, not the code. | The rationale section of [ERC-7201](https://eips.ethereum.org/EIPS/eip-7201). |
+| The prerequisites section was written from general knowledge: the ERC-4337 call phases, selectors, `delegatecall` versus `call`, ERC-1271, ERC-165, CREATE2 and the ERC-7562 storage rule. | These background statements are not taken from the analysed source. | [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337), [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271), [ERC-165](https://eips.ethereum.org/EIPS/eip-165) and [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562). |
 
 ## References
 
@@ -359,8 +397,6 @@ The validation itself is unusable, since its flags are cleared, but reinstalling
 - [Inside Circle's SponsorPaymaster — How a Verifying Paymaster Is Built]({{site.url_complet}}/2026/09/09/circle-sponsor-paymaster-erc4337/)
 - [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/)
 - [How Alchemy Implements Smart Wallets and Account Abstraction]({{site.url_complet}}/2026/07/30/alchemy-smart-wallet-account-abstraction/)
-- [SenderCreator in ERC-4337 — Deploying Accounts and Reading Counterfactual Addresses]({{site.url_complet}}/2026/07/23/sendercreator-entrypoint-erc4337-counterfactual-address/)
 - [Nonce Management and CREATE2 in ERC-4337 Smart Wallets]({{site.url_complet}}/2026/02/17/nonce-management-create2-smart-wallets-erc4337/)
 - [ERC-1271 and ERC-7913 Signature Verification — OpenZeppelin, Solady, Coinbase Smart Wallet, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc1271-erc7913-signature-verification-comparison/)
-- [Cyfrin First Fight 39 - Hawk High]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-39-hawk-high/)
 - [OpenZeppelin ERC-4337 Account contract Overview]({{site.url_complet}}/2025/12/13/erc4337-oz-account/)

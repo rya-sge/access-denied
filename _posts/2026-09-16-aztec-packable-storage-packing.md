@@ -2,7 +2,7 @@
 layout: post
 title: "Packing Small Values into One Field on Aztec — The Packable Trait, Its Cost and Its Traps"
 date:   2026-09-16
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -22,35 +22,55 @@ A Solidity developer who declares `struct CreditEvents { bool flagDefault; bool 
 
 [TOC]
 
+## What you need to know first
+
+The article assumes Solidity storage layout and the basic idea of a zero-knowledge proof; the points below are the Aztec mechanisms it relies on without deriving them.
+
+- **Public execution and storage.** Public functions run in the Aztec Virtual Machine (AVM) on the sequencer and read and write storage slots with load and store opcodes priced in L2 gas, much as an EVM contract does.
+- **Private execution and gates.** Private functions are compiled to circuits and proved on the user's device; the number of gates in a circuit sets how long that proof takes. [Gates on Aztec]({{site.url_complet}}/2026/09/18/aztec-gate-count-optimization-private-functions/) measures where those gates go.
+- **Notes and nullifiers.** Private state is held as notes. The chain stores a hash of each note, and spending a note publishes a nullifier derived from that hash, so anything that changes a note's hash makes the note impossible to find or spend. [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) covers the model.
+- **Poseidon2.** A hash function designed to be cheap inside arithmetic circuits; Aztec uses it for note hashes, and its cost in gates grows with the number of inputs.
+- **Reading public state from private code.** A private function cannot read the current public state; it proves a read against a past block. [Reading Public State from a Private Function on Aztec]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/) explains why a value read this way comes with a delay, which is what `DelayedPublicMutable` provides.
+- **Derive macros.** `#[derive(Trait)]` generates a trait implementation from a struct's definition, member by member; writing the `impl` by hand replaces it.
+- **Arguments hash.** A call to an Aztec function commits to its arguments as a hash over their serialized fields, computed by the caller and recomputed by the callee, so both sides must use the same layout.
+
 ## Two encodings, two purposes
 
 Aztec.nr converts a struct to an array of `Field` elements in two unrelated situations, and gives each its own trait.
 
-**`Serialize` / `Deserialize` is the ABI.** It is used wherever a value crosses the contract boundary: function arguments, return values, events. Its layout must match Noir's intrinsic serialisation — one or more `Field`s per member, in declaration order, nothing compressed — because the TypeScript side encodes arguments with that same intrinsic format. A hand-written `Serialize` on an argument type does not fail to compile; it fails at call time with an "arguments hash mismatch". So this pair is almost always derived, and the `#[event]` macro derives `Serialize` for events on its own.
+**`Serialize` / `Deserialize` is the ABI.** It is used wherever a value crosses the contract boundary: function arguments, return values, events. Its layout must match Noir's intrinsic serialisation, because the TypeScript side encodes arguments with that same intrinsic format: one or more `Field`s per member, in declaration order, nothing compressed. A hand-written `Serialize` on an argument type does not fail to compile; it fails at call time with an "arguments hash mismatch". So this pair is almost always derived, and the `#[event]` macro derives `Serialize` for events on its own.
 
 **`Packable` is the storage encoding.** It is used wherever a value is written to state or hashed into a note: the data type of a `PublicMutable<T>`, `PublicImmutable<T>` or `DelayedPublicMutable<T>`, and the struct behind a `#[note]`. Nothing outside the contract ever sees this layout, so its only obligation is to round-trip: `unpack(pack(x)) == x`. That freedom is what makes packing possible.
 
-The two can, and usually should, differ on the same struct. A struct that is both a function argument and a stored value derives `Serialize`/`Deserialize`, so the ABI stays intrinsic, and implements `Packable` by hand, so storage is compact. Confusing them in the other direction — hand-packing the ABI — is the defect the framework documentation warns about most loudly.
+The two can, and usually should, differ on the same struct. A struct that is both a function argument and a stored value derives `Serialize`/`Deserialize`, so the ABI stays intrinsic, and implements `Packable` by hand, so storage is compact. Confusing them in the other direction, by hand-packing the ABI, is the defect the framework documentation warns about most loudly.
 
 ![A struct crosses the contract boundary through Serialize and Deserialize, which must match Noir's intrinsic layout, and reaches storage or a note hash through Packable, whose only requirement is a round trip]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-packable-two-encodings-concept.png)
 
 ## What `N` costs, and in which currency
 
-`Packable` carries an associated constant `N`, the length of the `[Field; N]` the struct packs to. A derived implementation sets `N` to the number of members: each `Field`-sized member is one, and each sub-`Field` member is also one. Everything a packing saves is expressed in `N`, and the currency depends on where the struct lives.
+`Packable` carries an associated constant `N`, the length of the array of fields the struct packs to. A derived implementation sets `N` to the number of members: each member counts as one, whether it fills a whole field or only a few bits of one. Everything a packing saves is expressed in `N`, and the currency depends on where the struct lives.
 
-**Public storage is gas.** For a `PublicMutable<T>`, each element of the packed array is one storage slot: reading is `N` `SLOAD`s, writing is `N` `SSTORE`s, in the AVM's public execution, priced like an EVM L2. Halving `N` halves the storage operations of every read and write. `PublicImmutable<T>` and `DelayedPublicMutable<T>` keep more than the value — the delayed variable stores a scheduled change and a hash and occupies `2N + 2` slots — so a smaller `N` saves more there, and they also require `T: Eq` because they verify the stored value against that hash.
+**Public storage is gas.** For a `PublicMutable<T>`, each element of the packed array is one storage slot: reading is `N` `SLOAD`s, writing is `N` `SSTORE`s, in the AVM's public execution, priced like an EVM L2. Halving `N` halves the storage operations of every read and write.
 
-**Note hashes are gates.** A note's hash is Poseidon2 over its packed fields together with the storage slot, the owner and randomness. Fewer packed fields means fewer hash inputs, which is a direct reduction in the gate count of every private function that creates or spends the note — proving time on the user's own device, the scarcest resource on Aztec.
+The immutable and delayed variants keep more than the value. `DelayedPublicMutable<T>` stores a scheduled change and a hash besides it and occupies `2N + 2` slots, so a smaller `N` saves more there. It and `PublicImmutable<T>` also require `T: Eq`, because they verify the stored value against a hash.
+
+**Note hashes are gates.** A note's hash is Poseidon2 over its packed fields together with the storage slot, the owner and randomness. Fewer packed fields means fewer hash inputs, which is a direct reduction in the gate count of every private function that creates or spends the note. Those gates are proving time on the user's own device, the scarcest resource on Aztec.
 
 **Calldata is neither.** Function arguments go through `Serialize`, whose layout is fixed; the number of fields in calldata affects L2 gas for deserialisation, and the only lever is the function signature, not the encoding.
 
-The framework's own examples set the scale: a `CardNote { strength: u32, points: u32 }` goes from `N = 2` to `N = 1`; a `GameState { started: bool, round: u32, score: u32 }` from `N = 3` to `N = 1`; a config struct with a `u128`, a `u64` and an address from `N = 3` to `N = 2`, because the address is a full `Field` and cannot share.
+The framework's own examples set the scale:
+
+- a `CardNote { strength: u32, points: u32 }` goes from `N = 2` to `N = 1`;
+- a `GameState { started: bool, round: u32, score: u32 }` from `N = 3` to `N = 1`;
+- a config struct with a `u128`, a `u64` and an address from `N = 3` to `N = 2`, because the address is a full `Field` and cannot share.
 
 ## Writing the implementation
 
 The technique is arithmetic, not bit manipulation: multiply by a power of two to shift a value into position, add to concatenate, and reverse with a truncating cast, a subtraction and a division. The framework documents it in four steps.
 
-**1. Determine bit widths.** A `bool` is 1 bit, `u8`/`u16`/`u32`/`u64`/`u128` are their names, a `Field` or an `AztecAddress` is up to 254 bits and cannot share with anything. A `Field` is an integer modulo the BN254 scalar-field prime, which is slightly under 2^254, so a packed group must stay at or below **253 bits** to avoid wrap-around: `u128 + u64 + u32` (224 bits) is safe, two `u128`s (256) are not.
+**1. Determine bit widths.** A `bool` is 1 bit, the unsigned integers `u8` to `u128` are as wide as their names say, and a `Field` or an `AztecAddress` is up to 254 bits and cannot share with anything.
+
+A `Field` is an integer modulo the BN254 scalar-field prime, which is slightly under 2^254, so a packed group must stay at or below **253 bits** to avoid wrap-around: `u128 + u64 + u32` (224 bits) is safe, two `u128`s (256) are not.
 
 **2. Pack by multiplying with powers of two.** `2.pow_32(k)` is 2^k; `(a as Field) * 2.pow_32(k) + (b as Field)` places `a` above `b`'s `k` bits. Putting the member whose width matches a native integer type in the lowest position lets `unpack` recover it with a plain cast.
 
@@ -105,7 +125,7 @@ fn credit_events_round_trip() {
 }
 ```
 
-Two details of the example are deliberate. The flags use bit masks on a `u64` rather than `2.pow_32(k)` arithmetic because there are only two of them and a reader sees the layout at a glance; both forms are valid, and both are cheap in the AVM. And the string is already one `Field` — `FieldCompressedString` packs up to 31 bytes into a single element, which is where Noir does *better* than Solidity, whose `string` is unbounded and spills into further slots once it passes 31 bytes. Noir is worse on the flags and better on the string.
+Two details of the example are deliberate. The flags use bit masks on a `u64` rather than `2.pow_32(k)` arithmetic because there are only two of them and the two constants show the layout directly; both forms are valid, and both are cheap in the AVM. And the string is already one `Field`: `FieldCompressedString` packs up to 31 bytes into a single element, which is where Noir does *better* than Solidity, whose `string` is unbounded and spills into further slots once it passes 31 bytes. Noir is worse on the flags and better on the string.
 
 ![Packing two flags and a compressed string: the derived layout spends one Field per member for N of 3; the hand-written layout puts both flags as bits in Field 0 and the string in Field 1 for N of 2; the ABI keeps three fields either way]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-packable-layout-workflow.png)
 
@@ -126,7 +146,7 @@ fn get_credit_events() -> pub [Field; 3] {
 }
 ```
 
-The ABI is untouched — the getter still returns three fields, the setter still takes the three-member struct, the TypeScript bindings do not change — and the storage footprint drops from three slots to two. That separation is the whole reason the two traits exist.
+The ABI is untouched: the getter still returns three fields, the setter still takes the three-member struct, and the TypeScript bindings do not change. Only the storage footprint moves, from three slots to two. That separation is the whole reason the two traits exist.
 
 ## The two facts that make this different from the EVM
 
@@ -157,7 +177,7 @@ The chain from a packing change to a broken deployment has four links:
 - **Private state is worse: existing notes become unspendable.** The storage slot is an input to every note hash, and the note hash to every nullifier. A note created under the old slot no longer matches what the contract computes, so it can neither be found nor nullified.
 - **There is no fix in place.** Aztec has no storage-layout compatibility tooling, and contract upgrades are a low-level protocol feature the `#[aztec]` macros are not built around. On a deployed contract a packing change is a redeployment and a holder migration, not a patch.
 
-In the running example the credit-events struct sat *before* the private balance set in the storage struct, so the `N = 3 → 2` change moved the balance slot by one. The change was correct and the saving real, and it still waited a full release: it landed only in a version that was already breaking storage for other reasons and had no deployed instance to migrate. That is the right way to schedule a packing change on a live contract — fold it into a break that is happening anyway, never cause one for it.
+In the running example the credit-events struct sat *before* the private balance set in the storage struct, so the `N = 3 → 2` change moved the balance slot by one. The change was correct and the saving real, and it still waited a full release: it landed only in a version that was already breaking storage for other reasons and had no deployed instance to migrate. That is the right way to schedule a packing change on a live contract: fold it into a break that is happening anyway, never cause one for it.
 
 Two smaller consequences of the slot rule: append new state variables at the **end** of the storage struct, so nothing existing moves; and treat a `#[storage_no_init]` struct, whose slots are hand-written to pin a layout, as a hard stop for any packing change.
 
@@ -201,15 +221,21 @@ Two facts separate the technique from its Solidity counterpart, where the compil
 - **Arithmetic inside a circuit has a cost**, and it can exceed the field it saves; every packing claim is measured in the context it applies to, public gas or private gates.
 - **A change of `N` moves every slot declared after the struct.** On a deployed contract that invalidates notes and forces a migration, so the change is scheduled with a storage break, never as one.
 
+The diagram summarises the two encodings, what `N` counts in each execution context, and the two traps of a hand-written packing.
+
+![Flowchart: a struct crosses the contract boundary through Serialize, which stays intrinsic, and reaches storage through Packable, whose N counts slots in public and note-hash inputs in private; a hand-written packing lowers N within 253 bits and leads to two traps, circuit cost and slot moves]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-16-aztec-packable-conclusion.png)
+
 ![Mindmap of Packable on Aztec covering the two encodings, what N costs in public storage and in note hashes, the four steps of a hand-written implementation, the circuit-cost and slot-move traps, and when packing is worth it]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-16-aztec-packable-mindmap.png)
 
 ## Annex
 
 ### Key Terms
 
+The table defines the encoding and storage terms the article uses, from Noir's `Field` to the slot layout of `DelayedPublicMutable`.
+
 | Term | Definition |
 |------|------------|
-| **`Field`** | Noir's native element: an integer modulo the BN254 scalar-field prime, just under 2^254 bits. The unit of storage slots, note-hash inputs and ABI encoding. |
+| **`Field`** | Noir's native element: an integer modulo the BN254 scalar-field prime, which is just under 2^254. The unit of storage slots, note-hash inputs and ABI encoding. |
 | **`Packable`** | The trait giving a type its storage encoding: `pack() -> [Field; N]` and `unpack`. Internal to the contract; must only round-trip. |
 | **`Serialize` / `Deserialize`** | The ABI encoding for arguments, return values and events. Must match Noir's intrinsic layout; hand-rolling it on an argument fails at call time. |
 | **`N`** | `Packable`'s associated constant, the packed length. Slots for public state, hash inputs for notes; the quantity a packing reduces. |
@@ -224,6 +250,8 @@ Two facts separate the technique from its Solidity counterpart, where the compil
 
 #### Encoding choice
 
+Three checks keep each struct on the right trait: derived for the ABI, `Packable` for storage and notes.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every struct used as a function argument, return value or event uses a **derived** `Serialize` / `Deserialize`. | A hand-rolled ABI layout produces an "arguments hash mismatch" at call time, after deployment, not at compile time. |
@@ -232,6 +260,8 @@ Two facts separate the technique from its Solidity counterpart, where the compil
 
 #### Packing correctness
 
+Three checks cover a hand-written packing itself: its width, its round trip and the separation of its members.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The total bit width of members sharing one `Field` is ≤ 253. | Values wrap around the field modulus; `unpack` returns wrong values silently. |
@@ -239,6 +269,8 @@ Two facts separate the technique from its Solidity counterpart, where the compil
 | ☐ | Members that share a `Field` have disjoint bit ranges, asserted by a test that sets one at a time. | Two members overwrite each other; the round trip on a single value may still pass. |
 
 #### Layout and deployment
+
+Four checks cover what a packing change does to a contract's slots and to its measured cost.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -251,7 +283,7 @@ Two facts separate the technique from its Solidity counterpart, where the compil
 
 **Q: If `Packable` is arbitrary, why not pack the ABI too and shrink calldata?**
 
-Because the ABI layout is not the contract's to choose. Arguments are encoded by the caller — the TypeScript client, another contract's generated interface — in Noir's intrinsic format, and the callee's `Deserialize` must agree with it. A hand-rolled `Serialize` compiles and then fails every call with an "arguments hash mismatch". Calldata size is reduced by changing the function signature, not the encoding.
+Because the ABI layout is not the contract's to choose. Arguments are encoded by the caller, whether the TypeScript client or another contract's generated interface, in Noir's intrinsic format, and the callee's `Deserialize` must agree with it. A hand-rolled `Serialize` compiles and then fails every call with an "arguments hash mismatch". Calldata size is reduced by changing the function signature, not the encoding.
 
 **Q: A `PublicMutable<bool>` and a `PublicMutable<u64>` sit next to each other in storage. Does the framework pack them like Solidity would?**
 
@@ -259,7 +291,7 @@ No. Each state variable is allocated its own slots from its own `Packable::N`; t
 
 **Q: Why did hand-packing two `bool`s make a private function *more* expensive?**
 
-Because the struct was read from a `DelayedPublicMutable` in a private function, and that read does not pay per field. The private read proves one storage slot — the hash of the whole value — and re-hashes the preimage in-circuit to check it; a second field is one more input to a hash the circuit computes anyway, a few gates.
+Because the struct was read from a `DelayedPublicMutable` in a private function, and that read does not pay per field. The private read proves one storage slot, the one holding the hash of the whole value, and re-hashes the preimage in-circuit to check it; a second field is one more input to a hash the circuit computes anyway, a few gates.
 
 Recovering two `bool`s from one packed `Field` costs more than that: a cast to an integer (a range check), two bit masks (bit decomposition) and two comparisons. Net effect in the measured case: **+7 gates** on a 120,000-gate transfer, negligible but with the opposite sign to the prediction. The public write of the same struct did save storage operations. Measure per context and say which one the claim is about.
 
@@ -295,11 +327,28 @@ A Solidity `uint256` is 256 bits with wrap-around at 2^256, so two 128-bit value
 
 `N = 2`: the two flags in one `Field`, the address in the other, since an address is a full `Field` and cannot share. The test enumerates all four flag combinations with a fixed address and asserts `unpack(pack(x)) == x`, plus one case per flag alone to show the two bits are disjoint. With only `bool`s, there is no "maximum value" case to add.
 
+## Gaps
+
+The points below rest on unpublished measurements, on framework behaviour the cited pages do not pin to a version, or on background added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The FAQ gives the field modulus as `p ≈ 2^253.58`. Checked: the BN254 group order `q = 21888242871839275222246405745257275088548364400416034343698204186575808495617` has 254 bits and log2 q ≈ 253.597, so `p ≈ 2^253.6`. | The difference does not change the 253-bit safe width or any packing in the article. | The group order stated in [EIP-197](https://eips.ethereum.org/EIPS/eip-197) (created 2017-02-06, accessed 2026-12-29). |
+| The +7 gates on a 120,000-gate private transfer | The article's main warning about private-side packing rests on one profile run whose output is not published. | Rerun `aztec profile gates` on the transfer with the two-`bool` flag struct at `N = 2` and `N = 1`, at the analyzed commit of [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec/tree/ef65d877f5e9842cf12a0ed47a88931cfc050dc6). |
+| The public-storage saving of the same change | The article calls it real but unmeasured, so the trade-off it declined is known on one side only. | Measure the L2 gas of the public setter before and after the packing on a local network. |
+| Roughly 3,500 to 4,000 gates per historical public-storage slot proven | The figure drives the FAQ's argument for `DelayedPublicMutable` and no source is cited for it. | Profile a private function that reads one plain public slot, or check the [Writing efficient contracts](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/writing_efficient_contracts) page. |
+| The `2N + 2` slot layout of `DelayedPublicMutable` | The article's saving of six `SSTORE`s to four depends on it, and the layout belongs to one framework version. | Check the [State variables](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/state_variables) page and the `DelayedPublicMutable` source of the aztec-nr version pinned in the analyzed repository. |
+| The inputs of a note hash (packed fields, storage slot, owner, randomness) | The slot-move trap and the hash-input saving both depend on this list, which varies between note types and versions. | Read the note-hash computation of the `#[note]` macro in the aztec-nr version used, and the [Packable trait API](https://docs.aztec.network/aztec-nr-api/mainnet/noir_aztec/protocol/traits/trait.Packable). |
+| No storage-layout compatibility tooling and upgrades not built into the macros | The "redeployment, not a patch" conclusion holds only while this stays true. | Check the current Aztec documentation on contract upgrades (not linked here) before relying on it. |
+| Calldata size and L2 gas for deserialisation | The article states the effect without a figure or a source. | Compare the L2 gas of a call taking a three-field and a one-field argument. |
+| Documentation pages versus the v5.2.0 example | The framework pages cited are unversioned, while the [packing example contract](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/docs/examples/contracts/packing_example/src/types.nr) is pinned at v5.2.0. | Re-read the [Data packing and serialization](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/data_packing) page against the release the analyzed repository builds with. |
+| The background in "What you need to know first" | It was added from general knowledge during the 2026-12-29 update, not from the cited sources. | Check it against [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) and the Aztec.nr documentation cited in the References. |
+
 ## References
 
 ### Analyzed source
 
-- [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec) — the privacy-preserving CMTAT security token this article's examples come from, analyzed at commit [`ef65d877f5e9842cf12a0ed47a88931cfc050dc6`](https://github.com/CMTA/private-CMTAT-aztec/tree/ef65d877f5e9842cf12a0ed47a88931cfc050dc6), 2026-09-16: the packed flag types — `FreezableFlag` in `enforcementModule.nr`, `UserFlags` and `SetFlag` in `validationModule.nr`, `DebtIdentifier` and `DebtInstrument` in `extensions/debtModule.nr`
+- [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec) — the privacy-preserving CMTAT security token this article's examples come from, analyzed at commit [`ef65d877f5e9842cf12a0ed47a88931cfc050dc6`](https://github.com/CMTA/private-CMTAT-aztec/tree/ef65d877f5e9842cf12a0ed47a88931cfc050dc6), 2026-09-16. Packed flag types: `FreezableFlag` in `enforcementModule.nr`, `UserFlags` and `SetFlag` in `validationModule.nr`, `DebtIdentifier` and `DebtInstrument` in `extensions/debtModule.nr`
 
 - [Aztec.nr — Data packing and serialization](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/data_packing)
 - [Aztec.nr — State variables](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/state_variables)

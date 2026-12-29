@@ -2,7 +2,7 @@
 layout: post
 title: "OpenSSH Detached Signatures — sshsig, Namespaces and ssh-keygen -Y"
 date:   2026-08-27
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security linux
@@ -24,6 +24,16 @@ A signature carries a mandatory namespace string that is covered by the signatur
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads `sshsig.c` and the `ssh-keygen` manual, and it leans on a few SSH conventions it does not explain.
+
+- **SSH wire encoding.** SSH packets are built from a handful of types defined in [RFC 4253](https://datatracker.ietf.org/doc/html/rfc4253) and its companion documents: `uint32` is a four-byte big-endian integer and `string` is a `uint32` length followed by that many bytes. The blob and the signed pre-image below are both written in these types, and a public key travels as a `string` in its usual SSH encoding.
+- **The `authorized_keys` line format.** A server's `authorized_keys` file holds one key per line, optionally preceded by comma-separated options that restrict how the key may be used. `allowed_signers` copies this layout and adds a principals field in front.
+- **Principals.** In OpenSSH a principal is a name a key is allowed to act as, such as a user name or a `user@domain` identity. Verification asks whether the claimed principal matches an entry, not only whether the key appears somewhere in the file.
+- **SSH certificates.** An OpenSSH certificate is a public key signed by a certificate-authority key, together with the principals and validity period it is issued for. [OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding]({{site.url_complet}}/2026/08/27/openssh-certificates-critical-options-krl/) covers the format; here it matters because an `allowed_signers` entry can trust a CA instead of a single key.
+- **Signing commits with SSH keys.** Git can sign commits and tags with an SSH key instead of a PGP key (`gpg.format ssh`), in which case it calls `ssh-keygen -Y sign` and checks signatures against an `allowed_signers` file. This is the most common reason a developer meets sshsig.
 
 ## What the operations are
 
@@ -119,11 +129,17 @@ The format is small and its properties come from where fields are placed rather 
 
 Two things transfer to work unrelated to SSH. A signature format should carry its own interpretation domain, checked on verification, rather than relying on callers to keep contexts apart. And validating a signature is a different operation from deciding that the signer was authorised, which is why `check-novalidate` and `verify` are separate subcommands rather than one with a flag.
 
+The diagram follows a signature through verification: the namespace and hash-algorithm checks that the signed pre-image makes binding, the point where `check-novalidate` stops, and the `allowed_signers` decision that only `verify` takes.
+
+![Verification flow of an sshsig signature: the file is hashed once, a namespace mismatch or a hash algorithm outside sha256 and sha512 makes the signature invalid, check-novalidate stops after the signature check, and verify also requires the identity from -I to match allowed_signers]({{site.url_complet}}/assets/article/network/openssh-sshsig-conclusion.png)
+
 ![Mindmap of OpenSSH detached signatures covering the ssh-keygen -Y operations, the blob and pre-image layouts, namespace domain separation and allowed_signers]({{site.url_complet}}/assets/article/network/openssh-sshsig.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the signature format and its verification.
 
 | Term | Definition |
 |------|------------|
@@ -140,6 +156,8 @@ Two things transfer to work unrelated to SSH. A signature format should carry it
 
 ### Invariants
 
+The properties below hold for every signature the implementation accepts, each with what enforces it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A signature verifies only under the namespace it was created for. | The namespace inside the signed pre-image and the equality check in `sshsig_wrap_verify`. | A signature collected in one application is replayed against another sharing the key. |
@@ -149,6 +167,8 @@ Two things transfer to work unrelated to SSH. A signature format should carry it
 | A valid signature alone does not establish authorisation. | The separation of `verify` from `check-novalidate`, and the `allowed_signers` lookup. | Any key becomes acceptable, since a self-generated key produces valid signatures. |
 
 ### Integration Notes
+
+These behaviours matter to anyone who signs or verifies with `ssh-keygen -Y` in a pipeline or a Git setup.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -190,7 +210,26 @@ The namespace answers what a signature was made for. It is carried inside the si
 
 A system with namespaces but no signer list accepts signatures from anyone in the right context. A system with a signer list but no namespaces accepts an authorised party's signature in a context they never agreed to. Both mechanisms are required for a verification to mean that an authorised party signed this, for this purpose.
 
+## Gaps
+
+The rows below list what the code and the cited documents leave open, and the background this article states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The statements that Git signs with the namespace `git`, calls `ssh-keygen -Y sign` when `gpg.format` is `ssh`, and checks against an `allowed_signers` file come from Git, which the article does not cite. Git's own source confirms them: `sign_buffer_ssh` in `gpg-interface.c` runs `ssh-keygen -Y sign -n git`, and `verify_ssh_signed_buffer` runs `-Y find-principals`, `-Y verify -n git` against `gpg.ssh.allowedSignersFile`, or `-Y check-novalidate -n git`. | The cross-protocol example in "The namespace is the point" rests on Git's namespace. | [`gpg-interface.c` in git/git](https://github.com/git/git/blob/master/gpg-interface.c) (master branch, undated, accessed 2026-12-29), and the Git documentation for `gpg.format` and `gpg.ssh.allowedSignersFile`. |
+| [PROTOCOL.sshsig](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.sshsig) gives its own reason for hashing first: to limit the data presented to the signature operation when the key sits in limited or slow hardware or behind a remote ssh-agent. The article gives cost and memory as the reasons. | The specification's reason explains why the pre-image must stay small even for small files. | Section 2 of [PROTOCOL.sshsig](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.sshsig), the paragraph after the reserved field. |
+| The version invariant says an unsupported version is refused; `sshsig_parse_preamble` in `sshsig.c` refuses only a version larger than `SIG_VERSION`. | Nothing else in `sshsig.c` reads the version, and the version sits outside the signed pre-image, so a blob carrying version 0 is parsed and verified exactly like a version 1 blob. | `sshsig_parse_preamble` in `sshsig.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The empty-namespace invariant cites only the specification; in the code `ssh-keygen` refuses a missing or empty `-n` for `-Y sign`, `-Y check-novalidate` and `-Y verify` alike, while `sshsig_wrap_sign` and `sshsig_wrap_verify` in `sshsig.c` write whatever namespace they are given, the empty string included. | A program that calls `sshsig.c` directly can produce and accept a signature with no domain, so the rule holds only through `ssh-keygen`. | The `sign` branch of `main` in `ssh-keygen.c` and `sshsig_sign_fd` in `sshsig.c` at [the analysed commit](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50). |
+| The `allowed_signers` options `namespaces=`, `valid-after` and `valid-before`, and the revocation file passed with `-r`, are documented in [ssh-keygen(1)](https://man.openbsd.org/ssh-keygen.1) but not covered here. | `namespaces=` restricts a key to some namespaces, which bears directly on the domain-separation argument. | The ALLOWED SIGNERS section and the `-Y verify` entry of [ssh-keygen(1)](https://man.openbsd.org/ssh-keygen.1). |
+| Which key types and signature algorithms are accepted is not covered; [PROTOCOL.sshsig](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.sshsig) requires `rsa-sha2-256` or `rsa-sha2-512` for RSA keys, and [PROTOCOL.u2f](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.u2f) defines security-key signatures with their own flags. | A verifier may need to know whether a security-key signature proved user presence. | [PROTOCOL.u2f](https://github.com/openssh/openssh-portable/blob/0ef0f5a839831c213f24e3f2ae434765c607fb50/PROTOCOL.u2f) and the signature check in `sshsig_wrap_verify`. |
+| The commit carries no release tag, and `git describe` falls back to `V_9_7_P1` because portable OpenSSH tags each release on a side commit. The [`V_10_5_P1` tag](https://github.com/openssh/openssh-portable/releases/tag/V_10_5_P1) (2026-08-11, accessed 2026-12-29) points to an "autogenerated files for release" commit whose parent is on the main branch, and the analysed commit comes 18 commits after that parent, which matches the 10.5 of `version.h`. | A reader who downloads 10.5p1 gets the analysed code minus those 18 later commits. | `git log V_10_5_P1..0ef0f5a83` in a clone of [openssh/openssh-portable](https://github.com/openssh/openssh-portable). |
+| The prerequisites (wire types, `authorized_keys` layout, principals, certificates) are general background, not quoted from a cited section. | They frame the reading of the code and should match the specifications. | [RFC 4253](https://datatracker.ietf.org/doc/html/rfc4253) and [draft-miller-ssh-cert](https://datatracker.ietf.org/doc/draft-miller-ssh-cert/). |
+
 ## References
+
+### Analyzed source
+
+- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
 
 ### Specifications
 
@@ -206,6 +245,8 @@ A system with namespaces but no signer list accepts signatures from anyone in th
 
 - [ssh-keygen(1)](https://man.openbsd.org/ssh-keygen.1), including its ALLOWED SIGNERS section
 
-### Analyzed source
+### Related articles
 
-- [openssh/openssh-portable](https://github.com/openssh/openssh-portable) — analyzed at commit [`0ef0f5a839831c213f24e3f2ae434765c607fb50`](https://github.com/openssh/openssh-portable/tree/0ef0f5a839831c213f24e3f2ae434765c607fb50), 2026-08-27. The commit carries no release tag and sits after `V_9_7_P1`; `version.h` at this revision declares `OpenSSH_10.5p1`.
+- [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
+- [How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/)
+- [SSH - accéder à distance à un shell]({{site.url_complet}}/2021/10/14/protocole-ssh/)

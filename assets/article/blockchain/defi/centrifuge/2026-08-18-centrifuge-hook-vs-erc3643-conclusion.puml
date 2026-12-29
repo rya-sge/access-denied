@@ -1,0 +1,31 @@
+@startuml
+title Two permissioned-token designs: where the knowledge sits, and where each one fails
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Both designs\nmandatory check on every balance change\nplus a privileged path for legal enforcement" as Both
+
+rectangle "ERC-3643\nidentity in a registry that outlives one token\noffering rules in a compliance contract" as R
+rectangle "Gives\nportable identity,\naggregate rules such as holder caps" as RG
+rectangle "Costs\nexternal calls, notification hooks\nthat must stay consistent" as RC
+rectangle "Fails at its seams\na hook not called,\na counter that drifts" as RF
+
+rectangle "Centrifuge hook\nexpiry and freeze bit in the balance slot\none hook infers the operation from addresses" as H
+rectangle "Gives\ncompact, complete\nacross mint and burn" as HG
+rectangle "Costs\nper-holder rules only" as HC
+rectangle "Fails at its conventions\na misread sentinel, a privileged move\nwithout the check that should precede it" as HF
+
+Both --> R
+Both --> H
+R --> RG
+R --> RC
+R --> RF
+H --> HG
+H --> HC
+H --> HF
+@enduml

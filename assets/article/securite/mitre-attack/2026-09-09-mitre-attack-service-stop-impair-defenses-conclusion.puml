@@ -1,0 +1,42 @@
+@startuml
+title The teardown chain and the control that breaks each stage
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+}
+left to right direction
+
+rectangle "Administrative foothold" as F
+rectangle "Blind the sensors\nDisable or Modify Tools\n(T1562.001)" as T1
+rectangle "Silence the record\nIndicator Blocking\n(T1562.006)" as T2
+rectangle "Unlock the data\nService Stop\n(T1489)" as T3
+rectangle "Destroy or encrypt data\n(T1485 / T1486)" as I #FBE3E3
+
+rectangle "EDR tamper protection:\nthe agent cannot be killed" as C1 #FFFFFF
+rectangle "Off-host log forwarding,\nalert on missing events" as C2 #FFFFFF
+rectangle "Offline or immutable backups:\nimpact becomes recoverable" as C3 #FFFFFF
+rectangle "Restricted administrative rights\n(M1018): every stage costs more" as P #FFFFFF
+
+F --> T1
+T1 --> T2
+T2 --> T3
+T3 --> I
+
+C1 ..> T1 : breaks
+C2 ..> T2 : breaks
+C3 ..> I : limits
+P ..> F : slows
+
+note bottom of T2
+  ATT&CK v19: T1562.001 and T1562.006
+  revoked in favour of T1685
+  (Defense Impairment tactic);
+  T1489 unchanged
+end note
+@enduml

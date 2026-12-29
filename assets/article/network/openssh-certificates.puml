@@ -42,5 +42,5 @@ mindmapDiagram {
 *** by serial, key id,\nkey blob, fingerprint
 *** list / range / bitmap
 *** cost model in bits
-*** list may be signed
+*** signature section\nnot supported
 @endmindmap

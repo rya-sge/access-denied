@@ -2,11 +2,12 @@
 layout: post
 title: "The FRI Toolbox in Twelve Cards — The Definitions to Memorise"
 date:   2026-09-14
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
 tags: zkp snark stark fri reed-solomon iop flashcards glossary key-terms
-description: "Twelve flashcards for the toolbox FRI is built from: Reed-Solomon codes, rate, the Johnson bound, IOPs of proximity, quotienting, DEEP, proximity gaps and folding."
+description: "Twelve flashcards for the toolbox FRI is built from: Reed-Solomon codes, rate, Johnson bound, IOPs of proximity, quotienting, DEEP, proximity gaps and folding."
 image: /assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-14-fri-toolbox-flashcards-mindmap.png
 isMath: true
 redirect_from:
@@ -15,7 +16,7 @@ redirect_from:
 
 The first half of the [ZK Whiteboard Sessions lecture on FRI by Dan Boneh](https://www.youtube.com/watch?v=MBDBrEr2XQg) builds a toolbox before it builds the protocol: coding theory, interactive oracle proofs, a trick for turning evaluation claims into proximity claims, and two lemmas about random linear combinations. This deck is for someone who has watched that half, or read its [companion article]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/), and wants to fix it in memory.
 
-Twelve cards, each with a plain-words definition, a precise one, and one thing to remember, plus a table at the end to revise from. The cards define; they do not derive. The full vocabulary, thirty terms in three levels, is in [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/); the protocol itself, which the lecture builds in its second half, has its own deck in [FRI in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/14/fri-flashcards/).
+Twelve cards, each with a plain-words definition, a precise one, one thing to remember and a link to a paper that states its definition, plus a table at the end to revise from. The cards define; they do not derive. The full vocabulary, thirty terms in three levels, is in [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/); the protocol itself, which the lecture builds in its second half, has its own deck in [FRI in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/14/fri-flashcards/).
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -31,6 +32,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** polynomial → evaluations; different polynomials rarely agree
 
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
+
 ### Rate
 
 **In plain words:** The rate compares the length of the formula with the length of the list it produces; a rate of one quarter means the list is four times longer.
@@ -38,6 +41,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** The ratio $$\rho = d/n$$ of message length to codeword length for a [Reed-Solomon code](#reed-solomon-code). Every decoding radius that follows is a function of $$\rho$$ alone.
 
 **Remember:** $$\rho = d/n$$; every bound is a function of it
+
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
 
 ### Delta-far
 
@@ -47,13 +52,17 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** far = wrong in more than a $$\delta$$ fraction
 
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
+
 ### Unique decoding distance
 
 **In plain words:** The unique decoding distance is the number of errors a list can contain while only one formula could still have produced it.
 
-**Precisely:** The radius $$\mu/2$$, about $$(1-\rho)/2$$ for Reed-Solomon, within which a word has at most one codeword; two would contradict the minimum distance by the triangle inequality.
+**Precisely:** The radius $$\mu/2$$, half the relative minimum distance $$\mu$$, about $$(1-\rho)/2$$ for Reed-Solomon, within which a word has at most one codeword; two would contradict the minimum distance by the triangle inequality.
 
 **Remember:** below $$(1-\rho)/2$$, exactly one candidate
+
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
 
 ### Johnson bound
 
@@ -63,6 +72,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** $$1 - \sqrt\rho$$; few candidates; the proofs stop here
 
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
+
 ### Interactive oracle proof (IOP)
 
 **In plain words:** In an interactive oracle proof, the prover sends long lists, the verifier answers with random numbers, and at the end the verifier reads only a few entries.
@@ -70,6 +81,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** A proof system in which the prover sends strings, the verifier answers with random challenges, and the verifier's decision algorithm reads only a few cells of the strings (oracle access) rather than the strings themselves.
 
 **Remember:** strings sent, dice rolled, a few cells read
+
+**Reference:** [Ben-Sasson, Chiesa, Spooner, *Interactive Oracle Proofs* (ePrint 2016/116)](https://eprint.iacr.org/2016/116)
 
 ### IOP of proximity (IOPP)
 
@@ -79,6 +92,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 
 **Remember:** accept codewords, reject the far, promise nothing between
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ### BCS compiler
 
 **In plain words:** The BCS compiler turns the interactive game into one short proof by replacing each list with a hash fingerprint and each random number with a hash.
@@ -86,6 +101,8 @@ Twelve cards, each with a plain-words definition, a precise one, and one thing t
 **Precisely:** The transformation of an IOP into a hash-based SNARK: strings become Merkle roots, cell reads become Merkle authentication paths, and challenges become hashes of the transcript (Fiat-Shamir). Proof size is driven by the number of cell reads.
 
 **Remember:** Merkle roots + Fiat-Shamir turn an IOP into a SNARK
+
+**Reference:** [Ben-Sasson, Chiesa, Spooner, *Interactive Oracle Proofs* (ePrint 2016/116)](https://eprint.iacr.org/2016/116)
 
 ### Quotienting
 
@@ -101,6 +118,8 @@ $$
 
 **Remember:** $$(u - b)/(x - a)$$: evaluation claim → proximity claim
 
+**Reference:** [Ben-Sasson, Goldberg, Kopparty, Saraf, *DEEP-FRI: Sampling Outside the Box Improves Soundness* (ePrint 2019/336)](https://eprint.iacr.org/2019/336)
+
 ### DEEP
 
 **In plain words:** DEEP makes the verifier ask for the formula's value at one random far-away point first, so the prover can no longer switch between formulas.
@@ -109,6 +128,8 @@ $$
 
 **Remember:** one random $$(r, s)$$ outside the domain pins one polynomial
 
+**Reference:** [Ben-Sasson, Goldberg, Kopparty, Saraf, *DEEP-FRI: Sampling Outside the Box Improves Soundness* (ePrint 2019/336)](https://eprint.iacr.org/2019/336)
+
 ### Proximity gap theorem
 
 **In plain words:** The proximity gap theorem says that if you mix several lists with random weights and even one of them is a mess, the mix is almost always a mess too.
@@ -116,6 +137,8 @@ $$
 **Precisely:** For $$\delta$$ below the [Johnson bound](#johnson-bound), the combination $$\sum_j r^j u_j$$ is $$\delta$$-close either for a negligible fraction of $$r$$ or for all $$r$$; in the second case every $$u_j$$ agrees with a codeword on one common set of positions.
 
 **Remember:** a far word cannot hide in a random blend
+
+**Reference:** [Ben-Sasson, Carmon, Ishai, Kopparty, Saraf, *Proximity Gaps for Reed-Solomon Codes* (ePrint 2020/654)](https://eprint.iacr.org/2020/654)
 
 ### Folding
 
@@ -131,7 +154,11 @@ $$
 
 **Remember:** even + $$r$$ · odd; half the degree, distance kept
 
+**Reference:** [Ben-Sasson, Bentov, Horesh, Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity* (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/)
+
 ## Flashcard table
+
+The table repeats each card's plain-words line and its Remember line, in deck order, so the deck can be revised from one screen.
 
 | # | Term | In plain words | One thing to remember |
 |:---:|------|----------------|------------------------|

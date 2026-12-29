@@ -2,7 +2,7 @@
 layout: post
 title: "CIP-113 Programmable Tokens on Cardano"
 date:   2026-08-26
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
@@ -21,6 +21,18 @@ This article works through the on-chain design as it stands in the Cardano Found
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The design below is built from a handful of Cardano ledger mechanisms that the article uses without re-deriving them.
+
+- **Validators in the eUTXO model.** A script on Cardano does not hold state of its own: it decides whether a transaction may spend an output, mint a token or withdraw rewards, and it sees a redeemer supplied by the spender plus the whole transaction as context. The [eUTXO article]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/) covers the model.
+- **Native assets and minting policies.** A native asset is identified by a policy ID, the hash of its minting policy script, plus an asset name. The ledger tracks it like ADA, and the minting policy runs only when the supply changes.
+- **Script purposes.** Under Plutus V3 one validator can have a handler per purpose: `spend` for an input it guards, `mint` for its policy, `withdraw` for its reward address, and further purposes for certificates and governance. The handler that runs is chosen by what the transaction does, which is how a withdrawal can trigger a stake validator.
+- **Reference inputs and reference scripts.** A reference input lets a transaction read an output without spending it, and a reference script lets it use a script stored in an output instead of including the script bytes. The transaction fee grows with the size of the reference scripts it loads, so script size is a recurring cost.
+- **Inline datums and the minimum ADA of an output.** An output can carry its datum inline, and every output must hold a minimum amount of ADA that grows with its size. A larger datum therefore costs ADA to store and space in the transaction that reproduces it.
+- **One-shot minting policies.** A policy that requires a given UTxO to be spent can mint only once, because that UTxO can be spent only once. The resulting NFT authenticates the output that carries it, which is how the protocol-parameters UTxO is recognised. The registry policy applies the rule to its initialisation only, so its policy ID is unique, and then mints one node NFT at each insertion.
+- **Execution budgets and transaction size.** Each transaction has a maximum size and a CPU and memory budget for its scripts. A design that runs work once per input rather than once per transaction, or that forces large outputs, reaches those limits sooner.
 
 ## The problem CIP-113 is answering
 
@@ -351,11 +363,17 @@ The parts worth reading closely are the ones where a boundary had to be chosen r
 
 Two caveats bound all of it. The specification is still in its final review window, and the implementation is waiting on its audit report. The design reads clearly and the reasoning behind each choice is documented in the repository, which is not the same thing as the work being finished.
 
+The diagram summarises that chain, from the shared payment credential to the four boundaries the design had to choose, and the two caveats that bound it.
+
+![Summary diagram: a shared payment credential and an owner stake credential make one spending validator see every movement, the registry selects the rules, four chosen boundaries follow (freeze versus extraction, seizability left to substandards, unfracking only with a declared hook, one-way registration), and two caveats remain]({{site.url_complet}}/assets/article/blockchain/cardano/cip-113-programmable-tokens-cardano-conclusion.png)
+
 ![Mindmap of CIP-113 programmable tokens covering the shared custody model, the validator set and withdraw-zero dispatch, the sorted-list registry, pluggable substandards, the limits of administrative authority, and the integration surface]({{site.url_complet}}/assets/article/blockchain/cardano/cip-113-programmable-tokens-cardano.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol's own vocabulary, from the token and its custody validator to the registry and the administrative paths.
 
 | Term | Definition |
 |------|------------|
@@ -372,6 +390,8 @@ Two caveats bound all of it. The specification is still in its final review wind
 
 ### Invariants
 
+Each row pairs a property the protocol maintains with the check that enforces it and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A registered policy's tokens never leave the shared payment credential. | Value containment in `transfer`, aggregate conservation in `third_party`, owner-side equality in `unfracking`, `no_escape` in `issuance_mint`. | A registry node could be deleted, making the policy unregistered and its tokens movable under a covering-node proof. |
@@ -385,6 +405,8 @@ Two caveats bound all of it. The specification is still in its final review wind
 | Every programmable-token output carries a bounded inline datum. | The `max_inline_datum_bytes` check on the seizure and unfracking output walks. | The bound were removed, letting a holder inflate a datum until seizure exceeds the transaction size limit. |
 
 ### Integration Notes
+
+These behaviours surprise a wallet, indexer or dApp built for ordinary native assets; each comes with what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -457,7 +479,27 @@ The likely candidates cluster around three mechanisms that have nothing to do wi
 
 Only after ruling those out is the substandard's transfer logic, a denylist hit for instance, the probable cause.
 
+## Gaps
+
+The analyzed revision and the pull-request discussion leave the following points open.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The bullets of *What you need to know first* (Plutus V3 purposes, reference-script fees, inline datums and minimum ADA, one-shot policies, execution budgets) come from general knowledge, not from the analyzed code. | A wrong recap misleads a reader who is new to Cardano before the body starts. | Check them in the [Cardano Developer Portal](https://developers.cardano.org/) and the [Aiken language documentation](https://aiken-lang.org/). |
+| The Status section does not name the auditor and says the report is unpublished, which was true at the analyzed commit. The report has since been published: No Witness Labs reviewed commit `31204e9` from 2026-04-23 to 2026-06-01 and verified fixes at commit `f16c857`, both ancestors of the analyzed commit. Its [Security Audit Report](https://github.com/cardano-foundation/cip113-programmable-tokens/blob/1715f82e5cb6/documentation/audit/cip-113-programmable-tokens-audit-report.pdf) (version 0.3.0, dated 2026-08-10, added to the repository on 2026-10-01, accessed 2026-12-29) lists two critical, one high, three medium, two low and eleven informational findings; two medium findings are marked Mitigated rather than Resolved, and four informational ones Acknowledged or Partially Resolved. A separate [upgradability assessment](https://github.com/cardano-foundation/cip113-programmable-tokens/blob/1715f82e5cb6/documentation/audit/cip-113-programmable-tokens-upgradability-audit-report.pdf) is dated 2026-09-24 (accessed 2026-12-29). | The article cannot say which findings the fixes address, or that two medium findings were mitigated rather than fixed. | Read the findings table of both reports and match each fix to the code at the analyzed commit; the reports cover the on-chain code only, not off-chain transaction building. |
+| CIP-113 was at the Last Check stage on 2026-08-18, so its text could still change before merge. | A late change to the specification could make the analyzed code non-conformant or move a boundary the article describes. | Compare the merged text of [CIP-113 (PR #444)](https://github.com/cardano-foundation/CIPs/pull/444) with the article. |
+| The repository's architecture and control-scope documents still describe `protected_prefixes`, which the code at the analyzed commit no longer has. | A reader of the documents and a reader of the code get two different seizure scopes. | Check the documents and the code at a later commit of [cardano-foundation/cip113-programmable-tokens](https://github.com/cardano-foundation/cip113-programmable-tokens). |
+| The CPU figures for the indexed lookup and the reference-script byte counts per transaction kind are the repository's own measurements; they were not rerun. | The case for three separate delegates and for index hints rests on those numbers. | Rerun the repository's benchmarks with Aiken `v1.1.23` at the pinned commit. |
+| "Twelve validators make up the deployed protocol": the count matches the twelve validators of the `plutus.json` blueprint at the analyzed commit, `always_fail` included, but neither the repository nor the article names a deployment, and the README describes testing on Preview as limited in scope. | "Deployed" here means the set a deployment would publish, not a live instance a reader can inspect. | Read `plutus.json` at the analyzed commit; for a live instance, look for published script addresses in the repository or the [Cardano Developer Portal page on programmable tokens](https://developers.cardano.org/docs/developers/curriculum/native-tokens/programmable-tokens/) (updated 2026-12-01, accessed 2026-12-29), which names none. |
+| "The on-chain registry" and the Key Terms call the registry-node NFT one-shot. At the analyzed commit `registry_mint` requires its `utxo_ref` to be spent only under the `RegistryInit` redeemer; under `RegistryInsert` the same policy mints a new node NFT at every insertion. The protocol-parameters policy, `protocol_params_mint`, is one-shot in full. | A reader may conclude that each node has its own policy, or that nodes cannot be added. The node NFTs share one policy ID, unique because its initialisation was one-shot, and are authenticated by the linked-list checks of each insertion. | Read `validators/registry_mint.ak` and `validators/protocol_params_mint.ak` at [commit 9db7e06](https://github.com/cardano-foundation/cip113-programmable-tokens/tree/9db7e0629a1509cc9d41d069f0ef0ed251601173). |
+| Pairwise-distinct delegate credentials are a deployment and upgrade-authority responsibility, and the article names no deployed instance. | If two credentials were ever equal, the dispatch arms collapse into one script. | Read the protocol-parameters datum of a deployment once its address is published; none is given in the article. |
+| Which key hash goes in the stake slot (stake key or payment key) is an off-chain convention, not an on-chain rule. | A wallet using the other convention shows a zero balance. | Check the convention in the off-chain code of [cardano-foundation/cip113-programmable-tokens-platform](https://github.com/cardano-foundation/cip113-programmable-tokens-platform). |
+
 ## References
+
+### Analyzed source
+
+- [cardano-foundation/cip113-programmable-tokens](https://github.com/cardano-foundation/cip113-programmable-tokens) — analyzed at commit [`9db7e0629a1509cc9d41d069f0ef0ed251601173`](https://github.com/cardano-foundation/cip113-programmable-tokens/tree/9db7e0629a1509cc9d41d069f0ef0ed251601173), version `0.5.0-alpha.2`, Aiken `v1.1.23`, 2026-08-26. No release tag points at this commit. All code excerpts, field lists, and measured figures in this article come from that revision.
 
 ### Specifications and proposals
 
@@ -479,6 +521,7 @@ Only after ruling those out is the substandard's transfer logic, a denylist hit 
 - [Writing Cardano Smart Contracts with Aiken]({{site.url_complet}}/2026/07/16/aiken-smart-contracts-cardano/)
 - [A Categorized Guide to Cardano Improvement Proposals]({{site.url_complet}}/2026/07/16/cardano-cip-categories/)
 - [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/)
+- [Smart Contract Security on Cardano: What the eUTXO Model Removes and What Remains]({{site.url_complet}}/2026/07/16/cardano-smart-contract-security/)
 - [Two Ways to Build a Permissioned Token — Centrifuge's Transfer Hook Against ERC-3643]({{site.url_complet}}/2026/08/18/centrifuge-hook-vs-erc3643/)
 - [Flexible Access Control in smart contracts (CMTAT)]({{site.url_complet}}/2026/01/27/cmtat-access-control/)
 
@@ -487,7 +530,3 @@ Only after ruling those out is the substandard's transfer logic, a denylist hit 
 - [Aiken language documentation](https://aiken-lang.org/), the smart-contract language and toolchain used by the implementation
 - [Cardano Developer Portal](https://developers.cardano.org/)
 - ["Think of programmable tokens as a mini ledger within Cardano"](https://github.com/cardano-foundation/CIPs/pull/444#issuecomment-4084863264), review comment by Phil DiSarro on the CIP-113 pull request
-
-### Analyzed source
-
-- [cardano-foundation/cip113-programmable-tokens](https://github.com/cardano-foundation/cip113-programmable-tokens) — analyzed at commit [`9db7e0629a1509cc9d41d069f0ef0ed251601173`](https://github.com/cardano-foundation/cip113-programmable-tokens/tree/9db7e0629a1509cc9d41d069f0ef0ed251601173), version `0.5.0-alpha.2`, Aiken `v1.1.23`, 2026-08-26. No release tag points at this commit. All code excerpts, field lists, and measured figures in this article come from that revision.

@@ -2,7 +2,7 @@
 layout: post
 title: "Randomness on Aztec — One Oracle, Four Uses, and Why the Circuit Never Checks It"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -23,6 +23,17 @@ This article traces the value from the Noir call to the bytes it is made of, lis
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes hash functions, commitments and zero-knowledge proofs are familiar; the points below are the more specific notions it uses without deriving them.
+
+- **Witness and constraints.** A circuit's private inputs and intermediate values, its *witness*, are supplied by the prover, and the proof only guarantees the relations the constraints state. A value that no constraint ties to anything else can be whatever the prover chose, which is the question the section on why the proof does not check randomness answers.
+- **PXE and TXE.** The PXE (Private eXecution Environment) is the client-side Aztec library that holds a user's keys and notes, simulates private functions and answers their oracle calls; the TXE is the test environment that plays the same role under `aztec test`. [Building a Wallet for Aztec]({{site.url_complet}}/2026/09/17/building-an-aztec-wallet-pxe-proving-accounts/) describes the PXE.
+- **Reducing a random integer modulo a prime.** Taking a uniformly random integer that is many bits wider than a modulus and reducing it gives an almost uniform residue; the deviation shrinks with every extra bit. That is why the host draws 512 bits for a 254-bit field.
+- **Randomness on Ethereum.** Since the Merge, the `PREVRANDAO` opcode returns the beacon chain's RANDAO mix, which a block proposer can bias by choosing not to publish its block ([Ethereum Upgrade Paris (The Merge) - Overview]({{site.url_complet}}/2026/10/23/ethereum-paris-merge-upgrade-overview/) covers the opcode). A verifiable random function (VRF) oracle such as Chainlink VRF returns a value together with a proof that it was computed from the oracle's public key and the request's seed.
+- **Commit-reveal.** Each participant first publishes a hash of a secret value and later reveals the value; combining the reveals gives a result none of them could fix alone, as long as no participant can refuse to reveal without penalty.
+- **Partial notes.** A note whose hash is fixed in two steps, the owner and its blinding first and the amount later, so that a payer can complete a note for a recipient it cannot identify. [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/) covers the mechanism.
 
 ## Why a private chain needs a blinding value
 
@@ -58,7 +69,11 @@ An **oracle** in Noir is a call that leaves the program: the circuit records tha
 
 ![Sequence of a random draw: the Noir contract calls the random oracle, the PXE answers with Fr.random from 64 CSPRNG bytes reduced modulo the field, and the value flows into the note hash and the message to the recipient]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-randomness-oracle-sequence.png)
 
-On the host side the chain is short. The PXE's oracle handler (`@aztec/pxe`, `utility_execution_oracle.js`) and the TXE used by `aztec test` both implement `getRandomField()` as `Fr.random()`. In `@aztec/foundation` that is `fromBufferReduce(randomBytes(64), Fr)`: sixty-four bytes, 512 bits, interpreted as an integer and reduced modulo the BN254 scalar field order `r` (about 2^254). Because the input is roughly 258 bits wider than the modulus, the reduction bias is of the order of 2^-258 and irrelevant. `randomBytes` is `@aztec/bb.js`'s wrapper around Node's `crypto.randomBytes` on the server and the Web Crypto API in a browser, both operating-system CSPRNGs.
+On the host side the chain is short. Both the PXE and the TXE answer the oracle with the same draw, `Fr.random()`.
+
+Implementation: `getRandomField()` in the PXE's oracle handler (`@aztec/pxe`, `utility_execution_oracle.js`) and in the TXE used by `aztec test`.
+
+In `@aztec/foundation` the draw is `fromBufferReduce(randomBytes(64), Fr)`: sixty-four bytes, 512 bits, interpreted as an integer and reduced modulo the BN254 scalar field order `r` (about 2^254). Because the input is roughly 258 bits wider than the modulus, the reduction bias is of the order of 2^-258 and irrelevant. `randomBytes` is `@aztec/bb.js`'s wrapper around Node's `crypto.randomBytes` on the server and the Web Crypto API in a browser, both operating-system CSPRNGs.
 
 One switch sits in that path and matters for anyone running tests or a sandbox. If the environment variable `SEED` is set, `@aztec/foundation`'s `RandomnessSingleton` replaces the CSPRNG with a deterministic counter-based generator so that test runs are reproducible. The source carries a `TODO(#3949)` saying this "is not safe enough for production and should be made safer or removed before mainnet". A deployment that inherits a `SEED` from a CI configuration would generate every note blinding, every ephemeral encryption key and every deployment salt from a predictable sequence.
 
@@ -66,7 +81,7 @@ Three properties of the value follow from this construction, and every later sec
 
 - **Uniform over the field.** Not a 128-bit value padded, not a hash of a counter. Guessing it is a 2^254 search.
 - **Generated on the creator's device, invisible to the chain.** No sequencer, no other user and no contract sees it directly; it appears on the chain only inside hashes and ciphertexts.
-- **Not reproducible by anyone else.** Unlike a key-derived value, nobody can recompute it later, which is why every use below is paired with a delivery of the value to whoever will need it.
+- **Not reproducible by anyone else.** Unlike a key-derived value, no party can recompute it later, which is why every use below is paired with a delivery of the value to whoever will need it.
 
 ## Where the framework spends it
 
@@ -78,7 +93,7 @@ Outside its own tests, aztec-nr calls the oracle of the previous section, and on
 | **Private event blinding** | `event/event_emission.nr` `emit_event_in_private` | Enters the event commitment, which is pushed to the nullifier tree; prevents preimage attacks and, because two equal nullifiers are rejected, prevents two identical events from colliding |
 | **Ephemeral encryption keys** | `keys/ephemeral.nr` `generate_ephemeral_key_pair` | Becomes the ephemeral secret scalar of the ECDH exchange that encrypts a note or event message to its recipient |
 | **Ciphertext padding** | `messages/encryption/aes128.nr` | Fills the unused fields of a fixed-length ciphertext so that padding is indistinguishable from masked content |
-| **Undiscoverable tag fallback** | `messages/delivery/tag_derivation.nr`, `oracle/resolve_tagging_strategy.nr` | When an unconstrained message is addressed to an invalid recipient, a random tagging secret produces a tag nobody can find, instead of aborting the send |
+| **Undiscoverable tag fallback** | `messages/delivery/tag_derivation.nr`, `oracle/resolve_tagging_strategy.nr` | When an unconstrained message is addressed to an invalid recipient, a random tagging secret produces a tag that no recipient can derive, instead of aborting the send |
 
 **Ephemeral keys.** Each message to a recipient is encrypted with a shared secret derived from a fresh ephemeral key pair and the recipient's public key. The key pair lives on **Grumpkin**, the elliptic curve Aztec uses for every account key: nullifier keys, viewing keys, tagging keys and the ephemeral keys of message encryption are all Grumpkin scalars, and the corresponding public keys are Grumpkin points. Grumpkin is the curve *embedded* in BN254, the curve the proofs are made over, and the two are defined so that their fields cross: Grumpkin's points have coordinates in `Fr`, the BN254 scalar field that every Noir `Field` belongs to, while Grumpkin's own scalars, the values a point is multiplied by, live in `Fq`, the BN254 base field. That crossing is what makes elliptic-curve arithmetic cheap inside a circuit: adding two Grumpkin points is native `Field` arithmetic, with no emulation of a foreign field. The price is that a Grumpkin scalar does not fit in a `Field`, since `Fq` is slightly larger than `Fr`; Noir's `EmbeddedCurveScalar` therefore carries it as two 128-bit limbs, `lo` and `hi`.
 
@@ -208,11 +223,17 @@ Randomness on Aztec is a client-side blinding value, drawn from one unconstraine
 - **Two limits.** Public functions have no oracle and the protocol has no randomness beacon, so `random()` is a privacy primitive for the caller, not a fairness primitive between parties. A partial note's `r` is drawn once and kept in one place: reusing the commitment links payments and loses the second, and losing the pending message loses the note.
 - **One operational trap.** The `SEED` environment variable turns the generator deterministic across the whole client stack.
 
+The diagram summarises how these claims connect: the single source and its operational trap, what the value is used for and why that use may stay unconstrained, the two values it must not be confused with, and its two limits.
+
+![Flow from the random() oracle to Fr.random() and its four uses, with the SEED trap, the unconstrained-by-design argument, the nonce and nullifier as separate values, and the public-function and partial-note limits]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-randomness-conclusion.png)
+
 ![Mindmap of Aztec randomness covering the oracle and its host path, the four framework uses, the note's randomness-nonce-nullifier triad, the unconstrained-by-design argument, public-function limits and partial-note consequences]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-randomness-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the values and components the article traces, with where each comes from.
 
 | Term | Definition |
 |------|------------|
@@ -233,6 +254,8 @@ For anyone writing a custom note, a custom message format, or a contract that ha
 
 #### Sources
 
+These checks cover where every random value comes from and what can silently weaken it.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every blinding value (note randomness, event randomness, ephemeral key, padding) comes from `random()`, not from a hash of public inputs, a counter or a timestamp. | A derived value has an enumerable preimage; note hashes and commitments become brute-forceable and balances are exposed. |
@@ -241,6 +264,8 @@ For anyone writing a custom note, a custom message format, or a contract that ha
 | ☐ | The client stack in use answers `aztec_misc_getRandomField` with a CSPRNG (`Fr.random()` on Node's `crypto.randomBytes` or Web Crypto), and a custom PXE does not substitute a weaker generator. | The circuit cannot detect a weak oracle; a low-entropy generator silently degrades every commitment the client produces. |
 
 #### Uses
+
+These checks cover how a drawn value is spent, delivered and tested.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -301,6 +326,20 @@ Grumpkin is the curve on which all Aztec account keys and ephemeral encryption k
 Not a vulnerability. The ephemeral secret is `EmbeddedCurveScalar::from_field(random())`, and `random()` returns an element of `Fr`, so the scalars between `r` and `q` are never drawn. That excluded range is `q − r`, about 2^127 out of about 2^254 keys, a fraction near 2^-127, and no structure in it helps an attacker.
 
 The library marks it as a `@todo` for uniformity. The value the code does guard against is `0`, which yields the point at infinity and an undecryptable message.
+
+## Gaps
+
+The sources read for this article leave the following points open, or the article states them as its own inference or from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The census of call sites (nine places in eight files) and the `@todo` on drawing Grumpkin scalars from `Fr` are counted at aztec-nr v5.2.0. | A later release may add a call site, a second random function or sampling in `Fq`. | Search for `oracle::random::random` in the latest [aztec-nr](https://github.com/AztecProtocol/aztec-nr) tag and compare with `aztec/src/keys/ephemeral.nr`. |
+| The `SEED` switch carries a `TODO(#3949)` asking that it be made safer or removed before mainnet; whether that happened after 5.2.0 was not checked. | A production client that still honours `SEED` keeps the trap the article describes. | Issue #3949 in [aztec-packages](https://github.com/AztecProtocol/aztec-packages) (not opened) and `RandomnessSingleton` in `@aztec/foundation` at the latest release. |
+| The statement that the protocol offers no randomness beacon or VRF to public functions is a negative claim at version 5.2.0. | A later AVM opcode or protocol contract would change the public-function section. | The [Authentication witnesses](https://docs.aztec.network/developers/docs/foundational-topics/advanced/authwit) and [Protocol oracles](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/protocol_oracles) pages and the AVM opcode list of the latest release. |
+| The trust argument for a contract as note creator, and for a partial-note recipient choosing `r`, is the article's own extension of the framework comment, which only covers the sender case. | A design where the chooser does not know the preimage would fall outside the argument. | The comment in `aztec/src/note/lifecycle.nr` (`create_note`) and the [Partial notes](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/partial_notes) page. |
+| That a recipient who loses its PXE state cannot recover a pending partial note is inferred from `r` being random; no source on backup or recovery of pending partial notes was read. | Wallet builders need to know whether any recovery path exists. | The [Partial notes as payment endpoints](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/partial_notes_as_payment_endpoints) page and the PXE's handling of pending partial notes. |
+| The browser path (`randomBytes` on Web Crypto) is read from `@aztec/bb.js`; what a bundled wallet, an extension or a mobile build links was not checked. | A polyfill or a custom PXE could substitute a weaker generator, which the circuit cannot detect. | The `randomBytes` export of `@aztec/bb.js` at 5.2.0 and the bundler configuration of a shipped wallet. |
+| The prerequisites recall background from general knowledge (witness and constraints, modular-reduction bias, `PREVRANDAO` bias by a withholding proposer, VRF proofs, commit-reveal and its refusal-to-reveal weakness), not from the article's sources. | It is outside what the cited sources establish. | The `PREVRANDAO` sentence is confirmed by [EIP-4399](https://eips.ethereum.org/EIPS/eip-4399) (created 30 October 2021, Final, accessed 2026-12-29), section "Biasability": each proposer has one bit of influence per slot by refusing to propose. A standard reference on commit-reveal and VRFs, such as RFC 9381 for VRFs, was not opened. |
 
 ## References
 

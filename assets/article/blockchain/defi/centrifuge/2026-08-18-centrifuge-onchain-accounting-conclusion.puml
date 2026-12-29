@@ -1,0 +1,28 @@
+@startuml
+title Centrifuge accounting: from a spoke report to a share price
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Spoke report\nnet asset movement, nonce,\nsnapshot flag" as Spoke
+rectangle "Nonce check\nordered stream per\nshare class and chain" as Nonce
+rectangle "Pool-scoped journal\nunlock, debits and credits, lock\nreverts unless it balances" as Journal
+rectangle "General ledger\nrunning debit and credit totals,\ndeclared normal balance" as Ledger
+rectangle "Journal identifiers\nin transient storage,\ngrouped per pool across interleaved calls" as JId
+rectangle "Snapshot flag\nassets and issuance\ndescribe the same moment" as Snap
+rectangle "NAV per chain\ncomputed by NAVManager\nfrom account balances on a snapshot" as NAV
+rectangle "Price per share\nNAV divided by issuance,\nfigures kept by the price manager" as Price
+
+Spoke --> Nonce
+Nonce --> Journal
+Journal --> Ledger
+Journal ..> JId
+Nonce --> Snap
+Snap ..> NAV : only when the flag is set
+Ledger --> NAV : balances read
+NAV --> Price
+@enduml

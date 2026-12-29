@@ -2,7 +2,7 @@
 layout: post
 title: "ML-DSA in Rust — Inside the Quantus qp-rusty-crystals Implementation"
 date:   2026-08-25
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography blockchain post-quantum
@@ -21,6 +21,18 @@ A previous article, [ML-DSA — The Module-Lattice Digital Signature Standard (F
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads Rust source against FIPS 204, so it assumes the following mechanisms without deriving them.
+
+- **ML-DSA's signing loop.** ML-DSA is a Fiat-Shamir-with-aborts signature: each attempt samples a mask $\mathbf y$, commits to the high bits $\mathbf w_1$ of $\mathbf A \mathbf y$, hashes them with the message into a challenge $c$, and computes the response $\mathbf z = \mathbf y + c\mathbf s_1$. An attempt whose values exceed fixed bounds is discarded and the loop restarts, which is where the rejection checks of the later sections come from.
+- **Module lattices over $R_q$.** The public matrix $\mathbf A$ has $k \times \ell$ entries, each a polynomial of 256 coefficients modulo $q$, and it is expanded from a 32-byte seed $\rho$ rather than stored. That is what makes the streamed matrix product possible.
+- **SHAKE as a sponge.** SHAKE128 and SHAKE256 absorb input into a Keccak state and then squeeze output of any length; the rate is the number of state bytes handled per permutation. The [SHAKE128 article]({{site.url_complet}}/2026/08/24/shake128-extendable-output-function-fips-202/) covers the construction.
+- **Rust const generics and `const fn`.** A function can be generic over a constant such as `const K: usize`, and the compiler emits one copy per value used. A `const fn` called in a constant context runs at compile time, so a panic inside it stops the build.
+- **Rust moves and `Drop`.** Moving a value copies its bytes to the destination; only the destination is dropped later. The `zeroize` crate's `ZeroizeOnDrop` wipes a value's memory when it is dropped, so it never touches the source of a move.
+- **Constant-time code.** Code is constant-time when its running time and memory accesses do not depend on secret data, which rules out secret-dependent branches, indices and variable-latency instructions. dudect-style harnesses test this statistically by timing two classes of inputs.
+- **`no_std` and embedded targets.** A `#![no_std]` crate builds without the Rust standard library, so it can run on a microcontroller with no operating system and little RAM, where stack space is the budget that matters.
 
 ## Scope and Crate Layout
 
@@ -532,15 +544,31 @@ Tests in that last category are easy to leave out, and they hold invariants that
 
 The specification defines a signature scheme; the implementation defines what happens when the scheme meets a 32-bit microcontroller, an optimising compiler, and a caller who supplies the bytes. Reading `qp-rusty-crystals-dilithium` alongside FIPS 204 makes the boundary between those two visible.
 
-Three decisions carry most of the structure. Const-generic monomorphization behind a single macro means the three parameter sets share one audited code path, with size consistency enforced as a compile error. Streaming the matrix trades recomputation for a two-polynomial working set, and an external stack-measurement script keeps that trade honest. And the secret-handling style, which borrows rather than moves and fills through out-parameters, is a direct response to the fact that Rust's ownership model does not by itself erase what it copies.
+Three decisions carry most of the structure:
 
-The parts that are documented as deliberate exceptions are as informative as the hardened ones: a variable-time `SampleInBall` on public data, a rejection-attempt count treated as public per FIPS 204, and a nonce seed that no import check can validate.
+- **Const-generic monomorphization behind a single macro.** The three parameter sets share one audited code path, and size consistency is enforced as a compile error.
+- **A streamed matrix.** Regenerating each element of $\mathbf A$ from $\rho$ trades recomputation (the whole matrix on every attempt, 3.85 attempts on average for ML-DSA-87) for a two-polynomial working set of about 2 KB instead of 56 KB, and an external stack-measurement script keeps that trade from regressing.
+- **Borrow rather than move.** Secrets are placed in the caller's frame and filled through out-parameters, a direct response to the fact that Rust's ownership model does not by itself erase what it copies; painted-stack and heap probes test the result in release builds.
+
+Around these, the crate validates rather than parses: an imported secret key has its public key re-derived and compared, and an all-zero $\mathbf t_1$ is rejected at import and at verification.
+
+The parts documented as deliberate exceptions are as informative as the hardened ones:
+
+- a variable-time `SampleInBall`, whose input is a hash that is either published or never leaves the device;
+- a rejection-attempt count treated as public per FIPS 204, while the four rejection predicates within an attempt are all evaluated;
+- a nonce seed $K$ that no import check can validate, mitigated only by integrity-protected storage or hedged signing.
+
+The diagram summarises each design choice with what it gives and what it costs, and the three documented exceptions.
+
+![Summary diagram linking each design choice of the crate (const generics, streamed matrix, borrow-and-fill, validated import) to what it gives and what it costs, beside the three documented exceptions]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-08-25-ml-dsa-rust-implementation-quantus-conclusion.png)
 
 ![Mindmap of the qp-rusty-crystals ML-DSA implementation covering genericity, arithmetic core, rounding, hashing, memory strategy, secret handling, key import and validation]({{site.url_complet}}/assets/article/cryptographie/lattice/2026-08-25-ml-dsa-rust-implementation-quantus.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses from FIPS 204, from Rust and from the crate's own testing, in the order a reader meets them.
 
 | Term | Definition |
 |------|------------|
@@ -557,6 +585,8 @@ The parts that are documented as deliberate exceptions are as informative as the
 
 ### Invariants
 
+Each row pairs a property the crate maintains with the mechanism that enforces it and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A `Poly` reaching any public routine has coefficients in $(-q, q)$. | `Poly::from_coeffs` validation, bounded unpack functions, and `pub(crate)` on narrower-domain routines such as `shiftl`. | A caller writes through `coeffs_mut` without upholding the documented bounds. |
@@ -568,6 +598,8 @@ The parts that are documented as deliberate exceptions are as informative as the
 | Secret intermediates do not outlive their frame. | `ZeroizeOnDrop` on `Poly`, `Polyvec`, `KeccakState` and the key structs, plus borrow-and-fill instead of return-by-value. | A helper is refactored to return a secret-bearing struct by value. |
 
 ### Integration Notes
+
+These behaviours differ from what a caller of a FIPS 204 library might assume, each with what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -627,7 +659,27 @@ The crate's response is to place secrets in the caller's frame and fill them thr
 
 *Implementation:* `UnpackedSecretKey::zeroed()` and `unpack_secret_key_for_signing()`.
 
+## Gaps
+
+The points below are not settled by the analyzed snapshot or by the article's sources, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The bullets of *What you need to know first* (the signing loop, the sponge rate, Rust moves and `ZeroizeOnDrop`, constant-time code, `no_std`) were written from general knowledge, not from the crate. | A wrong recap misleads the reader before the body starts. | Check them against [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (signing algorithm), [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) and the Rust and `zeroize` documentation (no URL cited in this article). |
+| The crate was read at the Immunefi audit-competition snapshot (v4.1.0, untagged commit `94dfe6e`), not at a release of the upstream repository. | Code fixed during or after the competition can differ from what the article describes. | Compare the snapshot in [immunefi-team/audit-comp-quantus-qp-rusty-crystals](https://github.com/immunefi-team/audit-comp-quantus-qp-rusty-crystals) with the current [Quantus-Network/qp-rusty-crystals](https://github.com/Quantus-Network/qp-rusty-crystals) and the version Quantus Network ships. |
+| The findings of the Immunefi audit competition were not read. | A finding could contradict a constant-time, zeroization or validation property the article describes. | The competition's results page (no URL known here). |
+| The constant-time claims rest on reading the source and on the crate's own dudect harness; no timing result is reported. | Branchless Rust can still compile to variable-time machine code on a given target. | Run `examples/ct_bench.rs` with the `ct-internals` feature, built on [dudect-bencher](https://github.com/rozbb/dudect-bencher), for the target compiler and CPU. |
+| The 56 KB and 2 KB figures are computed from the parameters; no output of `stack-check.sh` is given. | A hardware wallet needs the measured peak stack of each entry point, which includes more than the matrix. | Run `stack-check.sh` at the pinned commit for `thumbv7em-none-eabihf` and record the per-function frames. |
+| "Every mainstream implementation uses an early-exit loop" is stated without naming the implementations. | The claim supports the argument that a public attempt count is accepted practice. | Check the [CRYSTALS-Dilithium](https://pq-crystals.org/dilithium/) reference code and the other libraries meant. |
+| The case for a variable-time `SampleInBall` on a rejected attempt comes from the crate's documentation. | If the standard asks that intermediate values of rejected attempts stay secret, the timing of $\tilde c$ on those attempts is in scope. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (August 2024, accessed 2026-12-29) section 6.2 says a rejected iteration yields an invalid signature "whose release would leak information about the private key", and section 3.6.3 requires potentially sensitive intermediate data to be destroyed once no longer needed; neither passage says whether the timing of $\tilde c$ on a rejected attempt counts. Compare with the crate's argument. |
+| The `caddq` comment says the C reference "contains bug" because a right shift of a negative signed integer is implementation-defined in C. | Implementation-defined is not undefined behaviour, so whether any real compiler breaks the C version is open. | Check the [CRYSTALS-Dilithium](https://pq-crystals.org/dilithium/) reference `caddq` and the shift behaviour of the compilers it targets. |
+| The article names the mask seed $\rho'$, as in the Dilithium submission; FIPS 204 calls it $\rho''$, computed as $\rho'' = H(K \Vert rnd \Vert \mu, 64)$, and uses $\rho'$ for the 64-byte seed of the secret vectors $\mathbf s_1, \mathbf s_2$ (FIPS 204, sections 6.1 and 6.2, Algorithms 6 and 7). | A reader following FIPS 204 can confuse the two seeds in the hedged-signing term and in the `SampleInBall` FAQ answer, where "consume $\rho'$" means the mask seed $\rho''$ that `ExpandMask` reads. | [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (August 2024, accessed 2026-12-29), sections 6.1 and 6.2. |
+
 ## References
+
+### Analyzed source
+
+- [immunefi-team/audit-comp-quantus-qp-rusty-crystals](https://github.com/immunefi-team/audit-comp-quantus-qp-rusty-crystals) — the audit-competition snapshot of `Quantus-Network/qp-rusty-crystals`, analyzed at commit [`94dfe6e671b29689c66148991630406e983e2457`](https://github.com/immunefi-team/audit-comp-quantus-qp-rusty-crystals/tree/94dfe6e671b29689c66148991630406e983e2457) (crate `qp-rusty-crystals-dilithium` v4.1.0, no tag on this commit), 2026-08-25
 
 ### Standards
 
@@ -643,23 +695,16 @@ The crate's response is to place secrets in the caller's frame and fill them thr
 - [dudect-bencher](https://github.com/rozbb/dudect-bencher) — the timing-leak harness used by the crate's constant-time example
 - [KyberSlash](https://kyberslash.cr.yp.to/) — the division-timing attack class the branchless index clamp cites
 
-### Related reading on this site
-
-- [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
-- [ML-KEM — The Module-Lattice Key Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
-- [SLH-DSA — Stateless Hash-Based Signatures (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
-
 ### Project
 
 - [Quantus Network](https://www.quantus.com)
 - [Quantus-Network/qp-rusty-crystals](https://github.com/Quantus-Network/qp-rusty-crystals) — the upstream project repository
 
-### Analyzed source
-
-- [immunefi-team/audit-comp-quantus-qp-rusty-crystals](https://github.com/immunefi-team/audit-comp-quantus-qp-rusty-crystals) — the audit-competition snapshot of `Quantus-Network/qp-rusty-crystals`, analyzed at commit [`94dfe6e671b29689c66148991630406e983e2457`](https://github.com/immunefi-team/audit-comp-quantus-qp-rusty-crystals/tree/94dfe6e671b29689c66148991630406e983e2457) (crate `qp-rusty-crystals-dilithium` v4.1.0, no tag on this commit), 2026-08-25
-
 ### Related articles
 
+- [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
+- [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
+- [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
 - [SHAKE128 — The Extendable-Output Function of the SHA-3 Standard (FIPS 202)]({{site.url_complet}}/2026/08/24/shake128-extendable-output-function-fips-202/)
 - [Post-Quantum Cryptography on Blockchains — Where Bitcoin, Ethereum, Solana and Others Stand in 2026]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-blockchains/)
 - [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)

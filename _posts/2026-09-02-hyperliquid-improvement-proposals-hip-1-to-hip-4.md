@@ -2,7 +2,7 @@
 layout: post
 title: "The Hyperliquid Improvement Proposals - HIP-1 to HIP-4"
 date:   2026-09-02
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -24,6 +24,18 @@ This article describes how the four proposals work. Two companion articles take 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with tokens, trading and Hyperliquid's overall layout, and uses the following mechanisms without deriving them.
+
+- **HyperCore and HyperEVM.** Hyperliquid runs a native exchange state (HyperCore: order books, clearinghouse, staking) and a general-purpose EVM side by side under one consensus. A HIP-1 token can be linked to an ERC-20 on the HyperEVM, with transfers between the two going through the token's *system address*; the [architecture article]({{site.url_complet}}/2026/09/02/hyperliquid-protocol-architecture/) describes both states.
+- **Order book, makers and takers.** A limit order book matches resting orders by price-time priority. A *maker* order rests and adds liquidity, a *taker* order removes it, and the time-in-force (GTC, IOC, ALO) decides which of the two an order may be. The [order book article]({{site.url_complet}}/2026/09/02/hyperliquid-order-book-matching-engine/) covers Hyperliquid's engine.
+- **Perpetuals, oracle price and mark price.** A perpetual future has no expiry and tracks its underlying through funding payments computed against an oracle price, while margin runs on a separate mark price. HIP-3 hands the publication of that oracle price to the deployer; the [oracle article]({{site.url_complet}}/2026/09/02/hyperliquid-oracle-mark-price/) explains both prices.
+- **Cross margin, isolated margin and auto-deleveraging.** Cross margin shares one collateral balance across positions, isolated margin assigns collateral to a single position. When liquidation cannot close an underwater position, auto-deleveraging (ADL) closes profitable opposing positions to cover the shortfall.
+- **Dutch auction.** The price starts high and falls over time until a bidder accepts it. HIP-1 tickers and extra HIP-3 assets are priced this way.
+- **Staking, the unstaking queue and slashing.** HYPE holders stake with validators, and withdrawn stake waits in a queue before it is released. A stake-weighted validator vote can confiscate (*slash*) stake posted as a bond, which is how HIP-3, HIP-4 and quote assets are enforced.
+- **Complete sets of outcome shares.** A prediction market can mint one share of every outcome from one unit of collateral and redeem a full set back for that unit, so the shares of all outcomes always sum to the collateral. The [Gnosis Conditional Tokens article]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/) shows this algebra, which HIP-4 reproduces natively.
 
 ## The shape of the four proposals
 
@@ -67,7 +79,7 @@ The frontend checks published alongside the standard narrow the ranges further f
 
 Deployment gas is priced by a Dutch auction lasting 31 hours, in which the price decreases **linearly** from an initial value down to a floor of 500 HYPE. The initial value is twice the previous clearing price, or the 500 HYPE floor itself if the last auction failed to complete. Gas is paid in HYPE.
 
-### Deployment steps at a glance
+### The five deployment steps
 
 Deployment is a sequence of five `spotDeploy` actions sent in a fixed order, each signed by the deployer. The table summarises what each one fixes and what can still change afterwards.
 
@@ -343,7 +355,7 @@ Setting the four side by side, the design that repeats is clearer than any indiv
 
 Three observations follow.
 
-**Permission is priced, not granted.** Every entry gate is either an auction, a bond, or a capacity limit, and none of them is a decision about the applicant. A deployer who can pay can list, which is the property the documentation contrasts with CEX listings involving "behind-the-scenes negotiations for preferential treatment".
+**Permission is priced.** Every entry gate is either an auction, a bond, or a capacity limit, and none of them is a decision about the applicant. A deployer who can pay can list, which is the property the documentation contrasts with CEX listings involving "behind-the-scenes negotiations for preferential treatment".
 
 **Conduct is policed after the fact, by stake-weighted vote, against partly offchain conditions.** Quote-asset depth is measured onchain, but AQA compliance, HIP-4 semantic restrictions and HIP-3 "irregular input" all involve validator judgment on evidence that execution cannot evaluate. This is stated as a deliberate choice rather than a gap: validators achieve consensus on a self-contained state machine, and any condition outside it has to be driven by vote.
 
@@ -391,11 +403,17 @@ What connects them is the substitution of a price for an approval, and of a burn
 
 What that means in practice, for a trader judging a market or a builder deploying one, is the subject of the two companion articles on [risks and market quality]({{site.url_complet}}/2026/10/26/hyperliquid-hip-risks-market-quality/) and on [deployment and integration]({{site.url_complet}}/2026/10/26/hyperliquid-hip-developer-reference/).
 
+The diagram summarises, for each HIP, how entry is paid for, what the deployer still controls after launch, and what protects users once a deployer answers to a validator vote:
+
+![The four HIPs, each linked to how entry is paid (auction, stake, or no deployer role) and to what the deployer controls after launch; the HIP-3 oracle and HIP-4 settlement roles lead to a stake-weighted vote with burned stake, so protections are ex ante and no rung makes losses whole]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-hips-conclusion-summary.png)
+
 ![Mindmap of the four Hyperliquid Improvement Proposals covering HIP-1 native tokens, HIP-2 Hyperliquidity, HIP-3 builder-deployed perps, HIP-4 outcome markets and the permissioning pattern they share]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-hips.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms specific to the four proposals, in the order the article introduces them.
 
 | Term | Definition |
 |------|------------|
@@ -416,6 +434,8 @@ What that means in practice, for a trader judging a market or a builder deployin
 
 ### Invariants
 
+Each row is a property a HIP maintains, the mechanism that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A HIP-1 deployer's fee share can never increase. | `setDeployerTradingFeeShare` rejects any value above the current one. | The ratchet is removed, in which case a deployer could attract volume cheaply and reprice it. |
@@ -429,6 +449,8 @@ What that means in practice, for a trader judging a market or a builder deployin
 | Merged Yes and No books never quote a crossed dual price. | Price-side-time priority sorts resting sells before resting dual buys at the same merged level. | The two books are separated and quoted independently. |
 
 ### Integration Notes
+
+Each row pairs a documented behaviour with what a deployer or integrator should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -503,22 +525,37 @@ The documentation gives two rules that point in different directions. The spec s
 
 Whatever the answer, any stake whose withdrawal starts remains slashable for the 7 days of the unstaking queue, so conduct in the final days of the DEX is still covered.
 
+## Gaps
+
+The points below are left open by the documentation as read for this article, or rest on the article's own analysis; check them before relying on the corresponding claims.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The HIP-3 documentation does not say whether the 183-day minimum or the release-after-settlement rule wins when every asset is settled before day 183. | A deployer planning to wind down early cannot tell when the 500 000 HYPE becomes free. | The staking and settlement sections of [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals). |
+| The HIP-1 freeze privilege comes from the Python SDK example at commit `2fdb18f`, not from the deployment documentation. | Whether a token can freeze holders changes what a buyer is trusting, and the SDK may expose an action the documentation does not commit to. | `examples/spot_deploy.py` in the [hyperliquid-python-sdk](https://github.com/hyperliquid-dex/hyperliquid-python-sdk) against the [Deploying HIP-1 and HIP-2 assets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/deploying-hip-1-and-hip-2-assets) page. |
+| The HIP-4 capacity caps (10 active outcomes, 50 deployments a day) are testnet values, and the outcome fee is zero only while the primitive is being tested, with no end date given. | Mainnet deployers and traders cannot plan on the caps or the fees from the documentation. | [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) and [Fees](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees). |
+| The HIP-3 stake is expected to fall and shared-stake multi-DEX deployment is named as a future upgrade, with no schedule for either. | The 500 000 HYPE figure and the one-DEX-per-deployer rule may already have changed. | [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals). |
+| The documentation has no changelog, and the parameters in the status table were last checked in full on 2026-10-26. A spot check on 2026-12-29 found unchanged the 31-hour auction with its 500 HYPE floor, the 0.3% ladder step and 3-second refresh on USDC pairs only, the 500 000 HYPE HIP-3 stake with its 183-day minimum, the 200 000 HYPE three-year quote-asset bond, and the testnet-only HIP-4 deployer flow with its 10 and 50 caps. | Auction duration and floor, the ladder step, the refresh interval and the OI size cap are parameters that can move without notice. | The [Hyperliquid Improvement Proposals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips) pages, re-read before quoting any number. |
+| HIP-3 "irregular input" and a HIP-4 market's conflict with its `semanticRestriction` are decided by validator judgement, with no procedure published beyond the guideline percentages. | A deployer cannot predict from the text alone which conduct will be slashed or by how much. | The slashing section of [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) and the template rules in [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions). |
+| The comparison with the design each HIP replaces, including the absence of a dispute window in HIP-4 settlement, is the article's own analysis rather than a statement of the Hyperliquid documentation. | A reader could take the trade-offs in that table as documented properties. | The [Uniswap v2 Core whitepaper](https://app.uniswap.org/whitepaper.pdf), the [Polymarket documentation](https://docs.polymarket.com/) and [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets). |
+| The prerequisites section (Dutch auction, margin modes and ADL, the unstaking queue, complete sets of outcome shares) consists of short general summaries added in the 2026-12-29 revision and checked the same day against the Hyperliquid pages on margining, auto-deleveraging, staking and HIP-4. | They simplify: ADL closes the opposing positions ranked first by profit and leverage, not every profitable one, and the HIP-4 deployer staking amount is not stated in the documentation. | [Margining](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining) for the margin modes, [Auto-deleveraging](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/auto-deleveraging) for the ranking, and [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/) for the complete-set algebra. |
+
 ## References
 
 ### Improvement proposals
 
 - [Hyperliquid Improvement Proposals (HIPs)](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips) — the index page for the four proposals
-- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard) — genesis parameters, the Dutch auction, fee share, dust conversion, deploying existing assets
-- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity) — parameters, the geometric ladder, the update rule
-- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) — the spec, settlement, oracle, slashing, cross margin, backstop liquidator
-- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) — mechanics, merged books, questions, fees
+- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard) — genesis parameters, the Dutch auction, fee share, dust conversion, deploying existing assets; undated, accessed 2026-10-26
+- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity) — parameters, the geometric ladder, the update rule; undated, accessed 2026-10-26
+- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) — the spec, settlement, oracle, slashing, cross margin, backstop liquidator; undated, accessed 2026-10-26
+- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) — mechanics, merged books, questions, fees; undated, accessed 2026-10-26
 - [Frontend checks](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/frontend-checks) — the client-side validation for spot deployment
 
 ### Deployer and trading APIs
 
-- [Deploying HIP-1 and HIP-2 assets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/deploying-hip-1-and-hip-2-assets) — the five-step `spotDeploy` sequence and its optional actions
-- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — the `perpDeploy` action set, the fee scale table, open interest caps
-- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — templates, venues, the deployer fee scale, settlement and limits
+- [Deploying HIP-1 and HIP-2 assets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/deploying-hip-1-and-hip-2-assets) — the five-step `spotDeploy` sequence and its optional actions; undated, accessed 2026-10-26
+- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — the `perpDeploy` action set, the fee scale table, open interest caps; undated, accessed 2026-10-26
+- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — templates, venues, the deployer fee scale, settlement and limits; undated, accessed 2026-10-26
 - [Exchange endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint) — `splitOutcome`, `mergeOutcome`, `mergeQuestion` and `negateOutcome` semantics
 - [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — the perp, HIP-3, spot and outcome encodings
 - [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) — the CoreWriter action table, including `Outcome operation`
@@ -548,5 +585,3 @@ Whatever the answer, any stake whose withdrawal starts remains slashable for the
 - [Building on Hyperliquid HIPs - A Developer Reference for Deployment and Integration]({{site.url_complet}}/2026/10/26/hyperliquid-hip-developer-reference/)
 - [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
 - [Automated Market Makers (AMMs) - Overview]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/)
-- [Hyperliquid HIP-1 to HIP-4 in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/10/26/hyperliquid-hip-flashcards/)
-- [Understanding Hyperliquid - The Vocabulary, from Beginner to Advanced]({{site.url_complet}}/2026/09/09/hyperliquid-glossary/)

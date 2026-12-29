@@ -2,7 +2,7 @@
 layout: post
 title: "SHAKE128 — The Extendable-Output Function of the SHA-3 Standard (FIPS 202)"
 date:   2026-08-24
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography
@@ -21,6 +21,18 @@ This article works through the sponge construction that SHAKE128 is built on, th
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a cryptographic hash function is; the notions below are used without being derived.
+
+- **Preimage, second preimage and collision resistance.** A preimage attack finds an input for a given output, a second-preimage attack finds a different input with the same output as a given input, and a collision attack finds any two inputs with the same output. For an ideal $$d$$-bit output the generic costs are about $$2^{d}$$, $$2^{d}$$ and $$2^{d/2}$$ (the birthday bound), which is why a short SHAKE128 output caps its strength.
+- **Bits of security.** A security strength of $$n$$ bits means the best known attack costs about $$2^{n}$$ operations; the "128" in SHAKE128 is a strength in this sense.
+- **Permutation.** A permutation is a fixed, public, invertible map from a bit string to a bit string of the same length, with no key. The sponge below gets its security from never revealing part of the state the permutation mixes.
+- **Merkle-Damgård and length extension.** SHA-2 iterates a compression function, and SHA-256 and SHA-512 output their whole final state, so a digest can be used as the starting point of a longer computation; SHA-224 and SHA-384 truncate the state, which blocks that direct continuation. The [companion article on FIPS 202]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/) sets this construction against the sponge.
+- **Key derivation function (KDF).** A KDF turns shared secret material into one or more keys of a requested length; the related-output section looks at what happens when two parties disagree on that length.
+- **Triple DES keying.** Triple DES applies DES three times under keys $$K_1$$, $$K_2$$, $$K_3$$ of 56 bits each. A 168-bit key supplies three independent keys, while a 112-bit key supplies two and reuses $$K_1$$ as $$K_3$$, which is the setting of the standard's own key-derivation example.
+- **Rejection sampling.** To draw a value uniformly from a range that is not a power of two, an algorithm reads a candidate from a larger range and keeps it only if it falls inside the target range, otherwise it reads another. The result is uniform, but the number of input bytes consumed is not known in advance.
 
 ## The SHA-3 Standard and Where SHAKE128 Fits
 
@@ -218,15 +230,27 @@ The pattern is the same in each: the algorithm needs an arbitrary quantity of re
 
 ## Conclusion
 
-SHAKE128 is the sponge over `KECCAK-p[1600, 24]` with a 256-bit capacity and a `1111` domain suffix, absorbing and emitting 168 bytes per permutation call. The capacity, not the output length, sets its 128-bit security level, and holding the capacity at the minimum that supports that level is what makes it faster than SHA3-256 while producing output of any length.
+SHAKE128 is the sponge over `KECCAK-p[1600, 24]` with a 256-bit capacity and a `1111` domain suffix. What the article established about it:
 
-The same design decision that provides the flexibility also produces the related-output property: outputs at different lengths are prefixes of one another, so any caller deriving keys must bind the length into the input or use KMAC, which does so already. Within FIPS 202, SHAKE128 is approved as an XOF and deliberately not as a hash function, and its principal use is now as a seed-expansion primitive inside the post-quantum standards.
+- **168 bytes per permutation call.** The capacity of 256 bits leaves a rate of 1344 bits, so SHAKE128 absorbs and emits 168 bytes per call, about 23 percent more than SHA3-256's 136.
+- **The capacity sets the strength.** The 128 in the name is a security strength set by the capacity, not an output length, and a short output caps it at $$\min(d/2, 128)$$ bits of collision resistance.
+- **The smaller capacity is enough for its claim.** SHAKE128 claims 128 bits overall rather than the preimage resistance of a random 256-bit function, which is why it can run at $$c = 256$$ where SHA3-256 needs 512.
+- **Outputs at different lengths are prefixes of one another.** The requested length decides how many bits are returned and not what they are, so a caller deriving keys must bind the length into the input or use KMAC, which does so already.
+- **Approved as an XOF only.** FIPS 202 withholds hash-function approval because of that related-output property and leaves the approved uses of XOFs to SP 800-185.
+- **Domain separation keeps the modes apart.** The `1111` suffix separates SHAKE from the SHA3 hashes, from cSHAKE and from the pre-standard Keccak that Ethereum's `keccak256` uses.
+- **Its main use is seed expansion.** Inside ML-KEM and ML-DSA it turns a short seed into as many reproducible pseudorandom bytes as rejection sampling consumes.
+
+The diagram below follows one design decision, the 256-bit capacity with an output length left to the caller, to what it gives and to the hazard it creates.
+
+![Summary of SHAKE128: a 256-bit capacity and a caller-chosen length give 168 bytes per call, 128-bit strength and arbitrary output for seed expansion, but make outputs prefixes of one another, which KMAC or a length bound into the input prevents]({{site.url_complet}}/assets/article/cryptographie/sha3/2026-08-24-shake128-extendable-output-function-fips-202-conclusion.png)
 
 ![Mindmap of SHAKE128 covering the sponge construction, the Keccak-p permutation, parameters and padding, security strengths, the related-output hazard, domain separation and deployment]({{site.url_complet}}/assets/article/cryptographie/sha3/2026-08-24-shake128-extendable-output-function-fips-202.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the sponge and XOF vocabulary the article relies on.
 
 | Term | Definition |
 |------|------------|
@@ -243,7 +267,11 @@ The same design decision that provides the flexibility also produces the related
 
 ### Security Implementation Checklist
 
+The checks below follow from the construction and from Annex A of the standard; each is paired with what goes wrong when it is skipped.
+
 #### Construction and encoding
+
+These checks concern how an implementation turns a message into permutation input.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -255,6 +283,8 @@ The same design decision that provides the flexibility also produces the related
 
 #### Output length and key derivation
 
+These checks concern how a caller uses the output, where the related-output property applies.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Any key derivation binds the output length, and the type or purpose of the key, into the input to SHAKE128. | Two parties disagreeing on the length derive prefix-related keys rather than independent ones, as in the Triple DES example of Annex A.2. |
@@ -264,6 +294,8 @@ The same design decision that provides the flexibility also produces the related
 | ☐ | KMAC is used for keyed operations in preference to an ad-hoc construction, and KMACXOF only where an unbound output length is intended. | KMACXOF does not bind the length, so the related-output property returns where the caller may not expect it. |
 
 #### Implementation hygiene
+
+These checks concern the code around the permutation.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -317,6 +349,18 @@ A fixed-length hash would force the designer to specify a counter-based expansio
 
 No. HMAC's nested structure exists to defeat length extension, which affects Merkle-Damgård functions such as SHA-2 but not sponge functions, because the capacity is never emitted and an attacker cannot reconstruct the internal state from the output. `SHAKE128(key || message, d)` is therefore not vulnerable in the way `SHA-256(key || message)` is, and the wrapper would add cost without adding security. The approved construction is nonetheless KMAC128, and the reason is the length binding described above rather than any length-extension concern.
 
+## Gaps
+
+The article rests on FIPS 202, SP 800-185 and the post-quantum standards listed under References; the points below are claims it makes without a cited passage, or background added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The FAQ says the unknown-length reasoning "applies to noise sampling and to ML-DSA's mask expansion". It does not apply to either, and neither uses SHAKE128. ML-KEM's noise comes from $$\mathrm{PRF}_\eta(s, b) = \mathrm{SHAKE256}(s \Vert b, 8 \cdot 64\eta)$$, a fixed $$64\eta$$ bytes fed to the centred binomial sampler (FIPS 203, section 4.1). ML-DSA's `ExpandMask` reads a fixed $$32c$$ bytes per polynomial from SHAKE256 and unpacks them with no rejection (FIPS 204, Algorithm 34). In ML-DSA the unknown-length argument holds for `ExpandA` (`RejNTTPoly`, on SHAKE128), and for `ExpandS` (`RejBoundedPoly`) and `SampleInBall`, which reject on SHAKE256 (FIPS 204, sections 3.7 and 7.3). | An implementer who sizes buffers from the FAQ, or who swaps the XOF, gets the wrong function or the wrong length. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) (August 2024, accessed 2026-12-29), section 4.1; [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (August 2024, accessed 2026-12-29), sections 3.7 and 7.3. |
+| The Sakura coding scheme, given as the reason for SHAKE's second suffix pair, is not among the sources. FIPS 202 section 1 does state that the SHA-3 XOFs are compatible with Sakura for tree hashing, citing it as its reference [6], so the claim is sourced in the standard; the paper itself was not read. | The explanation of the `RawSHAKE` split rests on it. | [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) (August 2015, accessed 2026-12-29), section 1; the Keccak team's Sakura paper, linked from the [Keccak team site](https://keccak.team/) (undated); its exact URL is not cited in the article. |
+| The article says libraries named `sha3` have shipped Keccak under the SHA-3 name, without naming one. | A reader cannot check which libraries or versions to avoid. | Find a named library and version where the two were confused, and cite its changelog. |
+| The checklist row on re-absorbing after squeezing calls the result a duplex construction, without a source. | The claim that its security is outside the FIPS 202 analysis rests on the Keccak team's duplex work. | Read the duplex construction in the Keccak team's documents, starting from [Cryptographic Sponge Functions](https://keccak.team/files/CSF-0.1.pdf). |
+| The prerequisites recall generic attack costs, bits of security, permutations, length extension, KDFs, Triple DES keying and rejection sampling from general knowledge. | They frame how the reader reads the security and hazard sections, and the article's sources are not cited for them. | Check them against [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) Annex A and [NIST SP 800-107 Rev. 1](https://doi.org/10.6028/NIST.SP.800-107r1). |
+
 ## References
 
 ### Standards
@@ -348,3 +392,4 @@ No. HMAC's nested structure exists to defeat length extension, which affects Mer
 - [The SHA-3 Standard (FIPS 202) — A Second Family of Hash Functions]({{site.url_complet}}/2026/08/24/sha3-standard-fips-202/)
 - [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
 - [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
+- [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)

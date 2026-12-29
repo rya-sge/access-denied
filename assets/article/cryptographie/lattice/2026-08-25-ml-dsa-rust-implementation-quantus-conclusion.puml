@@ -1,0 +1,50 @@
+@startuml
+title qp-rusty-crystals: design choices, what they give, what they cost
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultFontSize 13
+skinparam packageBackgroundColor #FBF9FE
+skinparam packageBorderColor #7A5BB5
+skinparam componentBackgroundColor #F3EEFB
+skinparam componentBorderColor #7A5BB5
+skinparam noteBackgroundColor #EAF6F0
+skinparam noteBorderColor #2E8B67
+left to right direction
+
+package "Choice" {
+  component "Const generics behind\none define_ml_dsa! macro" as C1
+  component "Streamed matrix A(rho)" as C2
+  component "Borrow and fill,\nnever return secrets by value" as C3
+  component "Validated key import" as C4
+}
+
+package "Gives" {
+  component "One code path for 44 / 65 / 87;\nsize mismatch = compile error" as G1
+  component "Working set of two\npolynomials (~2 KB, not 56 KB)" as G2
+  component "No secret copy left\nin a dead frame" as G3
+  component "pk re-derived and compared;\nall-zero t1 rejected" as G4
+}
+
+package "Costs" {
+  component "Fourteen const parameters,\ncross-checked in a const block" as K1
+  component "Matrix regenerated on every attempt\n(3.85 on average for ML-DSA-87)" as K2
+  component "Not visible in the source:\npainted-stack and heap probes" as K3
+  component "Import costs one key generation;\nrate-limit untrusted input" as K4
+}
+
+C1 --> G1
+G1 --> K1
+C2 --> G2
+G2 --> K2
+C3 --> G3
+G3 --> K3
+C4 --> G4
+G4 --> K4
+
+note as EX
+  <b>Documented exceptions</b>
+  - variable-time SampleInBall (input is a hash)
+  - attempt count public, per FIPS 204
+  - nonce seed K cannot be validated at import
+end note
+@enduml

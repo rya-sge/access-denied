@@ -1,0 +1,36 @@
+@startuml
+title SHAKE128: one design decision, what it gives and the hazard it creates
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam ArrowColor #7A5BB5
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FBF8FF
+  BorderColor #7A5BB5
+}
+
+rectangle "KECCAK[256] + suffix 1111\ncapacity 256 bits,\noutput length chosen by the caller" as Choice
+
+package "Gives" {
+  rectangle "168 bytes per call\n(SHA3-256: 136)" as G1
+  rectangle "128-bit strength,\ncapped at min(d/2, 128)\nfor collisions" as G2
+  rectangle "Any output length:\nseed expansion in\nML-KEM and ML-DSA" as G3
+}
+
+package "Creates" {
+  rectangle "Related outputs:\nshorter output is a prefix\nof a longer one" as H
+  rectangle "Approved as an XOF,\nnot as a hash function" as A
+}
+
+rectangle "Bind the length into the input,\nor use KMAC (right_encode(L))" as Fix
+
+Choice --> G1
+Choice --> G2
+Choice --> G3
+Choice --> H
+H --> A
+H --> Fix : key derivation
+@enduml

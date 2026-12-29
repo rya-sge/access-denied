@@ -2,7 +2,7 @@
 layout: post
 title: "The Hyperliquid Oracle - How Validator Medians Become Mark Price, Funding and Liquidation"
 date:   2026-09-02
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi oracle
@@ -22,6 +22,18 @@ This article takes that construction apart: how the oracle price is assembled an
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with blockchains, smart contracts and price oracles in general, and relies on the following mechanisms without deriving them.
+
+- **Stake-weighted BFT consensus.** Hyperliquid's validators agree on blocks with HyperBFT, a variant of [HotStuff]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/), which stays safe as long as more than two thirds of the stake is honest. The oracle's second stage relies on the same stake distribution, so its trust bound is the chain's.
+- **Perpetual futures, basis and funding.** A perpetual has no expiry and usually trades at a gap (the *basis*) to the spot price of its underlying; a periodic funding payment between longs and shorts pulls it back toward spot. The [comparison with traditional futures]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/) explains the mechanism.
+- **Margin, liquidation and trigger orders.** A position is liquidated when its account equity falls below the *maintenance margin*, a fraction of its notional value. Take-profit and stop-loss (TP/SL) orders are trigger orders: they rest off the book until a reference price crosses their level.
+- **Quanto contract.** A derivative whose underlying is priced in one currency while profit and loss are paid in another, at a fixed conversion. Hyperliquid's USDT-priced, USDC-margined perps fall in this class.
+- **EMA and TWAP.** An exponential moving average weights recent samples more heavily than older ones; a time-weighted average price averages a price over a window in proportion to how long each value stood. Both smooth out a short-lived move, which is why the article finds them in the mark price, hyperps and delisting.
+- **EVM precompiles.** A precompile is a contract at a fixed address whose behaviour is built into the client rather than written in bytecode. Hyperliquid uses them to let HyperEVM contracts read HyperCore state, oracle prices included.
+- **Push and pull oracle feeds.** Third-party oracles either push updates on chain on a schedule or let the consumer pull a signed price into its transaction; either way the consumer has to check staleness and, where offered, a confidence interval. The [Pyth integration article]({{site.url_complet}}/2026/03/13/pyth-integration-security/) covers those checks for one provider.
 
 ## Four prices, four jobs
 
@@ -60,7 +72,7 @@ The weights sum to twelve, so no single venue carries more than a quarter of the
 Membership is not fixed across assets, and it follows where an asset's liquidity sits:
 
 - Perps on assets whose **primary spot liquidity is on Hyperliquid**, such as HYPE, exclude external sources until those venues have sufficient liquidity to be meaningful.
-- Perps on assets whose **primary spot liquidity is elsewhere**, such as BTC, exclude Hyperliquid spot.
+- Perps on assets whose **primary spot liquidity is on external venues**, such as BTC, exclude Hyperliquid spot.
 
 In both directions, including a venue that barely trades the asset adds a manipulable input without adding information.
 
@@ -213,7 +225,7 @@ Reading from the precompile is not the same as reading an external feed. It give
 
 ### The external path: third-party feeds
 
-For everything else, the HyperEVM is an ordinary EVM chain and the usual oracle providers are deployed on it, including Chainlink, [Pyth]({{site.url_complet}}/2026/03/13/pyth-integration-security/), RedStone, Stork, DIA, Blocksense and Seda. Those carry the integration concerns any pull or push oracle carries, namely staleness checks, confidence intervals, sequencer or publisher liveness, and the update cadence the consuming protocol assumes.
+For everything else, the HyperEVM is an ordinary EVM chain and the usual oracle providers are deployed on it, including Chainlink, Pyth, RedStone, Stork, DIA, Blocksense and Seda. Those carry the integration concerns any pull or push oracle carries, namely staleness checks, confidence intervals, sequencer or publisher liveness, and the update cadence the consuming protocol assumes.
 
 Price a HyperCore asset with the precompile, because nothing else can match the clearinghouse. Price anything else with a third-party feed, and treat it with the scepticism any external oracle deserves.
 
@@ -241,11 +253,17 @@ Keeping the two separate lets each do its job: funding measures the contract aga
 
 Where an external price does not exist, the construction degrades in a documented way rather than silently: hyperps feed the contract's own mark price back in with caps and a premium damped to 1%, delisting settles on a one-hour TWAP, and HIP-3 replaces the median entirely with a bonded deployer under standing validator review. Each of those is a different answer to the same question, and each moves the trust somewhere a reader can name.
 
+The diagram summarises the three medians, the job each resulting price does, what one tick re-evaluates, and the three cases where the standard construction gives way:
+
+![Spot venues (eight when written, nine on the live page) reduced by a weighted median in each validator and a stake-weighted median in the clearinghouse to the oracle price used for funding; the oracle corrected for basis, the local book and external perps reduced to the mark price used for margining; a tick box listing what is re-evaluated; and hyperps, delisting and HIP-3 as the cases with no external price or a wind-down]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-oracle-conclusion-summary.png)
+
 ![Mindmap of the Hyperliquid oracle covering the two-stage median, mark price, funding versus margin, hyperps, HIP-3 deployer oracles and reading prices from the HyperEVM]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-oracle.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the pricing terms the article uses, in the order they appear.
 
 | Term | Definition |
 |------|------------|
@@ -262,6 +280,8 @@ Where an external price does not exist, the construction degrades in a documente
 
 ### Invariants
 
+Each row is a property of the oracle and mark price construction, the mechanism that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | No single venue can set the oracle price. | A weighted median over eight venues, maximum single weight 3 of 12. | The aggregation becomes a mean, or one venue's weight exceeds half the total. |
@@ -275,6 +295,8 @@ Where an external price does not exist, the construction degrades in a documente
 | A precompile read matches the price the clearinghouse is using. | HyperEVM blocks are built inside L1 execution, and precompile values match Core state at construction. | The EVM is moved to a separate chain, or reads become asynchronous. |
 
 ### Integration Notes
+
+Each row pairs a documented pricing behaviour with what an integrator or trader should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -295,7 +317,7 @@ Where an external price does not exist, the construction degrades in a documente
 
 Because the two are answering different questions.
 
-The oracle price is meant to represent the **underlying spot market**, so it is computed entirely from spot venues, and for assets whose liquidity is elsewhere it excludes Hyperliquid's own spot book. That independence is the property that makes it a valid funding input: funding exists to pull the perpetual toward spot, and an input that already contained the perpetual's price would be measuring itself.
+The oracle price is meant to represent the **underlying spot market**, so it is computed entirely from spot venues, and for assets whose liquidity sits on external venues it excludes Hyperliquid's own spot book. That independence is the property that makes it a valid funding input: funding exists to pull the perpetual toward spot, and an input that already contained the perpetual's price would be measuring itself.
 
 The mark price is meant to represent the **fair value of the contract**, which trades at a basis to spot. It blends the oracle corrected for that basis, the local book, and external perp markets. That is the right input for margin and liquidation, and the wrong input for funding.
 
@@ -313,7 +335,7 @@ Stacking the two means an attacker has to compromise a weighted majority of venu
 
 Because liquidation runs on the mark price, and the mark price is a median over three candidates, only one of which reads Hyperliquid's book directly.
 
-If external spot moved, candidate 1 moves. If external perp markets moved, candidate 3 moves. Two candidates moving is enough to carry the median, and neither of them requires a single trade on Hyperliquid at that level. Trigger orders behave the same way, which is why a stop can fire without a print at its price.
+If external spot moved, candidate 1 moves. If external perp markets moved, candidate 3 moves. Two candidates moving is enough to carry the median, and candidates 1 and 3 move without any trade on Hyperliquid at that level. Trigger orders behave the same way, which is why a stop can fire without a print at its price.
 
 The corollary is that monitoring the local book alone is not sufficient to anticipate a liquidation. The documentation recommends computing the exact liquidation formula and tracking the mark price directly.
 
@@ -331,7 +353,7 @@ This also explains why the premium uses impact prices rather than the best bid a
 
 It is circular, and the design does not pretend otherwise. What it does is bound the loop from three directions at once:
 
-- **The oracle is a long average, not a reading.** It is an eight-hour EWMA over the last day's minutely mark prices, so a short manipulation contributes a small weight to a slow-moving number.
+- **The oracle is a long average.** It is an eight-hour EWMA over the last day's minutely mark prices, so a short manipulation contributes a small weight to a slow-moving number.
 - **Hard caps on both prices.** The mark price is capped at three times the eight-hour mark EMA, and at 1.5 times the median external pre-launch perp price when one exists; the oracle is capped at four times the reference mark price.
 - **Funding premium samples are taken at 1% of the usual formula**, so even a successfully moved premium translates into a hundredth of the normal funding response.
 
@@ -352,6 +374,21 @@ Use the **precompile** when the contract needs the price HyperCore is using. Its
 Use a **third-party feed** for anything HyperCore does not trade. Those are ordinary oracle integrations on an ordinary EVM chain and carry the usual concerns: staleness thresholds, confidence intervals, publisher liveness and update cadence.
 
 Two constraints apply to the precompile path regardless: an invalid asset index consumes all the gas forwarded into the call frame, and prices come back as integers that must be scaled by `10^(6 - szDecimals)` for perps or `10^(8 - szDecimals)` for spot.
+
+## Gaps
+
+The points below are left open by the documentation as read for this article, or were added from general knowledge; check them before relying on the corresponding claims.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The hyperp oracle cap is given two ways on the same page. The published formula caps the oracle at four times the initial mark price; the text below it says the oracle is "also restricted" to at most four times the one-month average mark price "as an additional safeguard". Read as written, both caps apply at all times and the lower one binds: four times the initial mark once the one-month average has risen above the initial mark, four times the one-month average once it has fallen below. | The page does not say whether the one-month rule replaced the formula's initial-price term, nor how the one-month average is formed for a hyperp younger than a month, so a trader cannot compute the bound exactly for a young or a re-rated market. | The formula and the last paragraph of [Hyperps](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/hyperps), Hyperliquid documentation, undated, accessed 2026-12-29. |
+| Venue membership varies by asset, but no per-asset list or liquidity threshold for adding or dropping a venue is published. | The venue table and its weights may not describe the oracle of a given asset. | The [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) page, and the oracle prices validators publish for that asset. |
+| The live Oracle page now lists nine spot venues: Bitfinex has been added at weight 1, so the weights sum to 13 and the largest single share falls from a quarter to 3/13. Spot oracles with fewer than three components also take the weighted external perp price as an extra input of weight 1. The Hyperps page now converts a hyperp to a vanilla perp when the asset lists on Binance, OKX or Bybit spot, or on three independent component exchanges of the spot oracle. | The eight-venue table, the "3 of 12" bound in the trust table and the Invariants, and the Binance/OKX/Bybit conversion rule describe the documentation as it was when the article was written. | [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) and [Hyperps](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/hyperps), Hyperliquid documentation, undated, accessed 2026-12-29. |
+| The trust table's "oracle stops updating" row (mark and oracle hold their last values until validators publish again) has no documentary source. The [Robust price indices](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices) page says only that the mark price "is updated whenever validators publish new oracle prices", which supports the mark half of the row by inference. | No page says what happens to margining, trigger orders and funding when oracle publication stops while blocks keep being produced, so the row's residual risk is the article's inference. | The [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) and [Robust price indices](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/robust-price-indices) pages (both undated, accessed 2026-12-29), or a statement from the Hyperliquid team. |
+| The article does not give how the HIP-3 funding multiplier and interest rate enter the funding formula, only that they widen the deployer's range. | A HIP-3 trader cannot compute funding from the article alone. | `setFundingMultipliers` and `setFundingInterestRates` in [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) and the [Funding](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding) page. |
+| The third-party oracle providers on the HyperEVM are listed by name only; their contract addresses, covered assets and update cadence were not checked. | An integrator choosing the external path needs those details per provider. | [Tools for HyperEVM builders](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperevm/tools-for-hyperevm-builders) and each provider's own documentation. |
+| The references carry no access date, and the documentation pages are undated; the portfolio-margin material was added in a later revision. | Venue weights, impact notionals, the 4% hourly funding cap and the EMA constants are parameters that can change. | Re-read the [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle), [Funding](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/funding) and [Contract specifications](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications) pages before quoting a number. |
+| The prerequisites (stake-weighted BFT safety, basis, trigger orders, quanto contracts, EMA and TWAP, precompiles, push and pull feeds) are short general summaries added in the 2026-12-29 revision and checked the same day against the Hyperliquid pages on liquidations, TP/SL orders, contract specifications and HyperCore reads, and against the HotStuff paper. | They simplify: the BFT bound assumes partial synchrony for liveness, and the trigger-order description leaves out Hyperliquid's limit-price variants. | [Contract specifications](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications) for the quanto treatment, and [HotStuff — Linear and Responsive BFT Consensus, from Basic HotStuff to the Event-Driven Pacemaker]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/) for the consensus bound. |
 
 ## References
 
@@ -382,3 +419,4 @@ Two constraints apply to the precompile path regardless: an invalid asset index 
 - [Integrating Pyth Network Price Feeds — A Security-Focused Guide]({{site.url_complet}}/2026/03/13/pyth-integration-security/)
 - [The Unified Risk Layer for DeFi - From Price Oracles to Protocol-Owned Risk Oracles]({{site.url_complet}}/2026/07/02/defi-unified-risk-layer-llama-guard/)
 - [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
+- [HotStuff — Linear and Responsive BFT Consensus, from Basic HotStuff to the Event-Driven Pacemaker]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/)

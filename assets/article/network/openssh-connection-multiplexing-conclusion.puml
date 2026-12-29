@@ -1,0 +1,42 @@
+@startuml
+title What a mux master reuses, and the two client modes
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+rectangle "Mux master\n(one ssh process)" as M
+
+package "Reused, not reimplemented" {
+  rectangle "Authenticated transport" as T
+  rectangle "Channel layer: socket,\nclients and sessions\nare channels" as CH
+}
+
+rectangle "Later commands skip\nkey exchange and\nauthentication" as G1
+rectangle "-O forward behaves like\na forwarding given at startup" as G2
+
+package "Passenger mode" {
+  rectangle "Client passes its\nfile descriptors" as P1
+  rectangle "Client stays trivial,\nbut must share the host" as P2
+}
+
+package "Proxy mode" {
+  rectangle "Client speaks part of the\nSSH connection protocol" as X1
+  rectangle "Client may run\non another host" as X2
+}
+
+M --> T
+M --> CH
+T --> G1
+CH --> G2
+M --> P1
+M --> X1
+P1 --> P2
+X1 --> X2
+@enduml

@@ -2,7 +2,7 @@
 layout: post
 title: "FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding"
 date:   2026-09-11
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
@@ -21,6 +21,17 @@ The notation follows the slides so that they remain usable alongside the text. W
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article builds the coding theory and the proof models from their definitions, and assumes the following background from cryptography and algebra:
+
+- **Merkle commitment.** A Merkle tree hashes the cells of a string pairwise up to a single root; publishing the root commits to the whole string, and any one cell can later be opened with its authentication path, the sibling hashes from that leaf to the root. The BCS compiler uses it to replace every string the prover sends.
+- **Fiat-Shamir transformation.** In a public-coin interactive protocol, each random challenge of the verifier is replaced by a hash of the transcript so far, which turns the protocol into a single non-interactive message. It is the second step of the BCS compiler.
+- **SNARG and SNARK.** A SNARG is a succinct non-interactive argument: a short proof that is checked quickly and that a computationally bounded prover cannot forge for a false statement. A SNARK is a SNARG that is also an argument of knowledge, and an [earlier article]({{site.url_complet}}/2025/07/29/zk-snark-overview/) gives an overview of SNARKs and how they compare with STARKs.
+- **Polynomial commitment scheme.** A scheme in which a prover commits to a polynomial and later proves, at points the verifier chooses, the value the polynomial takes there. The article sets this route to a SNARK beside the code-based route that FRI opens.
+- **Roots of unity.** An element $$\omega$$ of a finite field with $$\omega^n = 1$$, and no smaller positive power equal to $$1$$, generates a multiplicative subgroup of $$n$$ elements. The Fast Fourier Transform (FFT) evaluates a polynomial on such a subgroup in $$O(n \log n)$$ field operations, and the folding section relies on both.
+- **Union bound.** The probability that at least one of several events occurs is at most the sum of their probabilities. The DEEP argument applies it to every pair of polynomials in a decoding list.
 
 ## What FRI proves, and why anyone cares
 
@@ -354,11 +365,19 @@ A $$2^w$$-way fold needs a $$2^w$$-th root of unity in $$\mathbb F$$, is compute
 
 ## Conclusion
 
-Part 1 assembles the objects that FRI is made of. A Reed-Solomon codeword is the evaluation table of a low-degree polynomial on a domain $$L$$; two distinct codewords are far apart; and the set of codewords within distance $$\delta$$ of an arbitrary word has at most one element below the unique decoding distance $$(1-\rho)/2$$, a bounded number of elements below the Johnson bound $$1 - \sqrt\rho$$, and an unknown size beyond that. The Johnson bound is where the proven analysis stops, so $$\delta$$ is always chosen below it.
+Part 1 assembles the objects that FRI is made of, from the code and its decoding radii to the two transformations that FRI iterates.
 
-An IOP lets a verifier read cells of strings the prover committed to; the BCS compiler turns it into a hash-based SNARK whose proof size is governed by the number of those reads. A Poly-IOP becomes an IOP by sending each polynomial as its Reed-Solomon encoding and settling each evaluation query with a Reed-Solomon IOPP on a quotient word, with one out-of-domain sample $$(r, s)$$ binding the prover to a single polynomial in the list.
+- **Reed-Solomon codes.** A Reed-Solomon codeword is the evaluation table of a low-degree polynomial on a domain $$L$$, and two distinct codewords are far apart.
+- **Decoding radii.** The set of codewords within distance $$\delta$$ of an arbitrary word has at most one element below the unique decoding distance $$(1-\rho)/2$$, a bounded number of elements below the Johnson bound $$1 - \sqrt\rho$$, and an unknown size beyond that. The Johnson bound is where the proven analysis stops, so $$\delta$$ is always chosen below it.
+- **IOPs and the BCS compiler.** An IOP lets a verifier read cells of strings the prover committed to; the BCS compiler turns it into a hash-based SNARK whose proof size is governed by the number of those reads.
+- **From a Poly-IOP to an IOP.** Each polynomial is sent as its Reed-Solomon encoding, and each evaluation query is settled with a Reed-Solomon IOPP on a quotient word, with one out-of-domain sample $$(r, s)$$ binding the prover to a single polynomial in the list.
+- **Batching and folding.** Batching with powers of $$r$$ and folding with the even/odd split are both distance-preserving, a fact that rests on the proximity gap theorem. Folding halves the degree and the domain at each step without lowering the distance to the code.
 
-Finally, batching with powers of $$r$$ and folding with the even/odd split are both distance-preserving, a fact that rests on the proximity gap theorem, and folding in particular halves the degree and the domain at each step without lowering the distance to the code. That last property is what FRI iterates, and Part 2 takes it from here.
+That last property is what FRI iterates, and Part 2 takes it from here.
+
+The diagram below summarises how these pieces depend on one another: the decoding radii fix the proximity parameter, the quotient and the DEEP sample carry a Poly-IOP to an IOP and then to a SNARK, and the proximity gap theorem licenses batching and folding.
+
+![Dependency diagram: decoding radii fix delta below the Johnson bound, a quotient with a DEEP sample turns a Poly-IOP into an IOP and then a SNARK, and the proximity gap theorem covers batching and folding]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-11-fri-proximity-proofs-part-1-conclusion.png)
 
 ![Mindmap of the FRI toolbox covering linear codes, the Reed-Solomon code, interactive oracle proofs, the Poly-IOP to IOP compiler with quotienting and DEEP, and the batching and folding transformations]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-11-fri-proximity-proofs-part-1-mindmap.png)
 
@@ -366,24 +385,36 @@ Finally, batching with powers of $$r$$ and folding with the even/odd split are b
 
 ### Key Terms
 
+The table defines the coding-theory and proof-system terms the article uses, from the basic objects to the constructions built on them.
+
 | Term | Definition |
 |------|------------|
 | **Relative Hamming distance** | The fraction of coordinates on which two words of length $$n$$ differ, $$\Delta(u,v) = \lVert u - v \rVert_0 / n$$, a number in $$[0,1]$$. |
+| **Linear code** | A linear subspace of $$\mathbb F^n$$ with parameters $$[n,k,\ell]$$: codeword length $$n$$, dimension $$k$$ and minimum Hamming weight $$\ell$$ of a non-zero codeword. |
 | **MDS code** | A linear $$[n,k,\ell]$$ code meeting the Singleton bound $$k = n - \ell + 1$$ with equality, hence as large as any code with that minimum distance; Reed-Solomon is the classic example. |
 | **Rate** | $$\rho = k/n$$, the ratio of message length to codeword length; $$1/\rho$$ is the expansion factor and, for Reed-Solomon, $$\rho = d/n$$. |
+| **Reed-Solomon code** | $$\mathrm{RS}[\mathbb F, L, d]$$, the code whose codewords are the evaluation tables on $$L$$ of the polynomials of degree less than $$d$$; it is an $$[n, d, n-d+1]$$ code. |
 | **Unique decoding distance** | Half the relative minimum distance, $$\mu/2$$, or about $$(1-\rho)/2$$ for Reed-Solomon; within it a word has at most one nearby codeword. |
+| **List decoding** | Returning every codeword within a radius $$\delta$$ of a word, $$\mathrm{List}(w, C, \delta)$$, which is needed once $$\delta$$ exceeds the unique decoding distance. |
 | **Johnson bound** | The radius $$1 - \sqrt\rho$$ below which the list of Reed-Solomon codewords near a word has provably bounded size; all analyses in the article stop here. |
+| **$$\delta$$-close and $$\delta$$-far** | A word is $$\delta$$-close to a code when some codeword lies within relative distance $$\delta$$ of it, and $$\delta$$-far when every codeword is farther than $$\delta$$. |
 | **Interactive oracle proof (IOP)** | A proof system in which the prover sends strings the verifier accesses only by reading individual cells, after exchanging random challenges. |
 | **IOP of proximity (IOPP)** | An IOP whose instance includes a committed string $$y$$, with soundness required only against inputs that are $$\delta$$-far from the relation. |
+| **BCS compiler** | The Ben-Sasson, Chiesa and Spooner transformation that turns an IOP into a hash-based SNARK by Merkle-committing each string and applying Fiat-Shamir. |
+| **Poly-IOP** | An IOP in which the prover sends polynomials of bounded degree and the verifier may evaluate them at any point of $$\mathbb F$$. |
 | **Quotienting** | Replacing a word $$u$$ by $$(u - I)/V$$ for a vanishing polynomial $$V$$ and an interpolant $$I$$, so that a proximity test on the quotient checks claimed evaluations. |
+| **Virtual oracle** | A string that is never sent but is computed cell by cell from other oracles, such as a quotient word or a batched combination. |
 | **DEEP** | Domain Extension for Eliminating Pretenders, the out-of-domain sample $$(r, s)$$ that binds the prover to one polynomial among those close to its committed word. |
 | **Proximity gap** | The BCIKS theorem that a random linear combination of words is close to a Reed-Solomon code either for almost no coefficient or for every coefficient, with correlated agreement on a common set $$S$$. |
+| **Folding** | The map $$u \mapsto u_e + r\,u_o$$ from a word on $$L$$ to a word on $$L^2$$, which halves the degree bound and the domain and does not decrease the distance to the code below the Johnson bound. |
 
 ### Security Implementation Checklist
 
 The compiler and transformations above have parameter conditions that a hash-based proof system built on them must respect. Each row states one and the consequence of getting it wrong.
 
 #### Proximity parameter and field
+
+These rows bound the radius and the field so that the list-size results of the article apply.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -393,6 +424,8 @@ The compiler and transformations above have parameter conditions that a hash-bas
 
 #### Evaluation proofs
 
+These rows cover the quotient and the DEEP sample that turn an evaluation claim into a proximity claim.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The out-of-domain sample $$r$$ is drawn from $$\mathbb F \setminus L$$ and answered before any evaluation query is issued. | Without $$(r, s)$$ the prover is not bound to a unique polynomial and each query may be answered from a different list member. |
@@ -400,6 +433,8 @@ The compiler and transformations above have parameter conditions that a hash-bas
 | ☐ | Each evaluation query is settled by a proximity test on the quotient by both $$(a, b)$$ and $$(r, s)$$ against the code of degree $$d - 2$$. | Testing against the wrong degree either rejects honest provers or lets a wrong evaluation pass. |
 
 #### Compilation to a SNARK
+
+These rows cover the hash function and the IOP property that the BCS compiler assumes.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -455,6 +490,25 @@ One fold takes a polynomial of degree less than $$d$$ over a domain of size $$n$
 
 This matters because the unique decoding distance and the Johnson bound depend on $$\rho$$ alone: a $$\delta$$ chosen below the Johnson bound for the original code remains below the Johnson bound for every compressed code along the way, so the distance-preservation corollary applies at each step.
 
+## Gaps
+
+The article follows one lecture and states several results without their proofs or exact parameters; these are the points to check before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The 2024 result proving polynomial list sizes for randomly chosen domains is cited by year only, as in the lecture, which names no paper. The result itself holds: Reed-Solomon codes on random evaluation points are list-decodable up to list-decoding capacity. The paper closest to the description is by Alrabiah, Guo, Guruswami, Li and Zhang, first posted in April 2023 and published in 2025, so the year could not be tied to one paper. | It is the article's only statement about the region between the Johnson bound and capacity. | [Alrabiah, Guo, Guruswami, Li and Zhang, *Random Reed-Solomon Codes Achieve List-Decoding Capacity With Linear-Sized Alphabets*, arXiv:2304.09445](https://arxiv.org/abs/2304.09445) (first version 19 April 2023, Advances in Combinatorics 2025, accessed 2026-12-29), and the survey of this line of work in Appendix A of the [S-two whitepaper, ePrint 2026/532](https://eprint.iacr.org/2026/532) (version of 24 March 2026, accessed 2026-12-29). |
+| The list-size bound $$1/\varepsilon_\delta$$ below the Johnson bound is called explicit but not written out. | A reader cannot compute the DEEP union bound for concrete parameters without it. | The statement of the Johnson bound used in [Proximity Gaps for Reed-Solomon Codes (ePrint 2020/654)](https://eprint.iacr.org/2020/654). |
+| The BCIKS error term $$\mathrm{err}$$ is described only in outline, as linear or quadratic in $$n$$ over the field size. | Concrete soundness and field-size choices depend on the exact term, including its dependence on the distance to the Johnson bound. | The main theorems of [Proximity Gaps for Reed-Solomon Codes (ePrint 2020/654)](https://eprint.iacr.org/2020/654). |
+| "Several values of $$r$$" for small fields is given without a count or a composed error. | The repetition count sets the cost of DEEP and of batching over small fields. | The soundness analysis in [DEEP-FRI (ePrint 2019/336)](https://eprint.iacr.org/2019/336) and [STIR (ePrint 2024/390)](https://eprint.iacr.org/2024/390). |
+| The folding lemma and its corollary are stated without proof; the lecture's written proof is on its slides, which the article does not cite. | FRI's analysis in Part 2 rests on the corollary. | The lecture slides from the [ZK Whiteboard Sessions page](https://zkhack.dev/whiteboard/), and the folding analysis in [Fast Reed-Solomon IOPs of Proximity (ECCC TR17-134)](https://eccc.weizmann.ac.il/report/2017/134/). |
+| The BCS theorem's hypothesis is given as round-by-round soundness, following the lecture, in the body and in the last row of the Security Implementation Checklist. | The BCS theorem is stated for state-restoration soundness, which it shows characterises the soundness of the compiled proof. Round-by-round soundness, a later notion, implies state-restoration soundness with error at most $$T \cdot \max_i \varepsilon_i$$ for $$T$$ hash queries, so it is a sufficient condition and not the theorem's hypothesis. | Theorem 1.2 of [Ben-Sasson, Chiesa and Spooner, *Interactive Oracle Proofs*, ePrint 2016/116](https://eprint.iacr.org/2016/116) (version of 10 February 2016, accessed 2026-12-29); Section 6 and Claim 1 of [*ethSTARK Documentation*, version 1.2, ePrint 2021/582](https://eprint.iacr.org/2021/582) (July 2023, accessed 2026-12-29). |
+| The body says FRI needs a domain of roots of unity, so $$n$$ must divide $$\lvert\mathbb F\rvert - 1$$, and the Security Implementation Checklist repeats it. | That holds for multiplicative FRI only. The FRI paper states its main theorem for additive cosets in binary fields and covers smooth multiplicative groups in a remark, and Circle STARKs fold over a circle domain whose size divides $$p + 1$$. | [Ben-Sasson, Bentov, Horesh and Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity*, ICALP 2018, Theorem 2 and the remark on smooth codes in Section 1.1.3](https://doi.org/10.4230/LIPIcs.ICALP.2018.14) (2018, accessed 2026-12-29); [Haböck, Levit and Papini, *Circle STARKs*, ePrint 2024/278, abstract](https://eprint.iacr.org/2024/278) (version of 17 December 2024, accessed 2026-12-29). |
+| The body states a conjecture that list sizes stay polynomial in $$n$$ all the way to capacity $$1 - \rho$$, and says the question is open for structured domains. | The conjecture in that form is false: close to $$1 - \rho$$, past the list-decoding capacity bound, every code has words with large lists, and Crites and Stewart drew the consequence for the up-to-capacity conjectures of BCIKS, DEEP-FRI and WHIR in December 2025, proposing replacements up to the list-decoding capacity bound. A September 2026 preprint, not yet peer reviewed, also reports a list decoder that approaches list-decoding capacity for every evaluation set over prime fields. | [Crites and Stewart, *On Reed-Solomon Proximity Gaps Conjectures*, ePrint 2025/2046](https://eprint.iacr.org/2025/2046) (19 December 2025, accessed 2026-12-29); [Brakensiek, Chen, Putterman, Zhang and Zheng, *Algorithmic List Decoding of Reed-Solomon Codes up to Capacity*, arXiv:2609.08005](https://arxiv.org/abs/2609.08005) (7 September 2026, accessed 2026-12-29). |
+| The setting is a prime field; nothing is said about extension fields. | The divisibility condition on $$n$$ and the out-of-domain sampling from $$\mathbb F \setminus L$$ may read differently over an extension field. | The field assumptions in [STIR (ePrint 2024/390)](https://eprint.iacr.org/2024/390) and [Building Cryptographic Proofs from Hash Functions](https://snargsbook.org/). |
+| Calling the proximity gap "the single most used tool in hash-based proof systems" is stronger than the lecture, which calls it "an incredibly important tool for all hash-based codes". | A superlative without a source reads as established fact. | The lecture at [ZK Whiteboard Sessions S2M7](https://www.youtube.com/watch?v=MBDBrEr2XQg), section on batching. |
+| The prerequisites (Merkle commitments, Fiat-Shamir, SNARG and SNARK, polynomial commitments, roots of unity and the $$O(n \log n)$$ FFT, the union bound) come from general knowledge, not from the lecture. | They were added in a later edit; an independent review found them to be the standard definitions but did not tie each to a cited page. | The definitions in [Building Cryptographic Proofs from Hash Functions](https://snargsbook.org/). |
+| Part 2, which assembles FRI and covers codes beyond Reed-Solomon, is not published. | The article defers FRI itself and the removal of the roots-of-unity restriction to it. | The second half of the module on the [ZK Whiteboard Sessions page](https://zkhack.dev/whiteboard/). |
+
 ## References
 
 ### Source lecture
@@ -479,11 +533,8 @@ This matters because the unique decoding distance and the Johnson bound depend o
 ### Related articles
 
 - [The FRI Toolbox in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/14/fri-toolbox-flashcards/)
-- [FRI in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/14/fri-flashcards/)
 - [FRI Explained Like I'm Ten — How to Check a Million Numbers by Peeking at Twenty]({{site.url_complet}}/2026/09/14/fri-proximity-proofs-eli10/)
 - [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/)
 - [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)
 - [KZG Polynomial Commitments — The Terms and Formulas, From Beginner to Advanced]({{site.url_complet}}/2026/09/09/kzg-polynomial-commitments-glossary/)
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
-- [The GKR Protocol — Delegating Computation with Interactive Proofs]({{site.url_complet}}/2026/06/19/gkr-protocol/)
-- [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)

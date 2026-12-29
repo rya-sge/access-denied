@@ -1,0 +1,36 @@
+@startuml
+title Fail2Ban: three facts, the control each one needs, and the failure without it
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+left to right direction
+
+rectangle "The attacker writes part\nof the log line" as F3
+rectangle "The filter regex decides\nwhich address is banned" as C3
+rectangle "Anchor the regex on\napplication-generated text" as K3
+rectangle "The attacker chooses\nthe banned address" as X3 #FFFFFF
+
+rectangle "Escaping protects\nthe shell" as F2
+rectangle "A downstream program\nparses its own\nescape syntax" as C2
+rectangle "Know how each custom\naction's program\nparses its input" as K2
+rectangle "CVE-2021-32749:\nwhois output runs a\ncommand through mail" as X2 #FFFFFF
+
+rectangle "The daemon keeps root\n(firewall + auth logs)" as F1
+rectangle "The UNIX socket is a\nroot-equivalent channel\nprotected by its file mode" as C1
+rectangle "Keep the socket\nowner-only (0600)" as K1
+rectangle "Anyone who can write to it\nsets actionban to a\nshell command" as X1 #FFFFFF
+
+F3 --> C3
+C3 --> K3 : requires
+K3 ..> X3 : if missing
+F2 --> C2
+C2 --> K2 : requires
+K2 ..> X2 : if missing
+F1 --> C1
+C1 --> K1 : requires
+K1 ..> X1 : if missing
+@enduml

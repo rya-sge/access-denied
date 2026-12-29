@@ -1,0 +1,43 @@
+@startuml
+title Partial notes: what the split gives and what it leaves to the application
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor #EEF5FF
+skinparam componentBorderColor #4A78B5
+skinparam packageBackgroundColor #FAFCFF
+skinparam packageBorderColor #4A78B5
+skinparam ArrowColor #4A78B5
+
+package "The constraint" {
+  component "Execution order:\nprivate, then public,\nnever back" as ORD
+  component "Payee: private,\nknown early" as PAY
+  component "Amount: public,\nknown late" as AMT
+  ORD --> PAY
+  ORD --> AMT
+}
+
+package "The split" {
+  component "Private half:\nH(owner, randomness)\nfixes who is paid" as PRIV
+  component "Completion:\nH(storage_slot, commitment, value)\nfixes how much" as COMP
+}
+
+package "What it gives" {
+  component "Validity commitment\nH(commitment, completer),\nwritten in constrained private\nexecution, must exist" as VC
+  component "A copied commitment cannot\nmint an unbacked note" as SAFE
+}
+
+package "What it leaves open" {
+  component "Existence is checked,\nnothing is consumed" as EX
+  component "Second completion:\naccepted onchain,\nlost offchain" as LOST
+  component "Single use rests on\napplication discipline\nand recipient pruning" as APP
+}
+
+PAY --> PRIV
+AMT --> COMP
+PRIV --> COMP : commitment\ncarried forward
+COMP --> VC : only authorisation\ncheck
+VC --> SAFE
+VC --> EX
+EX --> LOST
+LOST --> APP
+@enduml

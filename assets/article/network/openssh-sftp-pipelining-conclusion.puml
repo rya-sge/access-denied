@@ -1,0 +1,38 @@
+@startuml
+title What the OpenSSH SFTP client relies on
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+rectangle "sftp" as SFTP
+rectangle "scp\n(SFTP by default since 9.0,\n-O for the legacy protocol)" as SCP
+rectangle "sftp-client.c\ntransfer loop" as LIB
+
+package "Throughput" {
+  rectangle "Pipelined requests\nkeep the link busy\nacross round trips" as P
+  rectangle "Request size negotiated\nwith limits@openssh.com" as N
+  rectangle "Window ramps from 1 to 64:\nan unusual server is\nfound cheaply" as W
+}
+
+package "Complete file" {
+  rectangle "Short read re-requested,\nnot taken as end of file" as S
+  rectangle "Adaptive request size\nfloored at 512 bytes" as F
+  rectangle "Empty request queue\nchecked before success" as Q
+}
+
+SFTP --> LIB
+SCP --> LIB
+LIB --> P
+LIB --> N
+LIB --> W
+LIB --> S
+LIB --> F
+LIB --> Q
+@enduml

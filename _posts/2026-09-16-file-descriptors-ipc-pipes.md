@@ -2,6 +2,7 @@
 layout: post
 title: "File Descriptors, the IPC Subsystem and Pipes - Named, Anonymous and Shell Pipelines"
 date:   2026-09-16
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux programmation
@@ -22,6 +23,16 @@ The [previous articles in this series]({{site.url_complet}}/2026/09/16/process-c
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article builds the descriptor model from the start but relies on the process model of the earlier lectures in the series; the points below recall what it uses.
+
+- **System calls.** A process asks the kernel for a service, such as opening a file or creating a process, through a system call that switches from user mode to kernel mode; `open()`, `read()`, `write()`, `pipe()` and `dup2()` are all system calls.
+- **Process control block (PCB).** The kernel's record of a process, in kernel memory, holding among other things its state, its address space and its table of open descriptors. The previous article of the series, linked in the introduction, covers it.
+- **`fork()`, `exec()` and `waitpid()`.** `fork()` duplicates the calling process, an `exec()` call replaces the program a process runs while keeping its PID and descriptors, and `waitpid()` lets a parent wait for a child and collect its exit status.
+- **Blocking calls.** A system call that cannot complete yet, such as a `read()` with no data available, puts the calling process to sleep until the kernel can complete it; the pipe's synchronisation is built on this.
+- **Signals.** An asynchronous notification the kernel delivers to a process, each with a default action; for some signals, `SIGPIPE` among them, that action is to terminate the process.
 
 ## File descriptors
 
@@ -51,7 +62,9 @@ fd = open("log", O_RDWR);   /* returns 6: the lowest free descriptor */
 dup2(fd, 1);                /* stdout becomes a synonym of fd */
 ```
 
-Before the call, Pb's descriptor 1 points at the console-write entry (ID 6 in the figure). After it, descriptor 1 points at the entry of the file `log` (ID 9), the same entry as descriptor 6. Anything Pb, or a program it later `exec()`s, prints on standard output now lands in `log`. The program being redirected does not know: it still writes to descriptor 1. This is the whole mechanism behind `ls > liste.txt` in a shell, which opens `liste.txt`, calls `dup2()` on the result and descriptor 1, and only then `exec()`s `ls`.
+Before the call, Pb's descriptor 1 points at the console-write entry (ID 6 in the figure). After it, descriptor 1 points at the entry of the file `log` (ID 9), the same entry as descriptor 6. Anything Pb, or a program it later `exec()`s, prints on standard output now lands in `log`. The program being redirected does not know: it still writes to descriptor 1.
+
+This is the whole mechanism behind `ls > liste.txt` in a shell, which opens `liste.txt`, calls `dup2()` on the result and descriptor 1, and only then `exec()`s `ls`.
 
 Two properties make redirection compose with process creation. A `fork()` copies the descriptor table, so the child starts with the parent's descriptors pointing at the parent's open-file entries. An `exec()` keeps the table as it is (except for descriptors marked close-on-exec), so the new program inherits whatever the process arranged before the call. Redirections are therefore set up between `fork()` and `exec()`, in the child, which is the pattern the last section uses for pipelines.
 
@@ -63,9 +76,13 @@ The lecture shows how the teaching kernel SO3 implements the model, noting that 
 - The global open-file table is `struct fd *open_fds[MAX_FDS]`, where a `NULL` entry is free. Each `struct fd` holds the descriptor's value, its operating and access mode flags, its open flags, a type, a **reference counter** that keeps the object alive while it is greater than zero, a pointer `fops` to a table of callbacks, and a `priv` pointer to private data.
 - `struct file_operations` is that table of callbacks: `open`, `close`, `read`, `write`, `lseek`, `ioctl`, `readdir`, `mkdir`, `stat`, `unlink`, `mount`, `unmount` and `clone`, each a function pointer.
 
-The layer that ties them together is the **Virtual File System** (VFS) in `fs/vfs.c`. A `read()` system call arrives at the VFS with a descriptor; the VFS looks up `fd_array[fd]`, follows it to the `struct fd`, and calls `fops->read`. Which function runs depends on what the descriptor refers to: the FAT driver in `fs/fat/` for a file on disk, the pipe implementation in `ipc/pipe.c` for a pipe. The reference counter is what makes `dup2()` and `fork()` safe: every descriptor pointing at the entry adds one, every `close()` subtracts one, and the resource is released when the count reaches zero, not when any single descriptor is closed.
+The layer that ties them together is the **Virtual File System** (VFS). A `read()` system call arrives at the VFS with a descriptor; the VFS looks up `fd_array[fd]`, follows it to the `struct fd`, and calls `fops->read`. Which function runs depends on what the descriptor refers to: the FAT driver for a file on disk, the pipe implementation for a pipe.
 
-Linux uses the same design with one more level. The per-process table (`files_struct`) points to `struct file` objects, one per `open()` call, which hold the offset and the flags; those point to the inode, which is unique per file. Two descriptors produced by `dup2()` share one `struct file` and therefore one offset; two independent `open()` calls on the same file produce two `struct file` objects with separate offsets on one inode. The lecture's single open-file table merges the first two levels, which is enough for everything in this article.
+*Implementation in SO3:* `fs/vfs.c` for the VFS, `fs/fat/` for the FAT driver, `ipc/pipe.c` for pipes.
+
+The reference counter is what makes `dup2()` and `fork()` safe: every descriptor pointing at the entry adds one, every `close()` subtracts one, and the resource is released when the count reaches zero, not when any single descriptor is closed.
+
+Linux uses the same design with one more level. The per-process table (`files_struct`) points to `struct file` objects, one per `open()` call, which hold the offset and the flags; those point to the inode, which is unique per file. Two descriptors produced by `dup2()` share one `struct file` and therefore one offset; two independent `open()` calls on the same file produce two such objects with separate offsets on one inode. The lecture's single open-file table merges the first two levels, which is enough for everything in this article.
 
 ## The IPC subsystem
 
@@ -174,7 +191,9 @@ Three details in this code deserve attention:
 - **The `unlink()`.** It is what the "persistence" bullet requires: without it, `essai.fifo` remains in the directory after both programs exit, and the next run's `mkfifo()` fails with `EEXIST`.
 - **The start order.** The example runs in either order, because `open()` on a FIFO **blocks** until the other end is opened too: whichever program starts first waits in `open()` for its partner, a rendezvous documented in [`fifo(7)`](https://man7.org/linux/man-pages/man7/fifo.7.html).
 
-The second argument the lecture passes to `mkfifo()`, `O_CREAT | 0644`, mixes an `open()` flag into a permission mode: on Linux `O_CREAT` is octal `0100`, which as a mode is the owner-execute bit, so the FIFO is created with mode `0744` rather than `0644`. It is harmless for a FIFO, but the correct form is `mkfifo(pipeName, 0644)`.
+The second argument the lecture passes to `mkfifo()`, `O_CREAT | 0644`, mixes an open flag into a permission mode: on Linux `O_CREAT` is octal `0100`, which as a mode is the owner-execute bit, so the FIFO is created with mode `0744` rather than `0644`.
+
+It is harmless for a FIFO, but the correct form is `mkfifo(pipeName, 0644)`.
 
 ### Anonymous pipes
 
@@ -267,11 +286,17 @@ A pipe is a unidirectional kernel buffer with destructive FIFO reads, a bounded 
 
 A shell pipeline is a pipe, a fork, a `dup2()` per side and an `exec()` per command.
 
+The diagram summarises how the descriptor model and the pipe combine into a shell pipeline.
+
+![Flowchart: a descriptor indexes a per-process table pointing into the open-file table, dup2() makes synonyms and fork() and exec() carry them into a new program; a pipe, named or anonymous, joins two processes once each closes its unused end, and both lines meet in the shell pipeline]({{site.url_complet}}/assets/article/linux/sye-ipc-pipes/2026-09-16-file-descriptors-ipc-pipes-conclusion.png)
+
 ![Mindmap of the lecture covering file descriptors and dup2(), the SO3 implementation, the IPC subsystem's three families, pipe properties and descriptors, named versus anonymous pipes and the shell pipeline]({{site.url_complet}}/assets/article/linux/sye-ipc-pipes/2026-09-16-file-descriptors-ipc-pipes.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the descriptor and pipe vocabulary of the lecture, with the Linux values where the article gives them.
 
 | Term | Definition |
 |------|------------|
@@ -287,6 +312,8 @@ A shell pipeline is a pipe, a fork, a `dup2()` per side and an `exec()` per comm
 | **End-of-file on a pipe** | The condition, signalled by `read()` returning 0, that the pipe is empty and every write descriptor on it, in every process, has been closed. |
 
 ### Integration Notes
+
+Each row pairs a pipe or descriptor behaviour that surprises a first-time user with what a program should do about it; most of them are Linux rules the lecture's model leaves out.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -326,13 +353,30 @@ A pipe carries bytes, not strings. If only the seven bytes of `"Bonjour"` were s
 
 **Q: In the `ls | more` code, why must the consumer close `pipe_fd[1]` before executing `more`, given that it never writes to the pipe?**
 
-Because `more` stops when `read()` returns 0, and `read()` returns 0 only when every write descriptor on the pipe is closed. The producer's write descriptor closes when `ls` exits. If the consumer still held its inherited copy of `pipe_fd[1]`, that copy would survive the `execve()` into `more`, the kernel would count one live writer, and `more` would block in `read()` forever after `ls` finished. Closing the unused end is what makes the pipeline terminate.
+Because `more` stops when `read()` returns 0, and `read()` returns 0 only when every write descriptor on the pipe is closed. The producer's write descriptor closes when `ls` exits.
+
+If the consumer still held its inherited copy of `pipe_fd[1]`, that copy would survive the `execve()` into `more`, the kernel would count one live writer, and `more` would block in `read()` forever after `ls` finished. Closing the unused end is what makes the pipeline terminate.
 
 **Q: How do a named and an anonymous pipe differ in who can use them and how long they last?**
 
 An anonymous pipe is reachable only through the descriptors `pipe()` returned, so only the creating process and the descendants that inherit those descriptors can use it, and it disappears when the last descriptor closes. A named pipe has a path, so any process with permission to open that path can use it, related or not, and it remains in the file system after every user has closed it until `unlink()` removes it.
 
 The anonymous form suits parent-child and shell pipelines; the named form suits unrelated programs that agree on a name.
+
+## Gaps
+
+The points below are not settled by the article's sources: the lecture has no public URL, the SO3 code is cited without a revision, and some Linux details come from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The source lecture *SYE - S6 IPC et tubes* (HEIG-VD, 2020) | No public URL is known, so a reader cannot check what the lecture says against the article. | Ask the HEIG-VD course authors whether the slides are published. |
+| SO3 structure and file names (`fd_array`, `open_fds`, `struct fd`, `file_operations`, `fs/vfs.c`, `ipc/pipe.c`) | They come from the 2020 lecture and the [SO3 repository](https://github.com/smartobjectoriented/so3) is cited without a commit, so the names may have moved. | Check each name in the SO3 repository and pin the commit that matches. |
+| The Linux three-level model (`files_struct`, `struct file`, inode) | The article states it without citing a kernel source or document. | Read `include/linux/fdtable.h` and `include/linux/fs.h` in a pinned kernel release, or the chapter on files in Tanenbaum and Bos's *Modern Operating Systems*. |
+| The 64 KB default pipe capacity | `pipe(7)` gives the default in pages: since Linux 2.6.11 it is 16 pages, which is 65,536 bytes only with 4 KiB pages (1 MiB on a kernel built with 64 KiB pages), and since Linux 4.5 it is lower than 16 pages once the per-user `pipe-user-pages-soft` limit is exceeded. The source note and the "Introduction to pipes" section give the byte value without that condition. | The "Pipe capacity" part of [`pipe(7)`](https://man7.org/linux/man-pages/man7/pipe.7.html) (man-pages 6.20, 2026-07-10, accessed 2026-12-29). |
+| The resulting FIFO mode `0744` when the lecture passes `O_CREAT` in the mode of `mkfifo()` | `0744` holds where `O_CREAT` is octal `0100`, the generic Linux value used on x86, Arm and RISC-V, and with a umask that clears none of its bits, such as `022`; `mkfifo(3)` applies `mode & ~umask`, so a umask of `077` gives `0700`. Linux defines `O_CREAT` as `1 << 8` (octal `0400`, already in `0644`) on MIPS and PA-RISC, and as `1 << 9` (octal `01000`, the sticky bit) on SPARC and Alpha. | [`mkfifo(3)`](https://man7.org/linux/man-pages/man3/mkfifo.3.html) (man-pages 6.20, 2026-02-08, accessed 2026-12-29), and `include/uapi/asm-generic/fcntl.h` and `arch/{mips,parisc,sparc,alpha}/include/uapi/asm/fcntl.h` in the [Linux kernel source](https://github.com/torvalds/linux) (master branch, undated, accessed 2026-12-29). |
+| "Pipes and sockets are the most used IPC mechanisms" | The claim comes from the lecture with no data behind it. | Treat it as the lecture's view, or find a measurement of IPC use on a real system. |
+| An interactive shell forks one child per command and waits for both | The article describes it from general knowledge, not from a cited shell source. | Read the "Pipelines" section of the shell command language in the [POSIX specification](https://pubs.opengroup.org/onlinepubs/9799919799/), or the pipeline code of a shell such as dash. |
+| The background in "What you need to know first" | It was added from general knowledge during the 2026-12-29 update, not from the lecture. | Check it against the earlier articles of the series and the [`signal(7)`](https://man7.org/linux/man-pages/man7/signal.7.html) manual page. |
 
 ## References
 
@@ -353,3 +397,4 @@ The anonymous form suits parent-child and shell pipelines; the named form suits 
 
 - [OpenSSH Connection Multiplexing — ControlMaster, the Mux Protocol and Proxy Mode]({{site.url_complet}}/2026/08/27/openssh-connection-multiplexing-controlmaster/)
 - [How Fail2Ban Works — Architecture, Privilege Model and Residual Risk]({{site.url_complet}}/2026/09/03/fail2ban-architecture-privilege-model/)
+- [The OpenSSH Channel Layer — One Abstraction Behind Forwarding, X11, Agent Access and Tunnels]({{site.url_complet}}/2026/08/27/openssh-channel-layer/)

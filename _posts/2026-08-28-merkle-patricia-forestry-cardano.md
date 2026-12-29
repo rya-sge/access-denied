@@ -2,7 +2,7 @@
 layout: post
 title: "Merkle Patricia Forestry on Cardano — How It Differs From Other Merkle Trees"
 date:   2026-08-28
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
@@ -23,6 +23,17 @@ The name describes the construction. It is a Patricia trie, in the sense of a ra
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes Merkle trees and hash functions, and uses the following Cardano and Ethereum mechanisms without deriving them.
+
+- **Aiken and UPLC.** Aiken is a language for Cardano validators that compiles to Untyped Plutus Core (UPLC), the language the node executes. A validator's size, and the size a library adds to it, is counted in UPLC bytes; [Writing Cardano Smart Contracts with Aiken]({{site.url_complet}}/2026/07/16/aiken-smart-contracts-cardano/) covers the toolchain.
+- **Execution units.** Cardano charges script execution in two units, memory and CPU steps, and caps both per transaction. A transaction whose scripts exceed either cap fails validation, so the costs below are given as shares of those caps.
+- **Reference scripts.** A script can be stored once in a transaction output and referenced by later transactions instead of being included in each, which removes its bytes from their size.
+- **One output, one spender.** An output can be spent only once, so of two transactions spending the same output only one is accepted and the other must be rebuilt. [The Extended UTXO Model, and How It Differs from Bitcoin]({{site.url_complet}}/2026/07/16/eutxo-vs-bitcoin-utxo/) explains the model; the contention discussed under "Sharp edges" comes from this rule.
+- **RLP.** Ethereum's Recursive Length Prefix encoding serialises nested byte strings and lists. Ethereum's trie hashes each node over its RLP encoding, which is why its proofs carry framing bytes on top of the hashes.
+- **Redeemers in CBOR.** Datums and redeemers are Plutus data values serialised in CBOR, so a proof built off-chain has to be encoded to CBOR before it can be attached to a transaction.
 
 ## Why the eUTXO model asks for a different structure
 
@@ -398,11 +409,17 @@ The rest of the design follows from the eUTXO constraint. Keys are hashed into f
 
 Compared with a compressed sparse Merkle tree the byte counts are similar, and the argument for MPF is fewer proof steps and shallower traversal rather than smaller proofs. Compared with the Ethereum MPT it is derived from, the proof is about four times smaller for the same dataset. What it does not remove is the contention that comes with any single-root structure under eUTXO, where every write invalidates every outstanding proof.
 
+The diagram summarises these claims: each design choice on the left, what it gives in the middle, and, on the last row, the limit that the single root leaves in place.
+
+![Summary of Merkle Patricia Forestry design choices: a depth-4 Merkle root per branch cuts each proof level from 15 hashes to 4, hashed keys keep depth logarithmic, two node kinds replace three, a 32-byte on-chain root with including and excluding turns every operation into a comparison, and one root means every write invalidates every proof]({{site.url_complet}}/assets/article/blockchain/cardano/merkle-patricia-forestry-cardano-conclusion.png)
+
 ![Mindmap of Merkle Patricia Forestry covering the radix-16 trie structure, the forestry optimisation that merkleises 16 children into a depth-4 tree, the Branch/Fork/Leaf proof format, the including and excluding root pair, and the comparison with binary, sparse and Ethereum Merkle structures]({{site.url_complet}}/assets/article/blockchain/cardano/merkle-patricia-forestry-cardano.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the trie, its proofs and the on-chain library.
 
 | Term | Definition |
 |------|------------|
@@ -419,6 +436,8 @@ Compared with a compressed sparse Merkle tree the byte counts are similar, and t
 
 ### Invariants
 
+The properties below hold for every root and proof the on-chain library accepts, each with what enforces it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A root is always exactly 32 bytes. | `expect bytearray.length(root) == 32` in `from_root`, and the opaque type having no other public constructor. | A constructor taking an arbitrary byte array is exposed. |
@@ -430,6 +449,8 @@ Compared with a compressed sparse Merkle tree the byte counts are similar, and t
 | An insert only succeeds from the root that excludes the key. | `expect excluding(key, proof) == self.root` before computing the new root. | The pre-state check is dropped, allowing an insert over an existing key and a silent overwrite. |
 
 ### Integration Notes
+
+These behaviours affect anyone who builds a validator or an off-chain service on the two packages.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -490,7 +511,26 @@ Two things, in order:
 
 The second point is what makes concurrent writers hard under eUTXO. Two parties holding proofs against the same old root will race for the UTXO, and only one can win; the other must fetch the new root, regenerate its proof and rebuild the transaction.
 
+## Gaps
+
+The rows below list what the sources leave open, the estimates the article derives itself, and the background it states without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The 16 384-byte maximum transaction size has no cited source, and the execution-unit ceilings of about 14M memory units and 10G CPU steps are inferred from the README note that 140K and 100M are 1% of the mainnet maxima. | Cardano protocol parameters change through governance, and every percentage in the resource-cost table depends on them. | The current `maxTxSize` and `maxTxExecutionUnits` protocol parameters of Cardano mainnet, from a node or an explorer. [CIP-0009, Protocol Parameters (Shelley Era)](https://github.com/cardano-foundation/CIPs/blob/master/CIP-0009/README.md) (created 2021-01-29, accessed 2026-12-29) lists `maxTxSize` as 16384, the Shelley-era value, which does not show the current one. |
+| The proof sizes for the sparse Merkle tree (~640 B compressed) and for Ethereum's trie (~2.5 KB at five levels) are the article's own estimates from hash counts, not measurements. | The comparison table and the "factor of four" in the Conclusion rest on them. | A measured `eth_getProof` response for a trie of about a million entries, and the proof format of a compressed sparse Merkle tree implementation such as the one in [Dahlberg, Pulls and Peeters, ePrint 2016/683](https://eprint.iacr.org/2016/683.pdf). |
+| The README benchmark table, the source of the memory, CPU and proof-size figures, does not say how the tries were filled or which compiler and cost model produced the numbers. | A newer Aiken compiler or cost model can change the execution units. | The Performances section of the README at [the analysed commit](https://github.com/aiken-lang/merkle-patricia-forestry/tree/540dfdbf61f8697c548db460dee1beff78cadb19), and a rerun of the on-chain benchmarks at that commit. |
+| The Integration Notes ask to pair on-chain 2.1.0 with an off-chain package that generates the same proofs without naming the version; the off-chain changelog adds the `allowMissing` flag of `trie.prove`, which builds exclusion proofs, and the terminal-fork fix in v1.3.0. | An older off-chain package cannot produce the proofs `miss` needs. | `off-chain/CHANGELOG.md` and `on-chain/CHANGELOG.md` at [the analysed commit](https://github.com/aiken-lang/merkle-patricia-forestry/tree/540dfdbf61f8697c548db460dee1beff78cadb19). |
+| The soundness argument for the leaf parity tag is informal. A review against the code at the analysed commit found that the tagged encoding is unambiguous: the first byte, `0xFF` or `0x00`, gives the parity, the length then gives the number of nibbles, and the value digest is a fixed 32 bytes. Without the tag, an even suffix whose first nibble is 0 and the odd suffix one nibble shorter pack to the same bytes, for instance `0a` and `a` both to `0x0a`. That ambiguity is between leaf hashes at two depths; whether it would let two distinct tries share a root is not shown, because the parent branch hashes its prefix one nibble per byte and the proof fixes each cursor. Leaf and branch preimages carry no node-type tag either, and the review did not check that case. | It is the one place where the article claims a cryptographic property of the encoding, and the claim that two trie states would share a root goes further than the collision of two leaf encodings. | `suffix` and `combine` in [`on-chain/lib/aiken/merkle-patricia-forestry/helpers.ak`](https://github.com/aiken-lang/merkle-patricia-forestry/blob/540dfdbf61f8697c548db460dee1beff78cadb19/on-chain/lib/aiken/merkle-patricia-forestry/helpers.ak) and `Leaf.computeHash` and `Branch.computeHash` in [`off-chain/lib/trie.js`](https://github.com/aiken-lang/merkle-patricia-forestry/blob/540dfdbf61f8697c548db460dee1beff78cadb19/off-chain/lib/trie.js) (commit of 2026-06-25, accessed 2026-12-29). |
+| "Ethereum's state trie hashes keys for the same reason" is stated without a source for Ethereum's motivation. The go-ethereum client confirms it: its state trie hashes every key with keccak256, which "prevents calling code from creating long chains of nodes that increase the access time". | The FAQ uses it as support for MPF's choice, and a source should be cited in the FAQ itself. | The `StateTrie` doc comment in [go-ethereum `trie/secure_trie.go`](https://github.com/ethereum/go-ethereum/blob/8b8bb43a732d5d3441c646e62352d25bdaccb30f/trie/secure_trie.go) (commit of 2026-10-23, accessed 2026-12-29). |
+| The two wiki pages cited in References are not pinned to a revision. | A wiki page can change after the code it describes. | The page history of [Technical analysis](https://github.com/aiken-lang/merkle-patricia-forestry/wiki/Technical-analysis) and [Proof format](https://github.com/aiken-lang/merkle-patricia-forestry/wiki/Proof-format). |
+| The prerequisites (UPLC, execution units, reference scripts, single spending of an output, RLP, CBOR redeemers) are general background, not quoted from a cited source. | They frame the budget argument and should match the platform documentation. | The [Cardano developer portal](https://developers.cardano.org/docs/smart-contracts/) and the [Ethereum Merkle Patricia Trie](https://ethereum.org/en/developers/docs/data-structures-and-encoding/patricia-merkle-trie/) page for RLP. |
+
 ## References
+
+### Analyzed source
+
+- [aiken-lang/merkle-patricia-forestry](https://github.com/aiken-lang/merkle-patricia-forestry) — analyzed at commit [`540dfdbf61f8697c548db460dee1beff78cadb19`](https://github.com/aiken-lang/merkle-patricia-forestry/tree/540dfdbf61f8697c548db460dee1beff78cadb19), 2026-08-28. The commit carries no tag; it is after on-chain `v2.1.0` (2025-07-12) and off-chain `v1.3.1` (2025-07-12), the versions whose behaviour this article describes.
 
 ### Structures and background
 
@@ -512,10 +552,6 @@ The second point is what makes concurrent writers hard under eUTXO. Two parties 
 
 - [Aiken](https://aiken-lang.org) — the language and toolchain the on-chain package targets
 - [Cardano developer portal — smart contracts](https://developers.cardano.org/docs/smart-contracts/) — eUTXO validators, datums and redeemers
-
-### Analyzed source
-
-- [aiken-lang/merkle-patricia-forestry](https://github.com/aiken-lang/merkle-patricia-forestry) — analyzed at commit [`540dfdbf61f8697c548db460dee1beff78cadb19`](https://github.com/aiken-lang/merkle-patricia-forestry/tree/540dfdbf61f8697c548db460dee1beff78cadb19), 2026-08-28. The commit carries no tag; it is after on-chain `v2.1.0` (2025-07-12) and off-chain `v1.3.1` (2025-07-12), the versions whose behaviour this article describes.
 
 ### Related articles
 

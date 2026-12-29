@@ -2,7 +2,7 @@
 layout: post
 title: "Process States, Threads and the POSIX Threads Library"
 date:   2026-09-16
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux programmation
@@ -23,6 +23,17 @@ The second part refines the definition of a process. A process may contain sever
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article continues the previous one in the series and relies on a few C and processor notions that it uses without developing them.
+
+- **The PCB and the context switch.** The kernel records each process in a Process Control Block and switches the processor between processes by saving one PCB's registers and restoring another's, on an exit, a blocking call or a preemption. The [previous article]({{site.url_complet}}/2026/09/16/process-control-block-fork-exec-context-switch/) covers both; the states described here are the bookkeeping around those switches.
+- **Function pointers and `void *` in C.** A C function can receive another function as a pointer and call it later, which is how a thread is told what code to run. A `void *` is a pointer with no declared target type: any object pointer converts to it and back, so one parameter can carry a string, a structure or nothing.
+- **Stack frames and automatic storage.** A local variable lives in the frame its function pushed on the stack, and the frame disappears when the function returns. A pointer to such a variable is only usable while the frame exists, a point the example program depends on; the site's article on [C types, pointers and memory]({{site.url_complet}}/2026/12/29/c-types-pointers-memory-c11-to-c23/) covers storage durations.
+- **Load and store instructions.** On ARM, arithmetic works on registers only: a value in memory is loaded into a register, changed there, and stored back. The lost-update explanation at the end of the article rests on that three-step sequence.
+- **Undefined behaviour in C.** When a program breaks certain rules of the C standard, the standard places no requirement on what happens, and compilers optimise on the assumption that it does not occur. The article uses this to explain why an unsynchronised shared counter can go even more wrong than the instruction sequence suggests.
+- **Mutual exclusion.** A mutex is a lock that at most one thread holds at a time; a thread that wants it while another holds it waits. The article names it as the fix for the counter, and the site's article on [monitors with PcoSynchro]({{site.url_complet}}/2021/06/01/moniteurs-pcosynchro/) (in French) shows synchronisation built on it.
 
 ## States and transitions
 
@@ -287,17 +298,24 @@ The fix is to make the read-modify-write **atomic** with respect to the other th
 
 ## Conclusion
 
-A process moves through five states. It is created in New, waits for a processor in Ready, executes in Running, blocks in Waiting when it asks for something unavailable, and ends in Zombie until its parent reaps it. Preemption returns it from Running to Ready, a wake-up from Waiting to Ready, and only the scheduler moves it into Running. The kernel maintains one list of PCBs per state, with as many Running entries as processors.
+The lecture moves from the states of a process to the threads inside it, and ends on the problem that shared memory creates:
 
-A thread is one execution context of a process: its own program counter, registers, stack and state, recorded in a Thread Control Block, sharing the process's code, data, heap and open files. Every process starts with one thread that runs `main()`; the others are created from it. The POSIX threads API creates a thread with `pthread_create()` around a `void *(void *)` function, waits for it with `pthread_join()`, and ends it by returning from that function or calling `pthread_exit()`.
+- **Five states.** A process is created in New, waits for a processor in Ready, executes in Running, blocks in Waiting when it asks for something unavailable, and ends in Zombie until its parent reaps it. Preemption returns it from Running to Ready, a wake-up from Waiting to Ready, and only the scheduler moves it into Running. The kernel maintains one list of PCBs per state, with as many Running entries as processors.
+- **Threads.** A thread is one execution context of a process: its own program counter, registers, stack and state, recorded in a Thread Control Block, sharing the process's code, data, heap and open files. Every process starts with one thread that runs `main()`; the others are created from it.
+- **The POSIX threads API.** It creates a thread with `pthread_create()` around a `void *(void *)` function, waits for it with `pthread_join()`, and ends it by returning from that function or calling `pthread_exit()`.
+- **The lost updates.** The lecture's closing example shows two threads incrementing one global counter and printing totals between 108533 and 200000 across runs. The cause is that `count++` is a load, an add and a store, and an interleaving of two threads inside that window loses an update. Shared memory is what makes threads convenient; unsynchronised writes to it are a data race. A mutex around the increment or a C11 atomic counter removes it, and synchronisation is the subject of the lectures that follow.
 
-The lecture's closing example shows two threads incrementing one global counter and printing totals between 108533 and 200000 across runs. The cause is that `count++` is a load, an add and a store, and an interleaving of two threads inside that window loses an update. Shared memory is what makes threads convenient; unsynchronised writes to it are a data race, and removing them is the subject of the lectures that follow.
+The diagram below summarises the article: the state machine a process follows, what a thread keeps for itself and what it shares, and how sharing leads to the data race.
+
+![Summary diagram: a process goes from New to Ready, the scheduler moves it to Running, preemption returns it to Ready, a blocking request sends it to Waiting and a wake-up back to Ready, exit leads to Zombie until its parent reaps it; a thread keeps its own program counter, registers, stack and state in a TCB and shares the code, data, heap and open files of its process; the shared counter, incremented by a load, add and store in two threads, loses updates, which is a data race fixed by a mutex or an atomic]({{site.url_complet}}/assets/article/linux/sye-states-threads/2026-09-16-process-states-threads-posix-pthreads-conclusion.png)
 
 ![Mindmap of the lecture covering process states and transitions, the definition of a thread and its TCB, the POSIX threads API (pthread_create, pthread_join, pthread_exit) and the two-thread counter example that loses updates]({{site.url_complet}}/assets/article/linux/sye-states-threads/2026-09-16-process-states-threads-posix-pthreads.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for process states, threads and the counter example.
 
 | Term | Definition |
 |------|------------|
@@ -348,10 +366,30 @@ They play the same role one level apart. `waitpid()` lets a parent process block
 
 Returning from `main()` calls `exit()`, which terminates the whole process and every thread in it, so the worker is killed wherever it is. To let the workers finish, `main()` either calls `pthread_join()` on each of them before returning, or calls `pthread_exit()` itself, which ends the main thread only and keeps the process alive until the last thread terminates.
 
+## Gaps
+
+The lecture and the pages cited here leave the following points open, and the author should check them before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The source note and the POSIX section say the Subsystem for UNIX-based Applications (SUA) was removed "after Windows 8.1 and Server 2012 R2". Microsoft's lists give an earlier date: SUA was deprecated in Windows Server 2012 and removed in Windows Server 2012 R2, so Server 2012 is the last server release that ships it. The client side (Windows 8 and 8.1) was not checked. | Both passages correct the lecture on this point, and the removal came one release earlier than they state. | [Features Removed or Deprecated in Windows Server 2012 R2](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/dn303411%28v=ws.11%29) and [Features Removed or Deprecated in Windows Server 2012](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/hh831568%28v=ws.11%29), Microsoft Learn (both dated 2016-08-31, accessed 2026-12-29). |
+| The ARM sequence shown for `count++` is written by hand, not taken from a compiler's output for the lecture's program. | An optimising compiler may produce a different sequence, which the data-race paragraph itself anticipates. | A build of the example program with an ARM compiler at `-O0` and `-O2`, and its disassembly. |
+| The statement that a data race is undefined behaviour in C11 and later is not tied to a section of the standard. It is in section 5.1.2.4, paragraph 25 ("Any such data race results in undefined behavior"); section 6.5.2.4 makes `++` on an `_Atomic` object a read-modify-write with sequentially consistent ordering, which is why the C11 atomic counter of the Conclusion removes the race. | It is the basis of the claim that the compiler may keep `count` in a register for the whole loop. | [N1570](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf), the committee draft of ISO/IEC 9899:2011 (12 April 2011, accessed 2026-12-29), sections 5.1.2.4 and 6.5.2.4. |
+| The description of Linux tasks (one `task_struct` per thread, a process as tasks sharing `mm_struct`, `files_struct` and a thread-group ID) and of NPTL on top of `clone()` has no cited page. | It is how the article maps the lecture's PCB and TCB onto Linux. | The `CLONE_THREAD`, `CLONE_VM` and `CLONE_FILES` flags in the Linux clone(2) manual page, and [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html) on NPTL. |
+| The `ps` state letters quoted (`R`, `S`, `D`, `Z`) were not re-checked against the manual page, which may list other states. | A reader mapping the lecture's five states onto `ps` output needs the full list. | The `State` field in [proc_pid_status(5)](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html). |
+| The lecture's terminal capture elides some runs ("..."), so only five of the ten totals are shown, and the machine they ran on is not stated. | The range 108533 to 200000 given in the Conclusion comes from those five values. | The SYE lecture slides, and a rerun of the program on a stated multi-core machine. |
+| The prerequisites (function pointers and `void *`, stack frames, load and store instructions, undefined behaviour, mutexes) are general background, not taken from the lecture. | They frame the explanations of `pthread_create()` and of the lost updates. | The C standard and the Arm architecture documentation (no URL opened for this revision). |
+
 ## References
+
+### Source lecture and books
 
 - *SYE - S5 États et threads*, DR, FG, MZ, HEIG-VD, 2020 (source lecture)
 - [SO3 - Smart Object Oriented operating system](https://github.com/smartobjectoriented/so3), the teaching kernel used by the course
+- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014
+
+### Standards and manual pages
+
 - [The Open Group Base Specifications Issue 8, IEEE Std 1003.1-2024 (POSIX)](https://pubs.opengroup.org/onlinepubs/9799919799/), including the threads interfaces originally specified in IEEE Std 1003.1c-1995
 - [pthreads(7) - Linux manual page](https://man7.org/linux/man-pages/man7/pthreads.7.html)
 - [pthread_create(3) - Linux manual page](https://man7.org/linux/man-pages/man3/pthread_create.3.html)
@@ -359,9 +397,12 @@ Returning from `main()` calls `exit()`, which terminates the whole process and e
 - [pthread_exit(3) - Linux manual page](https://man7.org/linux/man-pages/man3/pthread_exit.3.html)
 - [pthread_mutex_lock(3p) - POSIX manual page](https://man7.org/linux/man-pages/man3/pthread_mutex_lock.3p.html)
 - [proc_pid_status(5) - Linux manual page](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html), the `State` field of a process
+
+### Tools
+
 - [Process Explorer - Sysinternals](https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer)
-- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014
 
 ### Related articles
 
 - [Les moniteurs avec PcoSynchro]({{site.url_complet}}/2021/06/01/moniteurs-pcosynchro/)
+- [C Types, Pointers and Memory - From C11 to C23]({{site.url_complet}}/2026/12/29/c-types-pointers-memory-c11-to-c23/)

@@ -2,7 +2,7 @@
 layout: post
 title: "MiCA Explained — Scope, Token Categories and Timeline of Regulation (EU) 2023/1114"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: regulation blockchain
@@ -24,6 +24,17 @@ Everything below is taken from the consolidated text of 9 January 2024, which fo
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the reader knows what a token, a stablecoin and a crypto exchange are; it relies on the following points of EU financial law without explaining them.
+
+- **Regulation versus directive.** An EU regulation applies as written in every Member State from its application date, while a directive sets objectives that each Member State transposes into its own law. MiCA is a regulation; MiFID II, which sets its boundary with securities law, is a directive.
+- **Passporting.** An authorisation granted in one Member State lets the firm operate in the others after a notification, without a second licence. The "one passport" of the introduction and the cross-border notification in the FAQ refer to this mechanism.
+- **Level 1 and Level 2 acts.** The Level 1 text, adopted by the Parliament and the Council, empowers the Commission to adopt Level 2 acts: delegated acts and technical standards drafted by EBA or ESMA. MiCA's thresholds and templates are largely left to those Level 2 acts.
+- **Financial instrument.** MiFID II defines it by a list that includes transferable securities, money-market instruments, units in collective investment undertakings and derivatives. A token that falls into that list is commonly called a security token, and it is governed by securities law rather than by MiCA.
+- **Electronic money.** Under Article 2(2) of the E-Money Directive, Directive 2009/110/EC, e-money is monetary value stored electronically as a claim on the issuer, issued on receipt of funds and accepted for payments by persons other than the issuer; Article 11 of the Directive adds that it is issued and redeemed at par value. MiCA's e-money token category and its Title IV rules build on that concept.
+- **Stabilisation mechanisms.** A stablecoin can hold a reserve of bank deposits and short-term securities, lock more crypto-assets as collateral than it issues, or adjust its supply by an algorithm. The article mentions these only to show that MiCA classifies a token by what it references, not by how it holds the reference.
+
 ## What MiCA sets out to do
 
 Article 1 states the object in one paragraph and then lists five things the Regulation lays down:
@@ -34,7 +45,7 @@ Article 1 states the object in one paragraph and then lists five things the Regu
 - **Protection of clients** of crypto-asset service providers.
 - **Market integrity**: measures against insider dealing, unlawful disclosure of inside information and market manipulation.
 
-Two design choices follow from that list and run through the whole text. The first is that MiCA regulates *activities and actors*, not the technology: a distributed ledger as such is not licensed, and a token that nobody offers, lists or services in the Union is not caught. The second is that MiCA is residual. It applies only where an existing regime does not, which is why the scope article spends more words on what is excluded than on what is included.
+Two design choices follow from that list and run through the whole text. The first is that MiCA regulates *activities and actors*, not the technology: a distributed ledger as such is not licensed, and a token that is not offered, listed or serviced in the Union is not caught. The second is that MiCA is residual. It applies only where an existing regime does not, which is why the scope article spends more words on what is excluded than on what is included.
 
 ## Scope
 
@@ -162,15 +173,21 @@ MiCA is a perimeter rule before it is anything else: it defines a crypto-asset b
 
 - **Scope is activity-based and residual.** Article 2 applies the Regulation to issuance, offers, admissions to trading and services in the Union, and removes financial instruments, deposits, funds, insurance, pensions and tokens that are unique and non-fungible.
 - **Three categories drive every obligation.** An e-money token references one official currency, an asset-referenced token references anything else that is meant to hold value, and every other crypto-asset falls into the residual class where utility tokens live.
-- **Roles, not entities, carry the duties.** Offeror, issuer, person seeking admission, CASP, holder and client are distinct, and the home Member State of each determines which national authority supervises it.
+- **Duties attach to roles.** Offeror, issuer, person seeking admission, CASP, holder and client are distinct, and the home Member State of each determines which national authority supervises it.
 - **The text maps to audiences.** Titles II, III–IV, V and VI–VII correspond to token offerors, stablecoin issuers, service providers and market participants, and this series follows that map.
 - **Application came in two steps.** Stablecoin rules from 30 June 2024, everything else from 30 December 2024, with a transitional period for existing CASPs that ends no later than 1 July 2026.
+
+The diagram summarises the path these claims trace: the perimeter test, the category of the token or the service, the title and its application date, then the role and the authority that supervises it.
+
+![Flow from the Article 2 exclusions to e-money token, asset-referenced token, other crypto-asset or CASP, each with its title and application date, then to the role and the home authority]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-explained-conclusion.png)
 
 ![Mindmap of MiCA covering its object, scope and exclusions, the three token categories, the actors, the structure of the nine titles and the application timeline]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-explained-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of Article 3 and the institutional vocabulary that the rest of the series uses without restating them.
 
 | Term | Definition |
 |------|------------|
@@ -191,6 +208,8 @@ MiCA is written as a set of conditions and obligations; the rows below transcrib
 
 #### Article 2 — Scope
 
+The first rows test the activity, the next ones the persons and assets that Article 2 removes from the scope.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 2(1) | The person issues, offers to the public, seeks admission to trading of, or provides services related to, crypto-assets in the Union. |
@@ -205,6 +224,8 @@ MiCA is written as a set of conditions and obligations; the rows below transcrib
 
 #### Article 3 — Classification
 
+These rows apply the Article 3 definitions in the order of the classification diagram.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 3(1)(5) | The asset is a digital representation of a value or right, transferable and storable electronically using DLT or similar technology. |
@@ -214,6 +235,8 @@ MiCA is written as a set of conditions and obligations; the rows below transcrib
 | ☐ | 3(1)(16) | The activity matches one of the ten listed crypto-asset services; if so, Title V applies to the provider. |
 
 #### Articles 143 and 149 — Application and transition
+
+The two application dates come first, then the transitional rules for actors that existed before them.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -259,6 +282,21 @@ Not immediately. Article 143(3) allows a CASP that provided its services in acco
 The token is a utility token in the residual category, so Title II is the relevant title. For the *offer to the public*, Article 4(3)(c) exempts utility tokens giving access to a good or service that exists or is in operation, so no white paper would be needed for the sale alone.
 
 But Article 4(4) removes every Title II exemption where the offeror makes known an intention to seek admission to trading, and Article 5 requires a white paper for admission to trading regardless of the exemptions in Article 4. Because the company lists the token, it needs a white paper under Article 6, notified under Article 8 and published under Article 9, and the exchange must not admit the token without one (Article 76(1)).
+
+## Gaps
+
+The article reads only the consolidated text of MiCA; the points below are left open by that text or were added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The section "What MiCA leaves for later" announces three subjects, then names four, and two of them are not the ones Article 142 lists. | Article 142(2) of the consolidated text lists at least (a) decentralised finance, (b) lending and borrowing of crypto-assets, (c) services associated with the transfer of e-money tokens, where not addressed in the review of Directive (EU) 2015/2366, and (d) unique and non-fungible crypto-assets. The environmental impact of consensus mechanisms is not in Article 142: it is point (y) of Article 140(2), the content of the Commission reports due by 30 June 2025 (interim) and 30 June 2027. Nor is that impact absent from the operative text: white papers must disclose it (Articles 6(1)(j), 19(1)(h) and 51(1)(g)) and CASPs must publish it (Article 66(5)). | Articles 6, 19, 51, 66, 140 and 142 of the [consolidated text of 9 January 2024](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09) (accessed 2026-12-29). The paragraph should name the four Article 142(2) topics, drop the environmental item or move it to Article 140(2)(y), and fix the count; neither diagram repeats the point. |
+| The narrow reading of the Article 2(3) exclusion (a large series or a fractionalised interest is not unique) is not in the wording of Article 2(3); it comes from recital 11, which the article does not cite. | Recital 11 says the fractional parts of a unique and non-fungible crypto-asset are not unique, that issuance in a large series or collection is an indicator of fungibility, and that a unique identifier alone is not enough; the reading is therefore correct, but its source is a recital, not the operative text. | Recitals 10 and 11 of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), 9 June 2023, accessed 2026-12-29. |
+| The article says ESMA had to issue guidelines on the qualification of crypto-assets as financial instruments by 30 December 2024 (Article 2(5)), not whether they were issued or what they say. | Those guidelines decide the first of the two sorting steps the article describes. | The guidelines on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The FAQ states that "several" Member States shortened or waived the Article 143(3) transitional period, with no source. | The claim holds: ESMA's list of the periods notified under Article 143(3) gives 18 months for most Member States but 12 months for Germany, Ireland, Lithuania, Austria and Slovakia, 9 months for Sweden, and 6 months for Latvia, Hungary, the Netherlands, Poland, Slovenia and Finland. A firm relying on 1 July 2026 in one of those twelve states was wrong. | ESMA, [List of grandfathering periods decided by Member States under Article 143 of MiCA](https://www.esma.europa.eu/sites/default/files/2024-12/List_of_MiCA_grandfathering_periods_art._143_3.pdf), undated (filed December 2024), accessed 2026-12-29; the list warns that some periods reflect national authorities' expectations and may change. |
+| The FAQ explains the earlier application of Titles III and IV by financial-stability concerns; Article 149 gives the dates but no reason. | The explanation is an inference: recital 5 names the financial-stability risk of stablecoins, but no recital ties it to the earlier date, and recital 119 justifies the deferred application only by the need to adopt Level 2 acts. | Recitals 5 and 119 of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), 9 June 2023, accessed 2026-12-29. |
+| The article says the thresholds and templates live in Level 2 acts but names none. | A reader cannot tell which delegated acts and technical standards were adopted, or when. | The technical standards listed by [ESMA](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica) and [EBA](https://www.eba.europa.eu/activities/single-rulebook/regulatory-activities/markets-crypto-assets-mica). |
+| The Commission reports due under Article 142 (30 December 2024) and Article 140 (interim, 30 June 2025) are past their deadlines; the article does not say whether they were published or proposed legislation. | A legislative proposal on DeFi, lending or non-fungible tokens would change the section on what MiCA leaves for later. EBA and ESMA sent their input to the Article 142 report, on DeFi and on lending, borrowing and staking, on 13 January 2025; whether the Commission's own report followed was not checked. | EBA and ESMA, [Joint report on recent developments in crypto-assets (Article 142 MiCAR)](https://www.eba.europa.eu/sites/default/files/2025-01/5fe168a2-e5a6-41a1-a1b4-87a35ecebb5c/Joint%20Report%20on%20recent%20developments%20in%20crypto-assets%20%28Art%20142%20MiCAR%29.pdf), EBA/Rep/2025/01, 13 January 2025, accessed 2026-12-29, and the Commission's publications on MiCA. |
+| The prerequisites (regulation versus directive, passporting, Level 1 and Level 2 acts, the MiFID II list of financial instruments, the E-Money Directive definition, stabilisation mechanisms) come from general knowledge, not from the cited texts. | They frame the body and should be correct. The e-money definition was checked against Article 2(2) and Article 11 of the Directive; recital 41 of MiCA confirms that the stabilisation mechanism, algorithmic included, does not change the category. | [Directive 2014/65/EU (MiFID II)](https://eur-lex.europa.eu/eli/dir/2014/65/oj), Annex I, Section C; [Directive 2009/110/EC](https://eur-lex.europa.eu/eli/dir/2009/110/oj), 16 September 2009, accessed 2026-12-29. |
 
 ## References
 

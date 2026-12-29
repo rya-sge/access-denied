@@ -2,7 +2,7 @@
 layout: post
 title: "Three ATT&CK Techniques Behind the Ransomware Endgame - Service Stop, Disable or Modify Tools, and Indicator Blocking"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -22,7 +22,18 @@ This article explains those three techniques with their definitions taken direct
 
 [TOC]
 
-## The three techniques at a glance
+## What you need to know first
+
+The article assumes the ATT&CK vocabulary of tactics and techniques (see the Key Terms annex) and basic Windows and Linux administration; the points below are the mechanisms one level down that the three techniques act on.
+
+- **ATT&CK releases and the STIX dataset.** MITRE publishes ATT&CK in numbered releases, and each release is also distributed as a machine-readable STIX 2.1 bundle in which techniques, groups, software and mitigations are objects joined by relationships such as `uses` and `mitigates`. The article pins each technique to a release because an ID can be revoked and replaced from one release to the next.
+- **Windows services and their registry configuration.** A Windows service is a background program started and stopped by the Service Control Manager, with its start type and binary path stored under `HKLM\SYSTEM\CurrentControlSet\Services`. An administrator can stop one with `sc stop` or `net stop`, and Service Stop and much of the tool tampering below act on exactly these controls.
+- **Kernel-mode drivers and EDR tamper protection.** Endpoint security products run part of their code as kernel-mode drivers and use it to protect their own processes, services and settings from being stopped, even by a local administrator. 64-bit Windows loads only signed kernel drivers, so an attacker who wants kernel access brings a legitimately signed driver with a known flaw.
+- **User-mode hooking by EDR agents.** Many EDR products also load a DLL into each new process to observe the API calls it makes. A process that refuses to load that DLL runs without that layer of monitoring, which is what the process-mitigation-policy abuse described under Disable or Modify Tools achieves.
+- **The telemetry pipeline.** Host events are produced by sources such as Event Tracing for Windows, the Windows Event Log (stored in `.evtx` files) or syslog on Unix, picked up by a local agent or forwarder, and shipped to a SIEM for correlation. Indicator Blocking can cut this pipeline at any of those points.
+- **AWS Organizations and service-linked roles.** AWS Organizations groups many AWS accounts under one management account, and an AWS service given trusted access can create service-linked roles (IAM roles the service itself assumes) in the member accounts. The `DisableAWSServiceAccess` call in the Service Stop section withdraws that access.
+
+## Overview of the three techniques
 
 Two of these techniques sit under the **Defense Evasion** tactic and one under **Impact**, but they serve one operational goal: remove the defender's ability to see, respond to, or recover from what happens next. The split is between blinding the defender (evasion) and denying the asset (impact).
 
@@ -56,6 +67,8 @@ Service Stop is dominated by ransomware and destructive operations. The groups a
 | Software | Olympic Destroyer (S0365), WannaCry (S0366), Ryuk (S0446), Maze (S0449), Conti (S0575), REvil (S0496), Netwalker (S0457), Ragnar Locker (S0481), RobbinHood (S0400), EKANS (S0605), AvosLocker (S1053) |
 
 ### Mitigations
+
+ATT&CK maps five mitigations to Service Stop; most of them limit who can stop a service or change its configuration.
 
 | Mitigation | ID | How it helps |
 |------------|----|--------------|
@@ -146,8 +159,8 @@ Anyone cross-referencing this article against the current ATT&CK website will fi
 
 A few points matter for anyone maintaining detections or mappings:
 
-- **The IDs are revoked, not deleted.** `T1562.001` and `T1562.006` remain in the dataset with a `revoked-by` pointer to `T1685`, so historical reports and mappings can still be resolved. They were live through v18.0.
-- **The concept is consolidated, not dropped.** The behaviours described above, killing tools, tampering with configuration, blocking telemetry, all fall under `T1685` now. Its own sub-techniques (`T1685.001` through `T1685.006`) reorganise the log-focused behaviours, covering Windows Event Log, cloud logs, the tool UI, the Linux audit system, and log clearing.
+- **Revoked IDs stay in the dataset.** `T1562.001` and `T1562.006` remain in the dataset with a `revoked-by` pointer to `T1685`, so historical reports and mappings can still be resolved. They were live through v18.0.
+- **The behaviours moved to T1685.** The behaviours described above, killing tools, tampering with configuration, blocking telemetry, all fall under `T1685` now. Its own sub-techniques (`T1685.001` through `T1685.006`) reorganise the log-focused behaviours, covering Windows Event Log, cloud logs, the tool UI, the Linux audit system, and log clearing.
 - **The tactic moved.** The old sub-techniques lived under Defense Evasion; `T1685` sits under the new Defense Impairment tactic, so a technique-to-tactic mapping needs updating, not just an ID swap.
 - **Service Stop is unaffected.** `T1489` remains a live Impact technique in v19.2.
 
@@ -155,15 +168,26 @@ When writing new detection content, map to `T1685`; when reading older threat in
 
 ## Conclusion
 
-Disable or Modify Tools, Indicator Blocking and Service Stop describe the three moves an attacker makes to clear the way before causing damage: blind the sensors, silence the record, and unlock the data. They are reported together in ransomware and destructive intrusions because they solve the same problem for the adversary, which is operating without being seen, stopped, or reversed.
+Disable or Modify Tools, Indicator Blocking and Service Stop describe the three moves an attacker makes to clear the way before causing damage.
 
-For a defender, the practical consequence is that endpoint tamper protection, off-host log forwarding, and offline backups are not three separate hygiene items but one connected line of defence, each covering the failure of the others. The ATT&CK v19 move of the Impair Defenses tree into `T1685` changes the identifiers and the tactic label, not the behaviour, so existing detections keep their value once their mappings are updated.
+- **One sequence, three moves.** Disable or Modify Tools blinds the sensors, Indicator Blocking silences the record and Service Stop unlocks the data; only after that does Data Destruction or Data Encrypted for Impact run.
+- **Reported together for one reason.** The three solve the same problem for the adversary: operating without being seen, stopped or reversed.
+- **Each surviving stage breaks the chain.** An EDR that cannot be killed, a log already shipped off-host, or a backup the attacker cannot stop leaves the impact detectable or recoverable.
+- **One connected line of defence.** Endpoint tamper protection, off-host log forwarding with alerting on missing events, and offline backups each cover the failure of the others, and restricting which accounts hold administrative rights raises the cost of every stage.
+- **The v19 change is a remapping.** Moving the Impair Defenses tree into `T1685`, under the new Defense Impairment tactic, changes the identifiers and the tactic label but leaves the behaviour as it was, so existing detections keep their value once their mappings are updated; `T1489` is unaffected.
+
+The diagram summarises the chain and the control that stops each stage.
+
+![Summary of the teardown chain: an administrative foothold leads to disabling tools, blocking telemetry and stopping services before data is destroyed or encrypted, with tamper protection, off-host forwarding and offline backups each breaking one stage and privilege restriction slowing all of them]({{site.url_complet}}/assets/article/securite/mitre-attack/2026-09-09-mitre-attack-service-stop-impair-defenses-conclusion.png)
+
 
 ![Mindmap of the three ATT&CK techniques covering Service Stop (T1489), Disable or Modify Tools (T1562.001) and Indicator Blocking (T1562.006), their sub-behaviours, the defensive controls against them, and the ATT&CK v19 change to T1685]({{site.url_complet}}/assets/article/securite/mitre-attack/2026-09-09-mitre-attack-disruption-evasion-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the ATT&CK and endpoint-security vocabulary the article uses without defining in the body.
 
 | Term | Definition |
 |------|------------|
@@ -220,13 +244,28 @@ Some tampering also produces its own event before the silence, such as Sysmon's 
 
 **Q: These IDs are marked revoked on the ATT&CK website. Are they still worth learning?**
 
-Yes. ATT&CK v19 revoked the `T1562` Impair Defenses tree and consolidated it into `T1685`, but the behaviours are unchanged and the revoked IDs remain in the dataset with a `revoked-by` pointer, so years of existing threat reports still reference `T1562.001` and `T1562.006`. Understanding them is necessary to read historical intelligence, and mapping them to `T1685` is a mechanical update once the concepts are clear. Service Stop (`T1489`) was not affected and remains current.
+Yes. ATT&CK v19 revoked the Impair Defenses tree (T1562) and consolidated it into T1685, but the behaviours are unchanged and the revoked IDs remain in the dataset with a pointer to their replacement, so years of existing threat reports still reference T1562.001 and T1562.006. Understanding them is necessary to read historical intelligence, and mapping them to T1685 is a mechanical update once the concepts are clear. Service Stop (T1489) was not affected and remains current.
 
 **Q: Which single control most reduces exposure to all three techniques?**
 
 No single control covers all three, which is the point of treating them as a chain. That said, restricting privilege has the broadest effect: all three normally require administrative rights to kill a protected tool, reconfigure logging, or stop a service, so limiting which accounts hold those rights raises the cost of every stage.
 
 It must be paired with off-host log forwarding and offline backups, because privilege restriction slows the teardown but does not by itself preserve visibility or enable recovery.
+
+## Gaps
+
+The technique data comes from the ATT&CK dataset at the releases named in the source note; the rows below are what that data, or this article's reading of it, leaves open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The prerequisites were added from general knowledge. Three were checked on 2026-12-29: Microsoft documents the `Start` and `ImagePath` values under `HKLM\SYSTEM\CurrentControlSet\Services`, requires signed kernel-mode drivers on 64-bit Windows, and AWS states that after `DisableAWSServiceAccess` the service can no longer create service-linked roles in new accounts. EDR DLL loading and the telemetry pipeline remain uncited. | They frame how the techniques work, and the article itself cites none of them. | Microsoft Learn, [HKLM\SYSTEM\CurrentControlSet\Services Registry Tree](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/hklm-system-currentcontrolset-services-registry-tree) and [Kernel-Mode Code Signing Policy](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) (undated, accessed 2026-12-29); AWS, [DisableAWSServiceAccess](https://docs.aws.amazon.com/organizations/latest/APIReference/API_DisableAWSServiceAccess.html) (undated, accessed 2026-12-29); for EDR hooking, a vendor's documentation of its user-mode sensor. |
+| The introduction says the three techniques are among the most commonly reported in ransomware and destructive-attack post-mortems, with no ranking or report cited. | It is the article's opening claim about prevalence, and nothing in the body measures it. | Cite a technique-frequency report, or soften the sentence to what the ATT&CK group and software tables show. |
+| The Service Stop section says ATT&CK treats offline backups as recovery rather than mitigation. ATT&CK has Data Backup (M1053) as a mitigation: in the v19.2 dataset, and on the current M1053 page, it is mapped to Data Destruction (T1485), Data Encrypted for Impact (T1486) and Inhibit System Recovery (T1490), among others, but not to Service Stop (T1489). | The sentence reads as a statement about ATT&CK's model, and the dataset does not support it in that form: backups are a mitigation of the impact that follows Service Stop, not of Service Stop itself. | [M1053 Data Backup](https://attack.mitre.org/mitigations/M1053) (last modified 10 December 2024, accessed 2026-12-29), and the Mitigations table of [T1489 Service Stop](https://attack.mitre.org/techniques/T1489) (last modified 11 September 2026, accessed 2026-12-29), which lists M1018, M1022, M1024, M1030 and M1060 only. |
+| The group and software tables do not say which release each list was read from. The Service Stop list matches v19.2. The two Impair Defenses lists can only come from v18.1 or earlier, the last releases in which T1562.001 and T1562.006 were live. The Disable or Modify Tools group list also names APT29 (G0016), whose link to T1562.001 was deprecated in v15 and is absent from v17.1 to v18.1, and its mitigation table leaves out Audit (M1047), the fifth mitigation v18.1 maps to T1562.001. | ATT&CK adds and removes attributions at each release, so an unlabelled list cannot be reproduced, and one group in it is no longer attributed. | Label each table with its release and re-read the `uses` and `mitigates` relationships in the v18.1 and v19.2 Enterprise STIX bundles, as published in the [mitre-attack/attack-stix-data](https://github.com/mitre-attack/attack-stix-data) repository (undated, accessed 2026-12-29). |
+| The article names Defense Evasion as the tactic of T1562.001 and T1562.006 and as an example tactic, without saying that ATT&CK v19 renamed it. Tactic TA0005 is now Stealth, and the new Defense Impairment tactic (TA0112) holds T1685. The label is right for the v18 objects the article describes. The source note and the v19 section say the two sub-techniques were live "through v18.0"; v18.1 still carried them unrevoked with the Defense Evasion tactic, and v19.0 revoked them. | A reader who takes these places as current ATT&CK will look for a tactic that no longer exists: the overview paragraph and table, the tactic-mapping figure, the opening sentences of the Disable or Modify Tools and Indicator Blocking sections, the Key Terms "Tactic" row, the first FAQ answer and the mindmap's two "Tactic: Defense Evasion" nodes. The v19 section's "The tactic moved" bullet says where T1685 went but not that Defense Evasion became Stealth. | [TA0005 Stealth](https://attack.mitre.org/tactics/TA0005) (last modified 12 May 2026, accessed 2026-12-29), [TA0112 Defense Impairment](https://attack.mitre.org/tactics/TA0112) (created 14 April 2026, accessed 2026-12-29), and the kill-chain phases of T1562.001 and T1562.006 in the v18.1 and v19.0 STIX bundles. |
+| The "How it helps" column of the mitigation tables is the article's paraphrase, not ATT&CK's text for the technique-mitigation pair. | A reader may take the paraphrase, for example Execution Prevention blocking vulnerable drivers, as ATT&CK's own wording. | Compare each row with the mitigation pages, starting with [M1038 Execution Prevention](https://attack.mitre.org/mitigations/M1038) and [M1054 Software Configuration](https://attack.mitre.org/mitigations/M1054). |
+| The detection advice names Sysmon Event ID 16 for a configuration change, with no Sysmon documentation cited. | Detection rules are written from event IDs, so the ID and its meaning need a primary source. | Check the event list in Microsoft's Sysinternals Sysmon documentation (no address recorded in this article). |
+| The References record no access date, while the ATT&CK pages they link change at every release (v19 revoked two of the three). | A reader cannot tell which release a linked page showed when the article was written. The site has served ATT&CK v20.2 since 13 October 2026, one release after the v19.2 the article pins; on 2026-12-29 the T1562.001 address redirects to T1685, which still sits under Defense Impairment, and T1489 lists the same five mitigations. | Re-read the [T1562.001](https://attack.mitre.org/techniques/T1562/001), [T1562.006](https://attack.mitre.org/techniques/T1562/006) and [T1685](https://attack.mitre.org/techniques/T1685) pages (T1685 last modified 11 September 2026, accessed 2026-12-29) and record the access date with the release shown; the release dates are on the [ATT&CK versions page](https://attack.mitre.org/resources/versions/) (undated, accessed 2026-12-29). |
 
 ## References
 

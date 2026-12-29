@@ -1,0 +1,44 @@
+@startuml
+title FRI explained simply: the parts of the game and what each one gives
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam activity {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  DiamondBackgroundColor #F3EEFB
+  DiamondBorderColor #7A5BB5
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+start
+floating note left
+  Why it works: two different short rules
+  almost never agree, so a list that is
+  far from every rule shows up in a few peeks
+end note
+:Seal the giant notebook
+(Merkle commitment);
+note right: makes every peek trustworthy
+:Ask a surprise question first
+(DEEP out-of-domain sample);
+note right: the Storyteller cannot switch rules
+:Division trick on each claimed value
+(quotienting);
+note right: "is this value right?" becomes "is this list clean?"
+:Blend the new lists with one roll
+(batching);
+note right: one closeness check instead of many
+repeat
+  :Fold the list in half with a new roll
+  (folding);
+repeat while (Still too long to read?) is (yes)
+-> no;
+:Read the short list in full;
+:Peek at a few lines, each with a receipt;
+note right: catches lists far from every rule, not a single smudge
+stop
+@enduml

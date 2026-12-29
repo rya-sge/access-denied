@@ -1,0 +1,43 @@
+@startuml
+title One channel abstraction, and what it buys
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+rectangle "struct Channel\nand one event loop" as CH
+
+package "A new kind of channel costs" as COST {
+  rectangle "a type string\non the wire" as TS
+  rectangle "a branch in the\ndispatch chain" as BR
+  rectangle "a listener state\nin the type list" as LS
+}
+
+package "Added on those terms" as ADDED {
+  rectangle "Unix-domain-socket\nforwarding" as UX
+  rectangle "Reverse SOCKS\nproxying" as RS
+}
+
+package "Shared by every channel" {
+  rectangle "Per-channel window" as WIN
+  rectangle "Half-close state machine" as HC
+}
+
+rectangle "A stalled forwarding does not\nfreeze the shell beside it" as R1
+rectangle "Output written just before\na process exits is not lost" as R2
+
+CH --> TS
+CH --> BR
+CH --> LS
+COST --> ADDED
+CH --> WIN
+CH --> HC
+WIN --> R1
+HC --> R2
+@enduml

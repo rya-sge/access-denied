@@ -1,0 +1,47 @@
+@startuml
+title Life of a PCB and the context switch
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+skinparam arrow {
+  Color #2E8B67
+}
+
+package "Process lifecycle" {
+  rectangle "fork()\nallocates the child's PCB\nin the parent's context" as fork
+  rectangle "Child\nfork() returns 0" as child
+  rectangle "Parent\nfork() returns the child's PID,\nthen blocks in waitpid()" as parent
+  rectangle "exec()\nnew binary image,\nsame PID and descriptors" as exec
+  rectangle "exit()\nstatus stored in the PCB\nprocess is a zombie" as exit
+  rectangle "waitpid()\nstatus delivered,\nPCB freed" as wait
+}
+
+package "Context switch" {
+  rectangle "Trigger\nexit, blocking or preemption\n(inside the kernel)" as trig
+  rectangle "Save outgoing registers\nand coprocessor state\nin its PCB" as save
+  rectangle "Restore incoming state\nfrom its PCB" as restore
+  rectangle "Switch the MMU\nto the new address space" as mmu
+  rectangle "Return to user mode\nat the new program counter" as ret
+  rectangle "Cost: small direct cost,\nlarge cache and TLB misses\n-> schedulers switch rarely" as cost
+}
+
+fork --> child
+fork --> parent
+child --> exec
+exec --> exit
+exit --> wait
+parent --> wait
+
+trig --> save
+save --> restore
+restore --> mmu
+mmu --> ret
+ret ..> cost
+@enduml

@@ -2,7 +2,7 @@
 layout: post
 title: "FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced"
 date:   2026-09-11
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
@@ -256,7 +256,7 @@ The advanced terms are where the constructions live: [quotienting](#quotienting)
 
 The same thirty terms regrouped by subject rather than by reading order show which entries are one idea seen at several levels: the decoding radii form one cluster, the proof models another, and the compiler tools a third.
 
-![Mindmap grouping FRI and proximity-proof vocabulary by theme, with codes and distance, decoding radii, proof models, commitments and compilation, evaluation proofs, and proximity testing branches]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-11-fri-proximity-proofs-glossary-themes.png)
+![Mindmap grouping FRI and proximity-proof vocabulary by theme, with codes and distance, Reed-Solomon setting, decoding radii, proof models, commitments and compilation, evaluation proofs, and proximity testing branches]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-11-fri-proximity-proofs-glossary-themes.png)
 
 ## Frequently Asked Questions
 
@@ -294,6 +294,19 @@ Since the Johnson bound is $$1 - \sqrt\rho$$, a proximity parameter chosen below
 
 Plain proximity would say each $$u_j$$ is individually within $$\delta$$ of some codeword, possibly disagreeing with it on different positions for different $$j$$. Correlated proximity says there is one set $$S$$ of at least $$(1-\delta)|L|$$ positions on which every $$u_j$$ matches its codeword. By linearity, every combination $$\sum_j r^j u_j$$ then matches a codeword on $$S$$ too, for every $$r$$, which is what produces the all-or-nothing gap in the fraction of good $$r$$.
 
+## Gaps
+
+The entries follow the lecture and the papers in the References. The rows below are statements that need a qualification, or a correction checked against the paper it comes from.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The Finite field and Evaluation domain entries say that FRI needs $$p - 1$$ divisible by the domain size and a domain of $$n$$-th roots of unity. | That holds for multiplicative FRI only. The FRI paper states its main theorem for additive cosets in binary fields and covers smooth multiplicative groups in a remark, and Circle STARKs fold over a circle domain whose size divides $$p + 1$$. | [Ben-Sasson, Bentov, Horesh and Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity*, ICALP 2018, Theorem 2 and the remark on smooth codes in Section 1.1.3](https://doi.org/10.4230/LIPIcs.ICALP.2018.14) (2018, accessed 2026-12-29); [Haböck, Levit and Papini, *Circle STARKs*, ePrint 2024/278, abstract](https://eprint.iacr.org/2024/278) (version of 17 December 2024, accessed 2026-12-29). |
+| The Finite field entry defines only prime fields. | Deployed FRI systems also work over binary fields and over extensions of small prime fields; S-two, for one, draws its challenges from a degree-4 extension of the 31-bit Mersenne field. | The preface and Section 2 of the [S-two whitepaper, ePrint 2026/532](https://eprint.iacr.org/2026/532) (version of 24 March 2026, accessed 2026-12-29). |
+| The BCS compiler entry says the theorem "requires" round-by-round soundness, following the lecture. | The BCS theorem is stated for state-restoration soundness. Round-by-round soundness, defined later, implies it with error at most $$T \cdot \max_i \varepsilon_i$$ for $$T$$ hash queries, so it is a sufficient condition and not the theorem's hypothesis. | Theorem 1.2 of [Ben-Sasson, Chiesa and Spooner, *Interactive Oracle Proofs*, ePrint 2016/116](https://eprint.iacr.org/2016/116) (version of 10 February 2016, accessed 2026-12-29); Section 6 and Claim 1 of [*ethSTARK Documentation*, version 1.2, ePrint 2021/582](https://eprint.iacr.org/2021/582) (July 2023, accessed 2026-12-29). |
+| The Proximity gap entry gives the error term only as linear or quadratic in $$n$$. | The exact term is $$n/q$$ below the unique decoding distance and $$(k+1)^2 / (2 \min(\eta, \sqrt\rho/20)^7 q)$$ up to the Johnson bound, with $$\eta = 1 - \sqrt\rho - \delta$$, so it also grows as $$\delta$$ nears the bound and shrinks with the field size $$q$$. | Theorem 1.2 of [Ben-Sasson, Carmon, Ishai, Kopparty and Saraf, *Proximity Gaps for Reed-Solomon Codes*, ePrint 2020/654](https://eprint.iacr.org/2020/654) (version of 3 July 2021, accessed 2026-12-29). |
+| The DEEP entry's bound $$\lvert\mathrm{List}\rvert^2 \cdot d / (\lvert\mathbb F\rvert - \lvert L\rvert)$$ counts every ordered pair of list members and $$d$$ agreement points. | Two distinct polynomials of degree below $$d$$ share at most $$d - 1$$ values and there are $$\binom{\lvert\mathrm{List}\rvert}{2}$$ pairs, so the bound is valid but about twice the tighter count. | The union-bound step in the DEEP section of the [companion article]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/), and [DEEP-FRI, ePrint 2019/336](https://eprint.iacr.org/2019/336) (version of 3 April 2019, accessed 2026-12-29). |
+| The Johnson bound entry calls the list size between $$1 - \sqrt\rho$$ and $$1 - \rho$$ an open problem for structured domains. | Part of that interval is settled. Close to $$1 - \rho$$, past the list-decoding capacity bound, every code has words with large lists, so the up-to-capacity conjectures used by FRI papers are false; and a September 2026 preprint, not yet peer reviewed, reports a list decoder that approaches list-decoding capacity for every evaluation set over prime fields. | [Crites and Stewart, *On Reed-Solomon Proximity Gaps Conjectures*, ePrint 2025/2046](https://eprint.iacr.org/2025/2046) (19 December 2025, accessed 2026-12-29); [Brakensiek, Chen, Putterman, Zhang and Zheng, *Algorithmic List Decoding of Reed-Solomon Codes up to Capacity*, arXiv:2609.08005](https://arxiv.org/abs/2609.08005) (7 September 2026, accessed 2026-12-29). |
+
 ## References
 
 ### Source lecture
@@ -320,4 +333,3 @@ Plain proximity would say each $$u_j$$ is individually within $$\delta$$ of some
 - [FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/)
 - [KZG Polynomial Commitments — The Terms and Formulas, From Beginner to Advanced]({{site.url_complet}}/2026/09/09/kzg-polynomial-commitments-glossary/)
 - [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)
-- [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)

@@ -1,0 +1,30 @@
+@startuml
+title Packable on Aztec: what N changes, how to lower it, and the two traps
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "A struct in an Aztec contract" as S
+rectangle "**Serialize / Deserialize**\nABI encoding, stays intrinsic" as ABI #FFFFFF
+rectangle "**Packable**\nstorage encoding, packs to N fields" as PK #FFFFFF
+rectangle "Public functions:\nN storage slots" as PUB
+rectangle "Private functions:\nN note-hash inputs" as PRIV
+rectangle "Derived:\none Field per member" as DER
+rectangle "Hand-written: powers of two or\nbit masks, at most 253 bits,\nchecked by a round-trip test" as HAND
+rectangle "**Trap 1**: arithmetic in a circuit\ncan cost more than the field it saves\n-> measure per context" as T1 #FDEEEE
+rectangle "**Trap 2**: a change of N moves\nevery later slot, invalidates notes\n-> ship only with a storage break" as T2 #FDEEEE
+
+S --> ABI : crosses the\ncontract boundary
+S --> PK : stored or noted
+PK --> PUB : N counts
+PK --> PRIV : N counts
+PK --> DER : default
+PK --> HAND : lowers N
+HAND --> T1
+HAND --> T2
+@enduml

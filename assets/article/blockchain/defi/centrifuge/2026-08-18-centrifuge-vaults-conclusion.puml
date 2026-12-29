@@ -1,0 +1,43 @@
+@startuml
+title Centrifuge vault: where each design choice sits, and what it protects
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #4A78B5
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+
+package "Spoke chain" {
+  component "Vault (adapter)\nERC-4626 / ERC-7540 surface\nholds no assets" as Vault
+  component "Pool escrow\ntotal + reserved" as Escrow
+  component "Claim\nceil debited, floor paid" as Claim
+}
+
+package "Hub chain" {
+  component "Epoch batch\nmanager approves a batch" as Epoch
+  component "Price at fulfilment\nsupplied by the pool manager" as Price
+}
+
+rectangle "preview* reverts,\nconvertToShares indicative" as P1
+rectangle "pending, issued and redeemed\ncapital not spent as free" as P2
+rectangle "REASON_DEPOSIT / REASON_REDEEM\nflows cannot unwind each other" as P3
+rectangle "sum of claims <= shares issued\nup to 1 wei per claim to investor" as P4
+
+Vault ..> Epoch : request message
+Epoch --> Price
+Price ..> Escrow : callback: issue, reserve
+Escrow --> Claim
+Price --> P1
+Escrow --> P2
+Escrow --> P3
+Claim --> P4
+@enduml

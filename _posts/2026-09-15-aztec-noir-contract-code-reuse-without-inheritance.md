@@ -2,7 +2,7 @@
 layout: post
 title: "Code Reuse in Aztec Contracts — Modules, Traits and Library Crates Instead of Inheritance"
 date:   2026-09-15
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -16,11 +16,23 @@ isMath: false
 
 A Solidity token that needs a pause switch writes `contract MyToken is ERC20, Pausable` and overrides one hook. An Aztec contract written in Noir cannot do that: the language has no inheritance, and the framework requires every entry point of a contract to be declared inside one `contract` block, in one file. The documentation says it plainly: "you cannot take a token contract and extend it to add minting functionality, or reuse it in a liquidity pool". A team that ships several variants of one token, say a full version and a lighter one without transfer lists, seems condemned to three copies of the same file.
 
-It is not. Noir has crates, modules, generics and traits, and the Aztec framework's own state variables are built with exactly those. This article works through what a contract module must keep for itself, what can move into a library crate, and how a trait does the job that `virtual` and `override` do in Solidity, using a generic restricted token with a pause flag and a freeze list as the running example. It ends with the two things a library still cannot share, and the one dependency trap that catches everyone once.
+It is not. Noir has crates, modules, generics and traits, and the Aztec framework's own state variables are built with exactly those. This article works through what a contract module must keep for itself, what can move into a library crate, and how a trait replaces Solidity's `virtual` and `override`, using a generic restricted token with a pause flag and a freeze list as the running example. It ends with the two things a library still cannot share, and the one dependency trap that catches everyone once.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes Solidity and the basic idea of a zero-knowledge proof; the points below are the Aztec and Noir mechanisms it uses without deriving them.
+
+- **Private and public functions.** An Aztec contract has private functions, executed and proved on the user's device, and public functions, executed by the sequencer. A private function can enqueue a call to a public function, which runs after the private phase; a public function cannot call a private one. [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) covers this execution model.
+- **Notes and nullifiers.** Private state is held as notes: the chain stores a hash of each note, and spending a note publishes a nullifier that marks it as consumed. Both are derived, among other inputs, from the storage slot of the state variable the note belongs to, which is why this article treats the slot layout as fixed.
+- **Circuits and gate counts.** A private function compiles to an arithmetic circuit, and the number of gates in that circuit sets the cost of proving it on the user's device. [Gates on Aztec]({{site.url_complet}}/2026/09/18/aztec-gate-count-optimization-private-functions/) measures that cost.
+- **Traits and generics.** A trait declares the methods a type must provide, and a generic function with a trait bound accepts any type that implements it. Noir follows Rust here and resolves each generic call to a concrete type at compile time.
+- **Crates and workspaces.** Nargo, Noir's build tool, organises code in crates, each described by a `Nargo.toml` whose `type` field says whether it is a library or a contract; a workspace groups several crates under one build.
+- **Attribute macros.** An attribute such as `#[aztec]` runs code at compile time that rewrites or extends the item it is attached to. Aztec.nr implements its attributes with Noir's `comptime` metaprogramming.
+- **Function selectors.** A call names its target function by a selector, a short value computed from the function's name and parameter types, so two functions with the same signature in different contracts share a selector.
 
 ## Why there is no inheritance
 
@@ -28,7 +40,9 @@ Two facts, one from the language and one from the framework, decide how every Az
 
 **Noir has no inheritance.** It is a Rust-like language: structs, `impl` blocks, traits, generics, modules and crates. There is no `is`, no `super`, no virtual dispatch. Code is shared the way Rust shares it, by calling functions and implementing traits, never by extending a type.
 
-**An Aztec contract is one module in one file.** The `#[aztec]` macro is applied to a `pub contract Name { … }` block. It walks the functions in that block and, for each `#[external(...)]` function, generates the wrapper that makes it callable: the code that builds the `PrivateContext` or `PublicContext` from the call inputs, checks initialization, hashes the arguments and returns the kernel inputs. It then computes the function selectors, builds the `Name::at(address)` interface other contracts use, and emits the artifact. It only looks inside the block. The [contract structure documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/contract_structure) states the limitation and its scope: all `#[external]` functions "must be defined directly inside the `contract` block, that is, in the same file", while "it is possible to define `#[internal]` and helper functions in `mod`s in other files".
+**An Aztec contract is one module in one file.** The `#[aztec]` macro is applied to the contract block (`pub contract Name { … }`). It walks the functions in that block and, for each external function, generates the wrapper that makes it callable: the code that builds the private or public execution context from the call inputs, checks initialization, hashes the arguments and returns the kernel inputs. It then computes the function selectors, builds the typed interface other contracts call through (`Name::at(address)`), and emits the artifact. It only looks inside the block.
+
+The [contract structure documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/contract_structure) states the limitation and its scope: all `#[external]` functions "must be defined directly inside the `contract` block, that is, in the same file", while "it is possible to define `#[internal]` and helper functions in `mod`s in other files".
 
 Together they rule out the Solidity pattern in both of its forms. You cannot inherit a base token because there is no inheritance, and you cannot import a base token's entry points because the macro would not see them. What remains is composition: the contract block declares its entry points, and everything those entry points *do* can live elsewhere.
 
@@ -38,7 +52,7 @@ Only four things belong to the contract module:
 
 - **Entry-point declarations and their attributes.** `#[external("private")]`, `#[external("public")]`, `#[external("utility")]`, and the modifiers stacked on them: `#[authorize_once("from", "nonce")]` for authwit checks, `#[only_self]` for functions only the contract may call, `#[view]`, `#[initializer]`. These are what the macro reads.
 - **The storage struct.** `#[storage] struct Storage<Context> { … }` declares the state variables, and the macro allocates storage slots to them in declaration order. The slot of a private state variable feeds every note hash and nullifier written under it, so the struct is not only a declaration but a commitment to a layout.
-- **Events.** `#[event] struct Transfer { … }` is a contract type. The macro also keeps a global registry of event selectors across the whole crate graph and refuses two events with the same signature — a fact that matters for dependencies, below.
+- **Events.** `#[event] struct Transfer { … }` is a contract type. The macro also keeps a global registry of event selectors across the whole crate graph and refuses two events with the same signature, a fact that matters for dependencies (see below).
 - **Calls that name the contract itself.** `self.enqueue_self.some_public_fn(args)` queues a public function of this contract from a private one, `self.internal.helper(args)` calls an inlined helper, and `self.emit(Event { … })` emits an event. The `enqueue_self` and `internal` objects are generated per contract.
 
 Everything else is ordinary Noir: the checks, the arithmetic, the note movements, the reads and writes through state variables. Ordinary Noir can be in a library crate.
@@ -47,7 +61,9 @@ Everything else is ordinary Noir: the checks, the arithmetic, the note movements
 
 ## Library crates and module structs
 
-A Noir crate declared with `type = "lib"` in its `Nargo.toml` can be depended on by any number of contract crates by path or by git tag. The Aztec framework itself is such a crate: `PublicMutable`, `PrivateSet`, `Map`, `DelayedPublicMutable` are structs in the `aztec` library, not language features. The pattern they follow is the one a project's own modules can follow.
+A Noir crate declared with `type = "lib"` in its `Nargo.toml` can be depended on by any number of contract crates by path or by git tag.
+
+The Aztec framework itself is such a crate: `PublicMutable`, `PrivateSet`, `Map`, `DelayedPublicMutable` are structs in the `aztec` library, not language features. The pattern they follow is the one a project's own modules can follow.
 
 A state variable is a struct holding a context and a storage slot, implementing the `StateVariable<N, Context>` trait, where `N` is the number of slots it occupies:
 
@@ -103,7 +119,7 @@ and the macro allocates the slots from the `N` of each field. Adding a module to
 
 ## Passing state to library functions
 
-Module structs give reuse of *state*; the same property gives reuse of *logic*. Because a state variable is a value, a library function can take it as an argument and operate on it without the library ever owning storage. The transfer chain of a restricted token — check both parties, spend the sender's notes, create the recipient's note — is a function of the balance set, the freeze list and three arguments:
+Module structs give reuse of *state*; the same property gives reuse of *logic*. Because a state variable is a value, a library function can take it as an argument and operate on it without the library ever owning storage. The transfer chain of a restricted token checks both parties, spends the sender's notes and creates the recipient's note; it is a function of the balance set, the freeze list and three arguments:
 
 ```rust
 use aztec::state_vars::Owned;
@@ -265,11 +281,11 @@ That claim is checkable rather than a matter of trust: `aztec profile gates ./ta
 
 There is a second kind of reuse, and it is easy to mistake for the first. A crate with `type = "contract"` can be a dependency too, and the [calling-contracts documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/calling_contracts) shows why: importing `Token` from the token crate gives `Token::at(address).transfer(to, amount)`, a typed call interface with the right selectors, to be used with `self.call`, `self.enqueue` or `self.view`.
 
-What that dependency does not give is the token's *implementation*. The entry points are inside the token's contract block; the importing contract can call them on a deployed instance, and can do nothing else with them. A "restricted token" that wraps a stock token by forwarding to it is a different contract at a different address, with its own notes, and the wrapped token's notes belong to the wrapper, not to the users — a design that breaks the ownership model the moment a user wants to spend. Contract dependencies are for *calling* contracts, not for extending them.
+What that dependency does not give is the token's *implementation*. The entry points are inside the token's contract block; the importing contract can call them on a deployed instance, and can do nothing else with them. A "restricted token" that wraps a stock token by forwarding to it is a different contract at a different address, with its own notes, and the wrapped token's notes belong to the wrapper, not to the users. That design breaks the ownership model the moment a user wants to spend. Contract dependencies are for *calling* contracts, not for extending them.
 
 Two traps come with contract dependencies, and both surface as confusing errors:
 
-- **Event selector collisions.** The `#[event]` macro registers every event signature it sees across the crate graph, and refuses a duplicate. A token that depends on another contract crate which declares the same `Transfer { from, to, amount }` — or the same `RoleGranted` — fails to compile with `Event selector collision detected`. The fix is to depend on an interface-only stub instead: a contract crate whose functions have the right signatures and empty bodies, no events, never deployed. Selectors depend only on names and parameter types, so a call made through the stub is dispatched to the real contract.
+- **Event selector collisions.** The `#[event]` macro registers every event signature it sees across the crate graph, and refuses a duplicate. A token that depends on another contract crate which declares the same `Transfer { from, to, amount }`, or the same `RoleGranted`, fails to compile with `Event selector collision detected`. The fix is to depend on an interface-only stub instead: a contract crate whose functions have the right signatures and empty bodies, no events, never deployed. Selectors depend only on names and parameter types, so a call made through the stub is dispatched to the real contract.
 - **Nested workspaces.** `nargo` resolves the outermost `[workspace]` above the current directory. A contract checked out as a submodule inside another Nargo workspace cannot be built in place: its packages are "not found" because the tool is looking at the parent's member list. Build it from a copy outside the tree.
 
 ## What still cannot be shared
@@ -306,25 +322,31 @@ event.deliver_to(to, MessageDelivery::onchain_constrained());
 event.deliver_to(auditor, MessageDelivery::onchain_constrained());
 ```
 
-Two consequences follow. The *policy* of who receives an event and in which mode is a contract decision that the reader of `main.nr` can see, which is where a privacy reviewer wants it: the recipients of a private event are exactly the parties who learn the transfer happened. And a variant that must not emit something — a light token with no auditor, for instance — simply omits the second `deliver_to`; the library did not decide that for it.
+Two consequences follow. The *policy* of who receives an event and in which mode is a contract decision that the reader of `main.nr` can see, which is where a privacy reviewer wants it: the recipients of a private event are exactly the parties who learn the transfer happened. And a variant that must not emit something (a light token with no auditor, for instance) simply omits the second `deliver_to`; the library did not decide that for it.
 
 ### The residue
 
 After the refactor, each variant still carries, per entry point, the declaration line, its attributes, the `enqueue_self` call and the event emission. On the token above that is roughly forty percent of what the entry points used to be, and all of it is declaration rather than rule. A test that reads each variant's selectors from its compiled interface and asserts the shared set is equal across variants turns "keep the files in step" from a review rule into a check.
 
-Two things could change this. The documentation itself says the single-file restriction is not permanent: "we expect to lift some of these restrictions sometime after the release of Noir 1.0". And Noir's `comptime` metaprogramming, which is how the `#[aztec]` macro generates its wrappers, selectors and interfaces today, could in principle stamp a set of entry points into a contract from a description — the framework already generates `interface()` and `enqueue_self` that way. A project-level macro of that kind is possible now and fragile now, because it would depend on macro internals that have changed with every framework release. Until the language moves, the trait-and-library shape above is the stable one.
+Two things could change this. The documentation itself says the single-file restriction is not permanent: "we expect to lift some of these restrictions sometime after the release of Noir 1.0". And Noir's `comptime` metaprogramming, which is how the `#[aztec]` macro generates its wrappers, selectors and interfaces today, could in principle stamp a set of entry points into a contract from a description; the framework already generates `interface()` and `enqueue_self` that way. A project-level macro of that kind is possible now and fragile now, because it would depend on macro internals that have changed with every framework release. Until the language moves, the trait-and-library shape above is the stable one.
 
 ## Conclusion
 
 Aztec contracts cannot inherit, and every entry point must sit in one contract block, but that constraint is narrower than "one file per token". The contract module owns four things: entry-point declarations with their attributes, the storage struct that fixes the slot layout, the event types, and the calls that name the contract itself.
 
-Everything those entry points do can live in a library crate, because Aztec's state variables are values that a function can take as arguments, and because a Noir trait with a generic bound does at compile time what `virtual` and `override` do in Solidity, monomorphised into the circuit at no cost. A token with two variants becomes one library holding the rules and two short contracts holding declarations plus one trait implementation each — with a gate profile that a diff can prove unchanged.
+Everything those entry points do can live in a library crate, because Aztec's state variables are values that a function can take as arguments, and because a Noir trait with a generic bound does at compile time what `virtual` and `override` do in Solidity, monomorphised into the circuit at no cost. A token with two variants becomes one library holding the rules and two short contracts holding declarations plus one trait implementation each, with a gate profile that a diff can prove unchanged.
+
+The diagram summarises what stays in the contract module, what moves to the library crate, and how the result is checked.
+
+![Flowchart: Noir's lack of inheritance and the macro's single contract block lead to composition; the contract module keeps declarations, storage, events and self-calls, the library holds the rules reached through state variables passed as values, a trait replaces virtual and override, and a gate-profile diff is the acceptance test for the result]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-15-aztec-code-reuse-conclusion.png)
 
 ![Mindmap of code reuse in Aztec contracts covering why there is no inheritance, what the contract module must own, library crates and module structs, traits instead of virtual methods, contract dependencies as interfaces only, and what still cannot be shared]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-15-aztec-code-reuse-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Noir and Aztec.nr terms the article relies on, from the contract block the macro reads to the event registry that constrains dependencies.
 
 | Term | Definition |
 |------|------------|
@@ -343,12 +365,16 @@ Everything those entry points do can live in a library crate, because Aztec's st
 
 #### Storage and layout
 
+Two checks protect the storage slots, which every private note hash depends on.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The `#[storage]` struct stays in each contract and library functions take state variables as arguments; no library-owned composite re-slots an existing private state variable. | Moving a private state variable's slot changes every note hash and nullifier derived from it; existing notes become unspendable. |
 | ☐ | New fields are appended after existing ones. | Inserting a field shifts the slots of everything declared after it and orphans public state. |
 
 #### Rules and variants
+
+Three checks keep the rules in one place, so that a variant cannot drift from the others unnoticed.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -357,6 +383,8 @@ Everything those entry points do can live in a library crate, because Aztec's st
 | ☐ | Each variant's `#[contract_library_method]` builds its screening value from its own storage in one place. | Two entry points passing different screening values apply different rules to the same operation. |
 
 #### Verification
+
+Three checks turn the refactor's claims into tests: unchanged circuits, a shared entry-point set and a clean build.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -390,6 +418,22 @@ A contract dependency gives you a call interface, not code, and it brings that c
 
 Because the module's private `impl` does not offer a read on a `PublicMutable`, and that is deliberate: a private function is proved against a past block and cannot know the current value. The type system enforces in the library what the protocol would refuse at proving time. The private entry point enqueues the contract's own `#[only_self]` public function, which reads the flag in the public phase, one of the four things that must stay in the contract block.
 
+## Gaps
+
+The points below are not settled by the article's sources, or rest on the analyzed repository rather than on a published document.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The byte-identical gate profile of forty-eight private circuits | The claim that the refactor is free at runtime rests on one run whose output is not published; the analysed repository records the result, not the numbers, in its [design note](https://github.com/CMTA/private-CMTAT-aztec/blob/f437cbeb15f71cb9e667ea893b594d31cc118678/doc/design/token-module.md) and `CHANGELOG.md` (commit of 2026-09-15, accessed 2026-12-29). The forty-eight are the 16 private functions of each of the repository's three token variants (`cmtat-aztec`, `cmtat-aztec-light`, `cmtat-aztec-debt`); the article's running example shows two `Screening` implementations because the debt variant screens like the base one. | Run `aztec profile gates ./target` before and after the library move at the analyzed commit of [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec/tree/f437cbeb15f71cb9e667ea893b594d31cc118678). |
+| The residue of "roughly forty percent" of each entry point | The figure is given without the line or token count behind it. | Count the entry-point lines before and after the refactor in the three token contracts' `src/main.nr` (`cmtat-aztec`, `cmtat-aztec-light`, `cmtat-aztec-debt`; the two `cmtat-aztec-auth*` contracts are authorization hooks) of [the analyzed repository](https://github.com/CMTA/private-CMTAT-aztec/tree/f437cbeb15f71cb9e667ea893b594d31cc118678). |
+| The Aztec.nr version the examples follow | Attribute names, `self.enqueue_self` and the event-delivery API have changed between releases, and the documentation pages cited are unversioned. | Compare the aztec-nr version pinned in the analyzed repository's `Nargo.toml` with the [contract structure documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/contract_structure) of that version. |
+| When the single-file restriction will be lifted | The documentation states an expectation tied to Noir 1.0, with no date or design. | Re-read the "Current Limitations" part of the [contract structure documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/contract_structure) and the Noir release notes (not linked here). |
+| The event selector registry and its `Event selector collision detected` error | The behaviour is described from builds; no line of the macro source is cited. | Find the registry check in the aztec-nr `#[event]` macro source (repository not linked in this article). |
+| Dispatch through an interface-only stub | A stub whose parameter types differ from the real contract's would compute a different selector, and the call would fail only at run time. | Check the selector computation in the aztec-nr macros and test one call through the stub against the deployed contract, using the [calling-contracts documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/calling_contracts). |
+| The gate cost of an `onchain_constrained` event delivery | The article calls it measurable but gives no figure, and the auditor copy doubles it. | Profile the transfer entry point with and without the second `deliver_to` using `aztec profile gates`. |
+| Nargo's resolution of the outermost workspace | The nested-workspace trap is described from experience, with no documentation cited. | Check the workspace rules in the Noir documentation (not linked here) and the [Aztec.nr dependencies page](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/dependencies). |
+| The background in "What you need to know first" | It was added from general knowledge during the 2026-12-29 update, not from the cited sources. | Check it against [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/), [Noir — Traits](https://noir-lang.org/docs/noir/concepts/traits) and [Noir — Generics](https://noir-lang.org/docs/noir/concepts/generics). |
+
 ## References
 
 ### Analyzed source
@@ -414,6 +458,5 @@ Because the module's private `impl` does not offer a read on a `PublicMutable`, 
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Reading Public State from a Private Function on Aztec — Why a Pause Flag Comes with a Delay]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/)
 - [Aztec Contract Standards — AIP-20, AIP-721, ARC-1155, ARC-403, AIP-4626 and the Escrow Standard]({{site.url_complet}}/2026/09/11/aztec-contract-standards-overview/)
-- [AIP-20, the Aztec Token Standard, Compared with ERC-20 and ERC-7984]({{site.url_complet}}/2026/09/11/aip-20-aztec-token-standard-vs-erc-20-erc-7984/)
 - [ERC-20 Implementation Comparison — OpenZeppelin, Solady, and Solarity Solidity Library]({{site.url_complet}}/2026/02/13/erc20-library-comparison-openzeppelin-solady-solarity/)
 - [Packing Small Values into One Field on Aztec — The Packable Trait, Its Cost and Its Traps]({{site.url_complet}}/2026/09/16/aztec-packable-storage-packing/)

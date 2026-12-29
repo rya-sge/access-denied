@@ -2,7 +2,7 @@
 layout: post
 title: "The SHA-3 Standard (FIPS 202) — A Second Family of Hash Functions"
 date:   2026-08-24
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography
@@ -21,6 +21,18 @@ This article covers why NIST ran the competition, what the standard specifies, h
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a cryptographic hash function is; the notions below are used without being derived.
+
+- **Preimage, second preimage and collision resistance.** A preimage attack finds an input for a given digest, a second-preimage attack finds a different input with the same digest as a given input, and a collision attack finds any two inputs with the same digest. For an ideal $$d$$-bit function the generic costs are about $$2^{d}$$, $$2^{d}$$ and $$2^{d/2}$$ (the birthday bound), which is how the article reads every security table.
+- **Bits of security.** A security strength of $$n$$ bits means the best known attack costs about $$2^{n}$$ operations. NIST policy states minimum strengths in these units, so a 112-bit and a 128-bit function sit at different policy levels.
+- **Compression function and Davies-Meyer.** A compression function maps a chaining value and a message block to a new chaining value of the same size. Davies-Meyer builds one from a block cipher by encrypting the chaining value under the message block as key and combining the result with the chaining value. The textbook form combines them with XOR; SHA-2 adds them word by word modulo $$2^{32}$$ or $$2^{64}$$, and is otherwise built this way.
+- **Permutation.** A permutation is a fixed, public, invertible map from a bit string to a bit string of the same length; it has no key and does not compress. A sponge gets its security from never revealing part of the state that the permutation mixes, not from the permutation being hard to invert.
+- **MAC and HMAC.** A message authentication code is a keyed checksum that only key holders can produce. HMAC computes `H((K0 ⊕ opad) || H((K0 ⊕ ipad) || m))`, where `K0` is the key padded, or first hashed, to the hash's block size, nesting two hash calls; the [HMAC article]({{site.url_complet}}/2024/11/27/hmac/) on this site covers it.
+- **Extendable-output function (XOF).** A function whose output length is chosen by the caller, so the same input can yield 32 bytes or 32,000. FIPS 202 defines two, and the [companion article on SHAKE128]({{site.url_complet}}/2026/08/24/shake128-extendable-output-function-fips-202/) covers them.
+- **Timing side channels.** Code whose running time or memory access pattern depends on secret data can leak that data to an attacker who measures it; lookup tables indexed by secret values and branches on secret values are the usual causes. Code free of both is called constant-time.
 
 ## Why NIST Ran a Hash Competition
 
@@ -179,15 +191,27 @@ Ethereum's opcode was in fact named `SHA3` for years before being renamed `KECCA
 
 ## Conclusion
 
-FIPS 202 standardizes a hash family built on a sponge over the `KECCAK-p[1600, 24]` permutation, alongside rather than in place of SHA-2. The four SHA3 hash functions match SHA-2's digest lengths, set their capacity at twice the digest length to reach the preimage resistance a random function of that size would offer, and gain two properties SHA-2 lacks: immunity to length extension, and second preimage resistance that does not decay with message length.
+FIPS 202 standardizes a hash family built on a sponge over the `KECCAK-p[1600, 24]` permutation, alongside rather than in place of SHA-2. What the article established about it:
 
-The cost is software speed on CPUs that accelerate SHA-256 and not Keccak, which is the main reason SHA-2 remains the default a decade after publication. The standard also draws its approval boundaries narrowly: the permutation is approved only inside an approved mode, and the two SHAKE functions are approved as XOFs and deliberately not as hash functions.
+- **A second family alongside SHA-2.** SHA-3 was chosen for a design unlike the Merkle-Damgård lineage of MD5, SHA-1 and SHA-2, so that a break in one family leaves the other standing; FIPS 180-4 was never withdrawn.
+- **Same digest lengths as SHA-2.** The four SHA3 hash functions output 224, 256, 384 or 512 bits, so either family can be substituted in a protocol that names a digest size.
+- **Capacity set by preimage resistance.** Each sets its capacity at twice the digest length to reach the $$2^{d}$$ preimage resistance a random function of that size would offer; collision resistance stays at $$2^{d/2}$$.
+- **Two properties SHA-2 lacks.** A sponge never emits its capacity, so length extension does not apply, and second preimage resistance does not decay with message length.
+- **The cost is software speed.** On CPUs that accelerate SHA-256 and not Keccak, SHA-3 is slower, which is the main reason SHA-2 remains the default a decade after publication; SHA3-512 is close to half the speed of SHA3-256.
+- **Narrow approval boundaries.** The permutation and the intermediate functions are approved only inside an approved mode, and the two SHAKE functions are approved as XOFs and deliberately not as hash functions.
+- **`keccak256` is not SHA3-256.** Ethereum kept the pre-standard padding, so the two give different digests for every input.
+
+The diagram below sets the shared permutation against what the standard builds on it, what it gains over SHA-2 and what it costs.
+
+![Summary of FIPS 202: the KECCAK-p permutation and sponge feed the four SHA3 hash functions and the two SHAKE XOFs, the hash functions gain no length extension and no second-preimage decay at the cost of software speed, and pre-standard Keccak stays apart]({{site.url_complet}}/assets/article/cryptographie/sha3/2026-08-24-sha3-standard-fips-202-conclusion.png)
 
 ![Mindmap of FIPS 202 covering the competition, the three specification layers, the four hash functions, the SHA-2 contrast, conformance rules and the keccak256 confusion]({{site.url_complet}}/assets/article/cryptographie/sha3/2026-08-24-sha3-standard-fips-202.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of the standard and of the hash-function background the article relies on.
 
 | Term | Definition |
 |------|------------|
@@ -204,7 +228,11 @@ The cost is software speed on CPUs that accelerate SHA-256 and not Keccak, which
 
 ### Security Implementation Checklist
 
+The checks below follow from the standard's approval rules and from the construction; each is paired with what goes wrong when it is skipped.
+
 #### Selection and approved use
+
+These checks decide which function to use and what may be claimed for it.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -215,6 +243,8 @@ The cost is software speed on CPUs that accelerate SHA-256 and not Keccak, which
 
 #### Construction and encoding
 
+These checks concern how an implementation turns a message into permutation input.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The `01` suffix is appended before padding, giving `0x06` as the first padding byte. | Omitting it computes original Keccak rather than SHA-3; the two disagree on every input. |
@@ -224,6 +254,8 @@ The cost is software speed on CPUs that accelerate SHA-256 and not Keccak, which
 | ☐ | Implementations are checked against vectors for multi-block, boundary-length and long messages, not only the empty string. | Errors confined to the absorbing loop survive a single-vector check. |
 
 #### Implementation hygiene
+
+These checks concern the code around the permutation and how it is named and tested.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -284,6 +316,20 @@ Three reasons compound.
 
 Where SHA-3 has become established is in new designs with no legacy: the post-quantum standards ML-KEM, ML-DSA and SLH-DSA all build on SHAKE, and hardware implementations benefit from Keccak's compact, parallel structure.
 
+## Gaps
+
+The article rests on FIPS 202 and the documents listed under References; the points below are claims it makes without a cited passage, or background added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The checklist says SHA3-224's 112-bit collision resistance is "below the 128-bit floor most current policy requires". The row overstates NIST's current rule: NIST IR 8547 (October 2026), section 4.1.3, says NIST's symmetric standards at the 112-bit level "will be disallowed in 2030", so they remain usable until then, and its Table 8 gives SHA-224 a 112-bit collision strength. The correct reading is that SHA3-224 is allowed today and on a schedule for retirement after 2030. | A reader making a compliance decision before 2031 would reject a function that NIST still allows. | [NIST IR 8547, Transition to Post-Quantum Cryptography Standards](https://doi.org/10.6028/NIST.IR.8547) (October 2026, accessed 2026-12-29); the retirement schedule for the 224-bit hash functions is proposed in the [SP 800-131A Rev. 3 initial public draft](https://csrc.nist.gov/pubs/sp/800/131/a/r3/ipd) (21 October 2024, accessed 2026-12-29), which is not final. |
+| The body and the FAQ say KMAC is "the construction NIST recommends" for keyed use of SHA-3. SP 800-185 specifies KMAC as an approved PRF and MAC (section 4.1) and lists the KMAC settings equivalent to AES-CMAC, HMAC-SHA256 and HMAC-SHA512 (section 8.4, Table 1), but no passage recommends it over HMAC-SHA3, which remains an approved MAC through FIPS 198-1 (July 2008, listed under References) with any approved hash. KMAC is one approved option, not the preferred one. | A reader choosing between HMAC-SHA3 and KMAC for a compliance claim may believe HMAC-SHA3 is discouraged. | [NIST SP 800-185](https://doi.org/10.6028/NIST.SP.800-185) (December 2016, accessed 2026-12-29), sections 4.1 and 8.4. |
+| The FAQ says ML-KEM, ML-DSA and SLH-DSA "all build on SHAKE". Only ML-DSA's internal functions use SHAKE alone: FIPS 203 section 4.1 instantiates ML-KEM's H with SHA3-256 and G with SHA3-512 beside SHAKE256 (J and PRF) and SHAKE128 (XOF); FIPS 204 section 3.7 uses SHAKE256 and SHAKE128, and lets HashML-DSA pre-hash with other approved hashes; FIPS 205 section 11 approves six SHAKE parameter sets and six built on SHA-2. The accurate statement is that all three build on FIPS 202 functions, and SLH-DSA can be used with SHA-2 alone. | A reader may conclude that a SHA-2-only module cannot offer any of the three. | [FIPS 203](https://doi.org/10.6028/NIST.FIPS.203) (August 2024, accessed 2026-12-29), [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) (August 2024, accessed 2026-12-29), [FIPS 205](https://doi.org/10.6028/NIST.FIPS.205) (August 2024, accessed 2026-12-29); the site's articles on [ML-KEM]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/) and [SLH-DSA]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/). |
+| The software and hardware speed comparisons (SHA-256 faster than SHA3-256 on CPUs, SHA-512 often faster than SHA-256 on 64-bit hardware, Keccak cheaper in hardware) carry no benchmark. | The speed gap depends on the CPU and on whether SHA or SHA-3 instructions are present, and it drives the adoption argument. | Measure with `openssl speed` on the target CPU, and read the hardware comparison in [NIST IR 7896](https://doi.org/10.6028/NIST.IR.7896). |
+| The competition figures (64 submissions, 51 in round one, 14 in round two, five finalists, selection on 2 October 2012) are not tied to a page of a source. | They are the most quotable numbers in the article. | Check them in [NIST IR 7896](https://doi.org/10.6028/NIST.IR.7896) and on the [SHA-3 competition page](https://csrc.nist.gov/projects/hash-functions/sha-3-project). |
+| The renaming of the EVM opcode from `SHA3` to `KECCAK256` is stated without a source or a date. | A reader checking an old client or an old Solidity version needs to know when the name changed. | Check the opcode name in the Ethereum Yellow Paper and the execution specifications; no URL is cited in the article. |
+| The prerequisites recall the generic attack costs, bits of security, Davies-Meyer, permutations, HMAC, XOFs and timing side channels from general knowledge. | They frame how the reader reads the security tables, and the article's sources are not cited for them. | Check them against [FIPS 202](https://doi.org/10.6028/NIST.FIPS.202) section A.1 and [FIPS 198-1](https://doi.org/10.6028/NIST.FIPS.198-1). |
+
 ## References
 
 ### Standards
@@ -309,3 +355,4 @@ Where SHA-3 has become established is in new designs with no legacy: the post-qu
 - [SHAKE128 — The Extendable-Output Function of the SHA-3 Standard (FIPS 202)]({{site.url_complet}}/2026/08/24/shake128-extendable-output-function-fips-202/)
 - [HMAC - Hash-Based Message Authentication Code]({{site.url_complet}}/2024/11/27/hmac/)
 - [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
+- [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)

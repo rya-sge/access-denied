@@ -1,0 +1,40 @@
+@startuml
+title What a verified sshsig signature establishes
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam activity {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam activityDiamond {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+skinparam note {
+  BackgroundColor #F7FBF9
+  BorderColor #2E8B67
+}
+
+start
+:File hashed once;\nthe signed pre-image holds the digest,\nnot the content;
+:Version and public key:\nin the blob, outside the signed data;
+if (Namespace equal to the expected one?) then (no)
+  :Invalid signature:\ncross-protocol replay refused;<<#FDEEEE>>
+  stop
+endif
+if (Hash algorithm the same and in sha256, sha512?) then (no)
+  :Invalid signature:\ndigest substitution refused;<<#FDEEEE>>
+  stop
+endif
+if (Signature valid over the pre-image?) then (no)
+  :Invalid signature;<<#FDEEEE>>
+  stop
+endif
+:check-novalidate ends here:\nwell formed, signer not trusted yet;
+if (allowed_signers: identity from -I\nmatches the principals of this key or CA?) then (no)
+  :Not authorised;<<#FDEEEE>>
+  stop
+endif
+:verify: an authorised party signed this,\nfor this purpose;
+stop
+@enduml

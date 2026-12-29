@@ -2,7 +2,7 @@
 layout: post
 title: "Ephemeral Keys on Aztec — Encrypting to an Address, the Curve Behind It, and What a Quantum Computer Would Break"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP cryptography aztec
@@ -22,12 +22,23 @@ This article follows an ephemeral key from the random field it starts as to the 
 
 [TOC]
 
+## What you need to know first
+
+The article assumes public-key encryption and hash functions are familiar; the points below are the more specific mechanisms it relies on without deriving them.
+
+- **Elliptic-curve discrete logarithm and Diffie-Hellman.** A public key is a scalar multiple `sk · G` of a fixed generator point, and recovering `sk` from it is the discrete-logarithm problem, believed hard for classical computers. In a Diffie-Hellman exchange each party multiplies the other's public key by its own secret and both obtain the same point; the whole construction below is one such exchange.
+- **ECIES-style hybrid encryption.** To encrypt to a public key, a sender draws a one-time key pair, runs Diffie-Hellman against the recipient's key, derives a symmetric key from the shared point and sends the one-time public key with the ciphertext. [Chiffrement hybride sur les courbes elliptiques avec ECIES]({{site.url_complet}}/2022/04/22/elliptic-curve-integrated-encryption-scheme-ecies/) (in French) covers the scheme that Aztec's message encryption follows.
+- **Arithmetic circuits over a prime field.** A SNARK proves a statement written as constraints over the scalar field of the proof system's curve, here the pairing-friendly curve BN254. Arithmetic in any other field must be emulated with many constraints, and that cost decides the choice of curve in the second section.
+- **Poseidon2.** A hash function built from field additions and multiplications so that it costs few constraints inside a circuit; Aztec uses it for key derivation, masks, tags and note hashes. The site's [Poseidon Hash Function - Overview]({{site.url_complet}}/2025/05/27/poseidon-hash-function-overview/) describes the original Poseidon design.
+- **AES in CBC mode.** CBC XORs each plaintext block with the previous ciphertext block, the first with an initialisation vector (IV), before encrypting it, and PKCS#7 padding fills the last block. Without a MAC the mode is malleable: flipping a bit of a ciphertext block flips the same bit of the next plaintext block, while the edited block itself decrypts to unpredictable bytes. [Le mode opératoire CBC]({{site.url_complet}}/2022/02/27/cipher-block-chaining-cbc/) (in French) describes the mode.
+- **Shor's and Grover's algorithms.** On a large fault-tolerant quantum computer, Shor's algorithm computes discrete logarithms in polynomial time, which breaks every elliptic-curve key. Grover's algorithm only gives a square-root speed-up on brute-force search, roughly halving the bit security of a symmetric key or a preimage search; [Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/) covers it.
+
 ## Why a fresh key per message
 
 Three requirements decide the design, and each rules out a simpler option.
 
 - **The sender knows only an address.** A recipient may never have transacted with the sender, and the protocol's tagging system reaches recipients the sender has not registered. So the recipient's encryption key must be derivable from its address alone. Aztec arranges that by making the address itself the x-coordinate of an elliptic-curve point, as the next sections show.
-- **Two messages to one recipient must not look related.** If the sender used a static key of its own, the ciphertexts would carry a fixed sender public key, and an observer could group every message from that sender. With a fresh ephemeral key the only public value in the ciphertext is a point nobody has seen before.
+- **Two messages to one recipient must not look related.** If the sender used a static key of its own, the ciphertexts would carry a fixed sender public key, and an observer could group every message from that sender. With a fresh ephemeral key the only public value in the ciphertext is a point used for this one message.
 - **The sender's long-term keys must not protect the message.** A private function runs on the sender's device and is proved; the framework wants encryption that depends on nothing the sender holds durably, so that a later compromise of the sender's wallet reveals nothing about messages already sent. The ephemeral secret is used once and discarded.
 
 The pattern is ephemeral-static Diffie-Hellman, and the shared secret is symmetric by construction: the sender computes `eph_sk × RecipientPoint`, the recipient computes `recipient_secret × eph_pk`, and both land on the same point because `eph_sk × recipient_secret × G` is the same whichever scalar is applied first.
@@ -62,7 +73,9 @@ This is what lets a sender encrypt to an address it has never seen before. There
 
 ## Encrypting one message, step by step
 
-The framework's message encryption is the `AES128` implementation of the `MessageEncryption` trait (`aztec/src/messages/encryption/aes128.nr` in aztec-nr v5.2.0). Every private note, partial-note announcement and private event goes through it. The input is up to 12 `Field`s of plaintext, the recipient's address and the contract address; the output is always exactly 15 `Field`s.
+The framework encrypts every private note, partial-note announcement and private event with one AES-128 construction. Its input is up to 12 fields of plaintext, the recipient's address and the contract address; its output is always exactly 15 fields.
+
+Implementation: the `AES128` implementation of the `MessageEncryption` trait, `aztec/src/messages/encryption/aes128.nr` in aztec-nr v5.2.0.
 
 ![Sequence of encrypting one note: the sender draws an ephemeral Grumpkin key pair with positive y, computes the ECDH point against the recipient's address point, silos it to the contract with Poseidon2, derives two AES-128 key and IV pairs, encrypts body and header in CBC mode, packs the bytes into fields, masks them, prepends eph_pk.x and pads with random fields; the recipient reverses it from eph_pk.x and its address secret]({{site.url_complet}}/assets/article/blockchain/aztec/aztec-ephemeral-key-encryption-sequence.png)
 
@@ -145,11 +158,17 @@ An ephemeral key on Aztec is a one-shot Grumpkin key pair, drawn from the client
 - **Handshakes use it too.** A non-interactive handshake spends a second ephemeral key for the tag secret, protected against recipient forgery by `k = H(eph_pk, recipient_point)`, and a third to announce it; an interactive handshake keeps the key off chain.
 - **Not post-quantum.** ECDH on Grumpkin falls to Shor, and because every ciphertext is on the ledger with its `eph_pk.x`, all past onchain notes become readable the day such a machine exists; commitments and nullifiers hold, proof soundness does not. A hybrid KEM would need a larger log frame, a KEM key in the address and an in-circuit encapsulation.
 
+The diagram summarises how these claims connect: the chain from an address to the 15-field ciphertext, the handshake that reuses the same mechanism, and what a quantum attacker breaks and what it leaves standing.
+
+![Flow from the address point and a fresh Grumpkin key to S, AES-128-CBC and a 15-field frame, with Shor breaking the ECDH so onchain logs become readable while commitments hold]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-ephemeral-keys-conclusion.png)
+
 ![Mindmap of Aztec ephemeral keys covering why a fresh key per message, the Grumpkin curve embedded in BN254, the address as a public key, the AES-128 message construction, the handshake uses, and the post-quantum assessment layer by layer]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-17-aztec-ephemeral-keys-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the keys, points and secrets the article names, with the formula behind each.
 
 | Term | Definition |
 |------|------------|
@@ -170,6 +189,8 @@ For a wallet or PXE holding the recipient side, and for anyone implementing the 
 
 #### Keys and curve
 
+These checks cover how the ephemeral key and the recipient's point are produced and where the secrets stay.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The ephemeral secret comes from the CSPRNG-backed `random()` oracle, fresh per message, never derived from message content or reused across messages. | A reused or predictable `eph_sk` links messages and, if guessed, decrypts them. |
@@ -180,6 +201,8 @@ For a wallet or PXE holding the recipient side, and for anyone implementing the 
 
 #### Symmetric layer and framing
 
+These checks cover the key derivation, the ciphertext frame and how a recipient handles a log that is not its own.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The raw ECDH point is siloed with the contract address before any key derivation. | One key across contracts lets a message encrypted in one application be read in another. |
@@ -189,6 +212,8 @@ For a wallet or PXE holding the recipient side, and for anyone implementing the 
 | ☐ | A decrypted note is accepted only if its recomputed hash matches a leaf of the transaction's note hash tree. | Without the tree check, a forged or tampered ciphertext (there is no MAC) could plant a fake note. |
 
 #### Long-horizon data
+
+These checks apply to data whose confidentiality must last longer than the discrete-logarithm problem stays hard.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -248,6 +273,21 @@ For the message layer, in a hybrid with ECDH, yes, and three costs follow:
 
 It would also leave discovery tags, proof soundness and account signatures where they are; the message layer is one of several rows in the table.
 
+## Gaps
+
+The sources read for this article leave the following points open, or the article states them without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The post-quantum rows for proofs and account authorisation (Honk soundness, Schnorr and ECDSA broken) come from general knowledge of pairing-based SNARKs and elliptic-curve signatures, not from an Aztec source. | Two rows of the layer table rest on them. | A published analysis of pairing-based SNARK soundness against a quantum prover, and any Aztec statement on its proof system; none was read. |
+| The Grover figures (about 2^64 for AES-128, 2^127 for a Poseidon2 preimage) are the generic square-root bound, with no cited source and no account of the practical cost of running Grover. | A reader may take them as precise attack costs. | [Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/) and the cost estimates it cites. |
+| "The framework's own documentation does not claim post-quantum security anywhere" is a negative statement based on the pages read for version 5.2.0. | A later page, forum post or roadmap could state a plan. | Search the Aztec documentation and the Aztec forum for "post-quantum"; start from the [Keys](https://docs.aztec.network/developers/docs/foundational-topics/accounts/keys) page. |
+| The use of Poseidon2 as the key-derivation hash rests on the framework's own argument from Krawczyk's lemma, which models the hash as a random oracle; no independent analysis of Poseidon2 in that role was read. | The AES keys of every message depend on it. | [H. Krawczyk, IACR ePrint 2010/264](https://eprint.iacr.org/2010/264) and the Poseidon2 paper (not opened, no URL recorded here). |
+| The construction is described at aztec-nr and aztec-packages v5.2.0: the 15-field frame, the 16-field private log and the handshake registry may change in later releases. | The step-by-step description and the post-quantum frame-size comparison would then be out of date. | `aztec/src/messages/encryption/aes128.nr` and `constants.nr` (`PRIVATE_LOG_SIZE_IN_FIELDS`) at the latest [aztec-nr](https://github.com/AztecProtocol/aztec-nr) and [aztec-packages](https://github.com/AztecProtocol/aztec-packages) tags. |
+| The in-circuit cost of ML-KEM encapsulation is described qualitatively ("an expensive gadget"), with no constraint count or benchmark. | The argument for why a post-quantum version does not exist yet is not quantified. | A Noir or Barretenberg implementation of ML-KEM with gate counts, if one exists; none was read. |
+| The size difference `q − r` of about 2^127 and Grumpkin's group order `q` are stated without a cited parameter source. | They support the `EmbeddedCurveScalar { lo, hi }` explanation. | The BN254 and Grumpkin parameters in the Noir standard library or the Barretenberg source. |
+| The prerequisites recall background from general knowledge (the discrete-logarithm problem, ECIES, circuit emulation cost, CBC malleability, Shor and Grover), not from the article's sources. | It is outside what the cited sources establish. | A standard reference for each, such as SEC 1 for ECIES and NIST SP 800-38A for CBC (not opened here). |
+
 ## References
 
 ### Aztec documentation
@@ -270,13 +310,10 @@ It would also leave discovery tags, proof soundness and account signatures where
 - [AztecProtocol/aztec-packages](https://github.com/AztecProtocol/aztec-packages) — analyzed at tag [v5.2.0](https://github.com/AztecProtocol/aztec-packages/tree/v5.2.0), commit [`49a592109ec4f18d79212b43d621891aaf36f7b6`](https://github.com/AztecProtocol/aztec-packages/tree/49a592109ec4f18d79212b43d621891aaf36f7b6), 2026-09-17: `noir-projects/noir-protocol-circuits/crates/types/src/address/aztec_address.nr` (`to_address_point`, address computation), `constants.nr` (`PRIVATE_LOG_SIZE_IN_FIELDS = 16`), `noir-projects/noir-contracts/contracts/standard/handshake_registry_contract/src/main.nr`; the `@aztec/stdlib` (`computeAddressSecret`) and `@aztec/pxe` (`getSharedSecrets`) packages at 5.2.0
 
 ### Related articles
-- [A Test That Could Never Pass — An Aztec End-to-End Failure Three Layers from Its Cause]({{site.url_complet}}/2026/09/23/aztec-e2e-test-failure-three-layers/)
 
-- [Building a Wallet for Aztec — What a MetaMask for a Private Chain Has to Contain]({{site.url_complet}}/2026/09/17/building-an-aztec-wallet-pxe-proving-accounts/)
+- [Is Aztec's Note Encryption Constrained? AES-128, the Three Delivery Modes and What Each One Proves]({{site.url_complet}}/2026/09/30/aztec-note-encryption-constrained-aes128/)
 - [Randomness on Aztec — One Oracle, Four Uses, and Why the Circuit Never Checks It]({{site.url_complet}}/2026/09/17/aztec-randomness-notes-oracle-unconstrained/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
-- [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/)
 - [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
-- [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
 - [Chiffrement hybride sur les courbes elliptiques avec ECIES]({{site.url_complet}}/2022/04/22/elliptic-curve-integrated-encryption-scheme-ecies/)
 - [Post-Quantum Cryptography on Blockchains — Where Bitcoin, Ethereum, Solana and Others Stand in 2026]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-blockchains/)

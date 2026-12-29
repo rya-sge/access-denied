@@ -1,0 +1,42 @@
+@startuml
+title UpgradableMSCA: who decides what, the guard rails, and what to keep in view
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam packageBackgroundColor #F7FAFF
+skinparam packageBorderColor #4A78B5
+skinparam componentBackgroundColor #EEF5FF
+skinparam componentBorderColor #4A78B5
+skinparam ArrowColor #4A78B5
+
+package "Where decisions are made" {
+  component "UpgradableMSCA:\nidentifier, initialiser,\ntoken callbacks, upgrade path\n(authorised by account policy)" as ACC
+  component "BaseMSCA:\nnames a validation, matches it\nto a selector, wraps hooks" as BASE
+  component "Modules:\ndecide what a\nsignature means" as MOD
+  ACC --> BASE : inherits
+  BASE --> MOD : calls
+}
+
+package "Guard rails and what they prevent" {
+  component "Post-hook list copied\nbefore any pre-hook" as R1
+  component "A pre-hook cannot change\nwhich post-hooks fire" as P1
+  component "execute self-calls banned,\nexecuteBatch self-calls flattened" as R2
+  component "No route from a narrow\nsession key to full control" as P2
+  component "Hook time ranges intersected,\nempty window fails" as R3
+  component "Hooks cannot combine into\na permission none granted" as P3
+  component "State behind an\nERC-7201 namespace" as R4
+  component "Replacing the implementation\nis routine, not a migration" as P4
+  R1 --> P1
+  R2 --> P2
+  R3 --> P3
+  R4 --> P4
+}
+
+package "To keep in view" {
+  component "v0.8 is not deployed:\nfunds sit in v0.7\nplugin accounts" as K1
+  component "A module with global validation\ncan drive every native function,\nincluding the upgrade" as K2
+}
+
+MOD -[hidden]-> R1
+P4 -[hidden]-> K1
+MOD ..> K2 : flexibility is\nalso the risk surface
+@enduml

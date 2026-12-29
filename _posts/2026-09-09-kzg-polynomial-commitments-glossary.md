@@ -2,7 +2,7 @@
 layout: post
 title: "KZG Polynomial Commitments — The Terms and Formulas, From Beginner to Advanced"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
@@ -274,7 +274,7 @@ e : \mathbb G_1 \times \mathbb G_2 \to \mathbb G_T, \qquad e(g_1^a,\ g_2^b) = e(
 \end{aligned}
 $$
 
-Type 2 sits between the two, with a homomorphism in one direction only. Type 1 is avoided because its low embedding degree forces a large base field to reach a useful security level, and because such parameters have repeatedly been weakened by advances in discrete-logarithm algorithms. Reading the paper against a BLS12-381 implementation therefore means assigning each element to one of the two groups: library code puts $$g^{\alpha}$$ in $$\mathbb G_2$$ and the commitment in $$\mathbb G_1$$.
+Type 2 is the intermediate case: two source groups, with an efficiently computable homomorphism from $$\mathbb G_2$$ to $$\mathbb G_1$$ and none the other way. Type 1 is avoided because its low embedding degree forces a large base field to reach a useful security level, and because such parameters have repeatedly been weakened by advances in discrete-logarithm algorithms. Reading the paper against a BLS12-381 implementation therefore means assigning each element to one of the two groups: library code puts $$g^{\alpha}$$ in $$\mathbb G_2$$ and the commitment in $$\mathbb G_1$$.
 
 ### Compiling a polynomial IOP into a SNARK
 
@@ -360,6 +360,21 @@ The formulas use a small, fixed set of Greek symbols. Two rows below name the sa
 
 The Latin letters follow the paper as well: $$g$$ and $$h$$ are generators, $$C$$ a commitment, $$w$$ a witness, $$t$$ the degree bound, $$i$$ an index, and $$e$$ the pairing.
 
+## Gaps
+
+The entries follow the 2010 paper and the papers listed in the References; the rows below are claims that rest on a source the article does not cite, or on a document it names without having read it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The security proofs the entries rely on (binding under t-SDH, batch opening under t-BSDH, the role of t-polyDH) are in the paper's extended version, which the article names but does not link. | The proceedings version states the results, so the reductions behind three Advanced entries have not been checked against their proofs. | The extended version is Kate, Zaverucha and Goldberg, [*Polynomial Commitments*](https://cacr.uwaterloo.ca/techreports/2010/cacr2010-10.pdf), CACR technical report 2010-10, University of Waterloo (1 December 2010, accessed 2026-12-29); read its proofs of evaluation binding and batch binding. |
+| The figure of over 140,000 contributions to Ethereum's KZG ceremony has no source in the References. The figure is confirmed by ethereum.org, which says the EIP-4844 ceremony "concluded with over 140,000 contributions". | It is the article's only deployment number, and it is quoted without a date. | ethereum.org, [Danksharding](https://ethereum.org/en/roadmap/danksharding/) (page last updated 22 October 2026, accessed 2026-12-29); the ceremony's own transcript was not read. |
+| The polynomial binding entry calls it "the weaker of the paper's two requirements" and the evaluation binding entry calls that one "the stronger requirement". The paper does not rank them: Definition 5 lists polynomial binding and evaluation binding as two separate properties, checked by two separate algorithms (`VerifyPoly` and `VerifyEval`). For a generic scheme neither implies the other, since a scheme whose `VerifyEval` accepts everything can still be polynomial binding, and one whose `VerifyPoly` accepts everything can still be evaluation binding. "Stronger" is best read as "the one protocols depend on". | A reader may take "stronger" as a formal implication and conclude that proving evaluation binding also proves polynomial binding. | [Kate, Zaverucha and Goldberg, ASIACRYPT 2010](https://link.springer.com/chapter/10.1007/978-3-642-17373-8_11) (December 2010, accessed 2026-12-29), section 3.1, Definition 5. |
+| The t-SDH entry says Cheon's attack recovers the secret faster as the published powers extend, but gives no size for the loss. | A reader cannot tell how much security a given degree bound costs, which is the reason the entry gives for choosing parameters with the intended degree in mind. | Read the complexity statement in [Cheon, EUROCRYPT 2006](https://link.springer.com/chapter/10.1007/11761679_1) and add the loss for the relevant parameter ranges. |
+| The statement that type 1 pairings are avoided because their parameters have repeatedly been weakened by discrete-logarithm advances is general knowledge, with no source cited. | It is the stated reason deployed systems moved to type 3, and it names no attack or date. | Cite a survey or the specific discrete-logarithm results meant (none is named in the article). |
+| The claim that library code puts the secret's power in the second source group and the commitment in the first names no library or specification. | Reading the paper against an implementation depends on that assignment being right for the code in hand. | Check it against a named BLS12-381 KZG implementation or specification and cite it. |
+| The AGM entry says the security notion SNARK proofs need has no known proof from a falsifiable assumption. | It is a negative claim about the literature, and the cited AGM paper defines the model but is not shown to make that statement. | Find where [Marlin](https://eprint.iacr.org/2019/1047) or [PlonK](https://eprint.iacr.org/2019/953) states which extractability notion it proves in the AGM and why. |
+| The degree-bound entry credits the shifted-commitment fix to "later work" without naming the paper that introduced it. | The origin of the technique is left open, and Sonic and Marlin are cited as users rather than as its source. | Read the polynomial commitment section of [Marlin](https://eprint.iacr.org/2019/1047) and [Sonic](https://eprint.iacr.org/2019/099) for the attribution they give. |
+
 ## References
 
 ### Primary source
@@ -389,7 +404,6 @@ The Latin letters follow the paper as well: $$g$$ and $$h$$ are generators, $$C$
 - [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/)
 - [Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers]({{site.url_complet}}/2026/07/28/zk-proof-systems-15-concepts-15-formulas/)
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
-- [Halo — Recursive Proof Composition without a Trusted Setup]({{site.url_complet}}/2026/06/19/halo-recursive-proofs/)
 - [Zero Knowledge Proofs with Bulletproof]({{site.url_complet}}/2024/08/13/bulletproof-zero-knowledge-proof/)
 - [FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/)
 - [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)

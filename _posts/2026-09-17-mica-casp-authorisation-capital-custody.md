@@ -2,7 +2,7 @@
 layout: post
 title: "Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: regulation blockchain security
@@ -23,6 +23,16 @@ The source is the consolidated text of 9 January 2024. Article numbers refer to 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows how an exchange, a custodian and a broker work. It relies on the following points of financial regulation and custody practice without developing them.
+
+- **MiFID II licences.** An investment firm is authorised for a list of investment services, such as dealing on own account or operating a multilateral or an organised trading facility, known as an MTF and an OTF, and for ancillary services such as safekeeping of client instruments. Article 60 maps crypto-asset services onto those permissions.
+- **Common Equity Tier 1 (CET1).** The highest-quality layer of a regulated firm's capital, essentially paid-up shares and retained earnings, after deductions such as intangible assets. The Capital Requirements Regulation defines it, and MiCA borrows the definition for CASP own funds.
+- **The anti-money-laundering framework.** Firms subject to the EU anti-money-laundering directive identify and verify their customers, monitor transactions and report suspicious ones to a financial intelligence unit. A CASP application must describe how it does so.
+- **Omnibus and segregated custody.** A custodian can hold each client's assets on separate addresses, or pool all clients' assets on one client address and track each client's share in its own books. The article reads Article 75 against those two models.
+- **Multi-party key control.** A signing key can be split among several parties, through multi-signature or [multi-party computation]({{site.url_complet}}/2026/10/14/how-fireblocks-works-mpc-custody/), so that a set number of them must cooperate to move assets. Whether a provider holds enough of those shares to move the assets decides whether it provides custody.
 
 ## The ten services and who may provide them
 
@@ -59,7 +69,7 @@ The notification (Article 60(7)) is not trivial: it contains a programme of oper
 
 Article 61 is the only opening for third-country firms. Where a client established in the Union initiates, "at its own exclusive initiative", a crypto-asset service from a third-country firm, the authorisation requirement does not apply to that service to that client.
 
-Two subparagraphs close the gap that this would otherwise create. Any solicitation, promotion or advertising in the Union by the firm or anyone acting for it, by whatever means, removes the exemption, and so does any contractual clause or disclaimer purporting to deem the service client-initiated. Article 61(2) adds that the exemption does not allow the firm to market new types of crypto-assets or services to that client, and ESMA issues guidelines on where solicitation begins.
+Two subparagraphs limit that exemption. Any solicitation, promotion or advertising in the Union by the firm or anyone acting for it, by whatever means, removes the exemption, and so does any contractual clause or disclaimer purporting to deem the service client-initiated. Article 61(2) adds that the exemption does not allow the firm to market new types of crypto-assets or services to that client, and ESMA issues guidelines on where solicitation begins.
 
 ## Authorisation (Articles 62 to 65)
 
@@ -222,18 +232,24 @@ Title V converts a service that used to be a matter of national registration, or
 
 - **Ten defined services, one authorisation or one notification.** A firm that provides any of them to EU clients is a CASP and needs a MiCA authorisation under Article 63, unless it is a bank, investment firm, CSD, market operator, e-money institution or fund manager notifying under Article 60. Reverse solicitation is the only third-country route, and any solicitation closes it.
 - **Substance in the Union.** A registered office in a Member State, effective management in the Union and at least one EU-resident director.
-- **Capital is a floor, not the protection.** EUR 50 000, 125 000 or 150 000 by class, or a quarter of fixed overheads if higher, held as CET1 or insurance.
+- **Capital sets a minimum.** EUR 50 000, 125 000 or 150 000 by class, or a quarter of fixed overheads if higher, held as CET1 or insurance.
 - **Client assets are segregated and insolvency-remote.** Funds go to a bank by the next business day; crypto-assets are held on separate addresses, reconciled in a per-client register, and legally outside the custodian's estate.
 - **Custodians are liable for attributable losses** up to market value; losses inherent in the ledger are not theirs.
 - **A trading platform cannot trade against its clients**, cannot list anonymised tokens or tokens without a required white paper, must publish pre- and post-trade data, and must settle on-ledger within 24 hours.
 - **Advice and portfolio management require a suitability test**, as in securities law.
 - **Existing firms had until 1 July 2026** at the latest to obtain the authorisation.
 
+The diagram summarises these claims in order: the entry route a firm takes, then the protections that apply to its clients once it operates.
+
+![Flow of Title V: a firm notifies under Article 60, relies on reverse solicitation or is authorised with capital, then segregates client assets, bears custody liability and follows the platform and suitability rules]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-casp-conclusion.png)
+
 ![Mindmap of Title V covering the ten services, entry routes, authorisation and passport, capital classes, client-asset segregation, custody, trading-platform and other service rules, and significant CASPs]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-casp-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Title V terms the body relies on, with the article that sets each one.
 
 | Term | Definition |
 |------|------------|
@@ -254,6 +270,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 
 #### Articles 59 to 61 — Who may provide services
 
+These rows settle the entry route before any other obligation applies.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 59(1) | The provider is authorised as a CASP under Art. 63, or is a financial entity allowed under Art. 60. |
@@ -267,6 +285,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 
 #### Articles 62 to 65 — Authorisation, withdrawal and passport
 
+The rows follow the authorisation from the application to the passport.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 62(2) | The application contains the programme of operations, proof of prudential safeguards, governance, suitability of management and qualifying shareholders, internal controls and AML framework, ICT and security documentation, segregation procedure, complaints procedure, service-specific policies and business continuity plan. |
@@ -276,6 +296,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 | ☐ | 65(1)–(3) | Cross-border services after notification of the target Member States, services, start date and other activities to the home authority, forwarded within 10 working days; services may start after that or 15 calendar days after submission. |
 
 #### Articles 66 to 74 — Obligations of all CASPs
+
+Every CASP meets these rows, whatever service it provides.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -297,6 +319,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 
 #### Article 75 — Custody and administration
 
+These rows apply to a CASP that holds crypto-assets or the means of access for clients.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 75(1) | Written agreement covering the parties, the service, custody policy, communication and authentication, security systems, fees and applicable law. |
@@ -309,6 +333,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 | ☐ | 75(9) | Sub-custody only with CASPs authorised under Art. 59, and clients informed. |
 
 #### Article 76 — Operation of a trading platform
+
+These rows apply only to the operator of a trading platform.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -323,6 +349,8 @@ Title V is a licensing regime with ongoing obligations. The rows below transcrib
 | ☐ | 76(15) | Order data kept 5 years or order-book access given to the authority. |
 
 #### Articles 77 to 85 — Other services, acquisitions, significance
+
+The last rows cover the remaining services, changes of control and the significance threshold.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -373,6 +401,21 @@ Each activity has its own route:
 - **The investment-firm subsidiary** may provide, after a 40-working-day notification under Article 60(3), the crypto-asset services equivalent to its MiFID II permissions, for example custody if it holds the safekeeping ancillary service and platform operation if it is authorised for an MTF. Services outside its MiFID II permissions require an extension or a CASP authorisation.
 - **The euro stablecoin** is an e-money token under Title IV, which neither the exchange nor the investment firm may issue. That requires a credit institution or an electronic money institution, and the group's CASPs may then not pay interest on it (Article 50), as the [stablecoin article]({{site.url_complet}}/2026/09/17/mica-stablecoins-asset-referenced-tokens-e-money-tokens/) explains.
 
+## Gaps
+
+The article reads Title V in the consolidated text of MiCA. The rows below are its interpretations of that text, the Level 2 acts and guidelines it names without reading, and background added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The line between a non-custodial wallet and custody (a key share "sufficient to move" the assets, freezing or recovery powers) is the article's reading of Article 3(1)(17), not a rule in the text. | Wallet and MPC providers decide on it whether they need an authorisation. | ESMA Q&As and statements on custody on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica), and national authority guidance. |
+| The body says an omnibus client address is permitted if the register of positions reconciles it, and that client and proprietary assets may not share an address; Article 75(7) requires separate holding on the ledger but does not name either model. | Custodians choose their address structure on this reading. | Article 75(7) in the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09) and any ESMA technical standard or Q&A on segregation. |
+| The FAQ treats a malicious fork finalised by a validator set as "a problem inherent in the operation of the distributed ledger" under Article 75(8); the text gives no example beyond that phrase. | It decides who bears the loss in a consensus failure. | Commentary or supervisory statements on Article 75(8); no source was read for this pass. |
+| The section on reverse solicitation attributes ESMA's guidelines to Article 61(2); they are in Article 61(3), which also asks ESMA for guidelines on detecting circumvention. The guidelines on suitability (Article 81) and on transfer services (Article 82), and the technical standards on the application content (Article 62), are named but not read. | Article 61(2) only bars marketing new types of crypto-assets or services to the client. ESMA's reverse-solicitation guidelines, published on 17 December 2024, frame the exemption as very narrow; the others set the details an applicant is assessed against. | Article 61 of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09), accessed 2026-12-29; ESMA, [Final Report on the guidelines on reverse solicitation under MiCA](https://www.esma.europa.eu/document/final-report-guidelines-reverse-solicitation-under-markets-crypto-assets-regulation-mica), ESMA35-1872330276-1899, 17 December 2024, accessed 2026-12-29; the other guidelines on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| The statement that the transitional right of Article 143(3) covers the home Member State only is an inference from the Article, and the Member States that shortened or waived the period are not listed. | ESMA's answer confirms there is no passport during the transition, but allows cross-border services where the national laws of both the home and the host Member State permit them, and forbids them where the host state shortened or waived the period. Twelve Member States set less than 18 months: 12 months in Germany, Ireland, Lithuania, Austria and Slovakia, 9 in Sweden, and 6 in Latvia, Hungary, the Netherlands, Poland, Slovenia and Finland. | ESMA, [Q&A 2086 on passporting by grandfathered entities](https://www.esma.europa.eu/publications-data/questions-answers/2086), 29 January 2024, and [List of grandfathering periods decided by Member States](https://www.esma.europa.eu/sites/default/files/2024-12/List_of_MiCA_grandfathering_periods_art._143_3.pdf), undated (filed December 2024), both accessed 2026-12-29. |
+| The remark that the capital figures are low "deliberately", with client protection meant to come from segregation and liability, is not sourced to the Regulation. | It presents an inference about the legislator's intent as a fact. | The recitals of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj). |
+| The FAQ says the custodian must document segregation under national insolvency law; MiCA does not harmonise insolvency law. | Article 75(7) itself requires legal segregation "in accordance with applicable law", so whether a liquidator returns the assets depends on the law of each Member State. | Article 75(7), second subparagraph, of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09), accessed 2026-12-29, and the insolvency law of the custodian's home Member State. |
+| The prerequisites on MiFID II licences, CET1, the anti-money-laundering framework, omnibus custody and multi-party key control come from general knowledge, not from the cited texts. | They frame the body and should be correct. The MiFID II mapping was checked against the Article 60(3) table (Annex I, Section A, points (3), (8) and (9), and Section B, point (1)), and CET1 against Article 67(4)(a), which refers to Articles 26 to 30 and 36 of the CRR. | [Directive 2014/65/EU (MiFID II)](https://eur-lex.europa.eu/eli/dir/2014/65/oj), Annex I; [Regulation (EU) No 575/2013](https://eur-lex.europa.eu/eli/reg/2013/575/oj) for CET1; [Directive (EU) 2015/849](https://eur-lex.europa.eu/eli/dir/2015/849/oj) for customer due diligence. |
+
 ## References
 
 ### Legal texts
@@ -394,6 +437,6 @@ Each activity has its own route:
 - [Security of Cryptocurrency Exchanges - Overview]({{site.url_complet}}/2025/11/06/crypto-exchange-security-overview/)
 - [Crypto Wallets Explained - Types, Risks, and How to select it]({{site.url_complet}}/2024/10/08/crypto-wallet-introduction/)
 - [Blockchain wallets on AWS with Fireblocks and Circle]({{site.url_complet}}/2025/07/29/aws-blockchain-wallets/)
+- [How Fireblocks Works - MPC Custody, Enclaves, HSMs and Lessons from Real Hacks]({{site.url_complet}}/2026/10/14/how-fireblocks-works-mpc-custody/)
 - [Hyperliquid's Onchain Order Book - Matching, Ordering, and How It Differs from a CEX and from GMX]({{site.url_complet}}/2026/09/02/hyperliquid-order-book-matching-engine/)
-- [ISO 20022 for Securities Events — The seev Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-events-seev/)
 - [ISO 20022 for Securities Management — The semt Message Set]({{site.url_complet}}/2026/07/17/iso20022-securities-management-semt/)

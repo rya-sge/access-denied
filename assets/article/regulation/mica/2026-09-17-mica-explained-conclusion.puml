@@ -1,0 +1,42 @@
+@startuml
+title MiCA in one pass: perimeter, category, title and date
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #EAF4F4
+  BorderColor #2F6F73
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #2F6F73
+}
+start
+:Issuance, offer to the public, admission to trading
+or crypto-asset service in the Union (Art. 2(1));
+if (Financial instrument, deposit, fund, insurance,
+pension, or unique and non-fungible? (Art. 2(3)-(4))) then (yes)
+  :Outside MiCA: other law applies
+  or the asset is excluded;<<#F6E7E7>>
+  stop
+else (no)
+endif
+if (Activity?) then (token)
+  if (References one official currency?) then (yes)
+    :E-money token
+    Title IV, from 30 June 2024;
+  elseif (References another value
+  or a combination?) then (yes)
+    :Asset-referenced token
+    Title III, from 30 June 2024;
+  else (no)
+    :Other crypto-asset, utility tokens included
+    Title II, from 30 December 2024;
+  endif
+else (service)
+  :Crypto-asset service provider
+  Title V, from 30 December 2024;
+  :Firms operating under national law:
+  transition ends 1 July 2026 at the latest;
+endif
+:Duties attach to the role: offeror, issuer,
+person seeking admission, CASP;
+:The home Member State's authority supervises;
+stop
+@enduml

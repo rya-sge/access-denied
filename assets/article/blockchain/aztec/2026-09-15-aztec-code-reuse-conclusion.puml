@@ -1,0 +1,32 @@
+@startuml
+title Code reuse without inheritance: what stays in the contract, what moves to the library
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Noir has no inheritance" as C1
+rectangle "The aztec macro sees entry points\nonly inside the contract block" as C2
+rectangle "Composition: the contract declares,\nthe library does the work" as COMP
+
+rectangle "**Contract module owns**\nentry-point declarations and attributes\nstorage struct (fixes the slot layout)\nevent types\ncalls that name the contract itself" as OWN #FFFFFF
+rectangle "**Library crate holds**\nthe rules and the note movements,\nreached through state variables\npassed as values" as LIB #FFFFFF
+rectangle "**Trait with a generic bound**\nreplaces virtual and override,\nmonomorphised at no cost" as TRAIT #FFFFFF
+
+rectangle "Two-variant token: one library\nwith the rules, two short contracts\nwith declarations and one trait\nimplementation each" as RES
+rectangle "Acceptance test: the gate profile\ndiff shows no change" as TEST
+
+C1 --> COMP
+C2 --> COMP
+COMP --> OWN : stays
+COMP --> LIB : moves
+LIB --> TRAIT : variation through
+OWN --> RES
+LIB --> RES
+TRAIT --> RES
+RES --> TEST : checked by
+@enduml

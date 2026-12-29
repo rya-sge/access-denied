@@ -2,7 +2,7 @@
 layout: post
 title: "How Fail2Ban Works — Architecture, Privilege Model and Residual Risk"
 date:   2026-09-03
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux security network
@@ -20,6 +20,17 @@ This article reads the Fail2Ban source at the current `master` revision and desc
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the following Linux and Python mechanisms, which it uses without deriving them.
+
+- **Linux capabilities.** The kernel splits root's privileges into named capabilities; `CAP_NET_ADMIN` is the one that allows changing the packet filter. The site's [GNU/Linux base security primitives article]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/) covers them.
+- **Netfilter, `iptables` and `nftables`.** The kernel packet filter is configured through rule chains; a tool can create its own chain and jump to it from a built-in one, which is how Fail2Ban keeps its rules apart from the rest of the ruleset.
+- **UNIX domain sockets.** A local socket is a file in the filesystem, and the kernel checks the file's permissions when a process connects to it, so the file mode decides who can talk to the daemon.
+- **Python `pickle`.** Python's native serialization format can encode objects whose loading runs code, so `pickle.loads` on data from an untrusted sender is unsafe by design.
+- **systemd units and sandboxing directives.** A service file can restrict the process it starts (`NoNewPrivileges`, `ProtectSystem`, `CapabilityBoundingSet`); a socket unit can create the socket with a given mode.
+- **Regular-expression backtracking.** A greedy quantifier such as `.*` first consumes as much text as it can and then gives characters back until the rest of the pattern matches; a lazy one (`.*?`) stops at the first position that works.
+
 ## What Fail2Ban Is For, and What It Is Not
 
 The project README states the goal plainly and also states its limit:
@@ -36,7 +47,7 @@ For [OpenSSH](https://www.openssh.com/) in particular, the honest comparison is 
 
 Fail2Ban ships three executables. `fail2ban-server` is the daemon, `fail2ban-client` is the control tool, and `fail2ban-regex` is an offline tester that runs a filter against sample lines without touching the running server.
 
-The division of labour between client and server is more asymmetric than the names suggest. **The server does not read the configuration files.** All of `config/` is parsed on the client side by `configreader.py`, `jailreader.py`, `filterreader.py` and `actionreader.py`, which flatten the whole tree of `jail.conf`, `jail.local`, `jail.d/*.conf`, `filter.d/` and `action.d/` into an ordered list of commands. Those commands are then sent to the server one by one, in exactly the same vocabulary an operator can type interactively:
+The division of labour between client and server is more asymmetric than the names suggest. **The server does not read the configuration files.** The client parses the whole configuration tree and flattens it into an ordered list of commands. That tree covers the jail files with their local overrides, the filter directory and the action directory. Those commands are then sent to the server one by one, in exactly the same vocabulary an operator can type interactively:
 
 ```text
 set sshd addfailregex ^Failed \S+ for .*? from <HOST>...
@@ -45,9 +56,15 @@ set sshd action iptables-multiport actionban <iptables> -I f2b-<name> 1 -s <ip> 
 start sshd
 ```
 
-The transport is a UNIX stream socket, by default `/var/run/fail2ban/fail2ban.sock`, and the serialization is Python `pickle` with a sentinel terminator. `fail2ban/client/csocket.py` calls `dumps(...)` on the list of arguments; `fail2ban/server/asyncserver.py` calls `loads(message)` on what arrives.
+*Implementation:* the client readers `configreader.py`, `jailreader.py`, `filterreader.py` and `actionreader.py`, which read `jail.conf`, `jail.local`, `jail.d/*.conf`, `filter.d/` and `action.d/`.
 
-Inside the daemon, `Server` owns a `Jails` registry. Each `Jail` owns a `Filter` thread and an `Actions` thread, both subclasses of `JailThread`. A single global `ObserverThread` handles asynchronous bookkeeping (database writes and ban-time escalation) so the action path does not block on SQLite. `AsyncServer` runs the socket loop. Everything is a thread in one process; there is no per-jail process isolation.
+The transport is a UNIX stream socket, by default `/var/run/fail2ban/fail2ban.sock`, and the serialization is Python `pickle` with a sentinel terminator: the client pickles the list of arguments, and the server unpickles whatever arrives on the socket.
+
+*Implementation:* `dumps(...)` in `fail2ban/client/csocket.py`, `loads(message)` in `fail2ban/server/asyncserver.py`.
+
+Inside the daemon, a server object owns a registry of jails. Each jail owns a filter thread and an actions thread, both built on a common jail-thread class. A single global observer thread handles asynchronous bookkeeping (database writes and ban-time escalation) so the action path does not block on SQLite, and a separate loop serves the socket. Everything is a thread in one process; there is no per-jail process isolation.
+
+*Implementation:* `Server`, `Jails`, `Jail`, `Filter`, `Actions` (both subclasses of `JailThread`), `ObserverThread` and `AsyncServer`.
 
 ![Fail2Ban process architecture: the client flattens the configuration and sends pickled commands over a UNIX socket to a single server process, which runs a filter thread and an action thread per jail plus a shared observer and SQLite database]({{site.url_complet}}/assets/article/securite/fail2ban/fail2ban-server-components-concept.png)
 
@@ -100,7 +117,9 @@ Because the actions run sequentially in a single thread with a default 60 second
 
 ## Actions: Turning a Ticket into a Firewall Rule
 
-An action is a set of command templates. `CommandAction` defines `actionstart`, `actionstop`, `actioncheck`, `actionban`, `actionunban`, `actionreban`, `actionrepair`, `actionflush` and `actionreload`, all defaulting to the empty string, plus a `timeout` of 60 seconds.
+An action is a set of command templates, one per event in the action's life: start, stop, check, ban, unban, reban, repair, flush and reload. Every template defaults to the empty string, and each command runs under a timeout of 60 seconds. The template names are the event names prefixed with `action` (`actionban`, `actioncheck` and so on).
+
+*Implementation:* `CommandAction`, which defines `actionstart`, `actionstop`, `actioncheck`, `actionban`, `actionunban`, `actionreban`, `actionrepair`, `actionflush`, `actionreload` and `timeout`.
 
 The `iptables` action is a concrete example. It creates a dedicated chain per jail and jumps to it from the configured chain, so that Fail2Ban's rules are separable from everything else in the ruleset:
 
@@ -115,9 +134,11 @@ actionunban = <iptables> -D f2b-<name> -s <ip> -j <blocktype>
 
 By default `actionstart` runs lazily at the first ban rather than at server start, which avoids creating empty chains for jails that never fire.
 
-`actioncheck` implements an invariant check. Before each ban, the action verifies that the chain still exists and the jump is still in place. If the check fails, `_invariantCheck` attempts `actionrepair`, or a stop/start cycle, and the ban is retried once. This is what allows Fail2Ban to survive an out-of-band `iptables -F` without silently failing to ban for the rest of the day.
+`actioncheck` implements an invariant check. Before each ban, the action verifies that the chain still exists and the jump is still in place. If the check fails, `_invariantCheck` attempts `actionrepair`, or a stop/start cycle, and the ban is retried once. This is what allows Fail2Ban to survive an `iptables -F` run by an administrator or another tool without silently failing to ban for the rest of the day.
 
-The repertoire is broad: 66 action files ship in `config/action.d/`, covering `iptables` and its ipset variants, `nftables`, `firewalld`, `pf`, `ipfw`, `npf`, `hosts.deny`, route blackholing, Cloudflare and Netscaler APIs, and reporting endpoints such as AbuseIPDB, blocklist.de and Apprise notifications. Actions can also be Python modules: `Actions.add` accepts a file path whose module exports an `Action` class deriving from `ActionBase`, which is then imported into the server process.
+The repertoire is broad: 66 action files ship in `config/action.d/`, covering iptables and its ipset variants, nftables, firewalld, pf, ipfw, npf, `hosts.deny`, route blackholing, Cloudflare and Netscaler APIs, and reporting endpoints such as AbuseIPDB, blocklist.de and Apprise notifications. Actions can also be Python modules: the server accepts a file path whose module exports an action class, and imports that module into its own process.
+
+*Implementation:* `Actions.add`, which expects an `Action` class deriving from `ActionBase`.
 
 ## The Privilege Model
 
@@ -134,7 +155,9 @@ In practice that means root. A hardened deployment can narrow this through a ded
 
 The consequence is that the control socket is the security boundary, and its only protection is the filesystem.
 
-Two mechanisms enforce that. `Server.start` calls `os.umask(0o077)` before anything else, so both the socket file and the directory the daemon creates for it are owner-only; the double fork in `__createDaemon` does not reset the umask, so this survives into daemon mode. The systemd socket unit declares `SocketMode=0600` explicitly and places the socket under a `RuntimeDirectory`. Note that neither is a check Fail2Ban performs: nothing in the server code calls `chmod` on the socket, and the enforcement is the kernel testing the inode's permissions on `connect()`, which is a property of the platform rather than of the daemon.
+Two mechanisms enforce that. The server sets its umask to `0o077` before anything else, so both the socket file and the directory the daemon creates for it are owner-only; the double fork that turns the process into a daemon does not reset the umask, so this survives into daemon mode. The systemd socket unit declares `SocketMode=0600` explicitly and places the socket under a runtime directory. Neither is a check Fail2Ban performs: nothing in the server code changes the socket's mode itself, and the enforcement is the kernel testing the inode's permissions when a client connects, which is a property of the platform rather than of the daemon.
+
+*Implementation:* `os.umask(0o077)` in `Server.start`, the double fork in `__createDaemon`, and `RuntimeDirectory` in the socket unit; no `chmod` call on the socket.
 
 There is nothing else. The protocol carries no authentication, no capability tokens and no per-command authorization. Anyone who can write to that socket can issue:
 
@@ -187,7 +210,9 @@ is not inserted into the command text at all. It is bound to a generated shell v
 
 The pipeline protects the *shell*. It does not protect programs the shell invokes, and that is precisely where [CVE-2021-32749](https://github.com/fail2ban/fail2ban/security/advisories/GHSA-m985-3f3v-cwmm) landed.
 
-The `mail-whois` action pipes the output of `whois <ip>` into `mail` as the body of a notification. GNU mailutils interprets tilde escape sequences at the start of a body line, so `~!` runs a command. An attacker who controls a `whois` record for their own address range, or who can influence the `whois` server's answer, could place such a line in it and obtain execution as the user running Fail2Ban. Nothing in `escapeTag` or `buildShellCmd` applies, because the dangerous content never passes through a shell metacharacter; it passes through `mail`'s own escape parser.
+The `mail-whois` action pipes the output of a whois lookup on the banned address into `mail` as the body of a notification. GNU mailutils interprets tilde escape sequences at the start of a body line, so `~!` runs a command. An attacker who controls a whois record for their own address range, or who can influence the whois server's answer, could place such a line in it and obtain execution as the user running Fail2Ban. The escaping pipeline does not apply, because the dangerous content never passes through a shell metacharacter; it passes through the mail program's own escape parser.
+
+*Implementation:* the command is `whois <ip>` piped into `mail`; the escaping functions that never see the payload are `escapeTag` and `buildShellCmd`.
 
 The fix was to disable that parser at the call site, and every mail action now carries it:
 
@@ -239,7 +264,7 @@ Three properties reduce the risk to a manageable one:
 
 - **Hard anchoring.** A filter anchored at both `^` and `$` leaves no room for a forged suffix. Anchoring the start matters more in practice, because far more applications log a fixed prefix than a fixed suffix.
 - **Non-greedy catch-alls before `<HOST>`.** Any `.*` that precedes the host capture should be `.*?`.
-- **A test that enforces both.** `fail2ban/tests/samplestestcase.py` compiles a pattern named `RE_WRONG_GREED` and asserts that no shipped filter contains a greedy catch-all before `<HOST>` that is neither hard-anchored at the end nor followed by a precise sub-expression. A filter that regresses on this fails the test suite.
+- **A test that enforces both.** The test suite compiles a pattern named `RE_WRONG_GREED` and asserts that no shipped filter contains a greedy catch-all before the host capture that is neither hard-anchored at the end nor followed by a precise sub-expression. A filter that regresses on this fails the test suite. The test lives in `fail2ban/tests/samplestestcase.py`.
 
 That test covers the 104 filters in `config/filter.d/`. It does not cover the filter someone writes locally on a Tuesday afternoon, which is where this class of bug now lives. `fail2ban-regex` exists for exactly this: run the candidate expression against both a genuine failure line and a line containing an injected address, and confirm which one it extracts.
 
@@ -290,11 +315,17 @@ The security properties are less obvious and worth restating:
 
 Deploying it well is mostly a matter of respecting those three facts: keep the socket owner-only, know how any custom action's downstream program parses its arguments, and anchor every filter regex against the text the application generates rather than the text a user supplies.
 
+The diagram summarises those three facts: for each one, the property it creates, the control a deployment needs, and what happens when that control is missing.
+
+![Three rows linking each Fail2Ban fact to its control: root privileges make the 0600 socket the only barrier, shell escaping does not cover downstream parsers such as mail, and an unanchored regex lets the attacker choose the banned address]({{site.url_complet}}/assets/article/securite/fail2ban/2026-09-03-fail2ban-architecture-privilege-model-conclusion.png)
+
 ![Mindmap of Fail2Ban covering its goal, the client-server architecture, the filter and action subsystems, the root privilege model, and the residual risks of log injection and regex cost]({{site.url_complet}}/assets/article/securite/fail2ban/fail2ban-architecture.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Fail2Ban vocabulary the article uses, from the unit of policy down to the options that drive escalation.
 
 | Term | Definition |
 |------|------------|
@@ -315,6 +346,8 @@ The properties below separate a Fail2Ban deployment (or a locally written filter
 
 #### Filter regular expressions
 
+These checks apply to every `failregex` and to the options that decide how the captured host is read.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The `<HOST>` capture is anchored on text the application generates, not on text a user supplies. | An attacker embeds a forged log fragment in a username, URL or header and selects the address that gets banned. |
@@ -326,6 +359,8 @@ The properties below separate a Fail2Ban deployment (or a locally written filter
 
 #### Privilege and access control
 
+These checks cover the identity the server runs as and the files and socket that can change what it executes.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The control socket is mode 0600 and owned by the server's user, and its directory is not writable by others. | Socket write access allows setting `actionban` to an arbitrary command, which the server then runs with its own privileges. |
@@ -334,6 +369,8 @@ The properties below separate a Fail2Ban deployment (or a locally written filter
 | ☐ | The service unit adds the sandboxing directives the upstream unit omits, to the extent the firewall backend permits. | The shipped unit declares no `NoNewPrivileges`, `ProtectSystem` or `CapabilityBoundingSet`, so nothing constrains the process beyond its user. |
 
 #### Actions and data handling
+
+These checks cover what an action does with ticket data and how long that data stays on the host.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -345,12 +382,14 @@ The properties below separate a Fail2Ban deployment (or a locally written filter
 
 ### Invariants
 
+Each row states a property the daemon maintains, the code that maintains it, and the condition under which it no longer holds.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A ban is issued only after `maxretry` failures from one identifier within `findtime`. | `FailManager.addFailure` sliding window plus the `toBan` threshold check. | A filter matches lines that are not authentication failures, or `maxretry` is set below the application's normal retry behaviour. |
 | Dynamic tag values never introduce shell syntax into a command. | `replaceDynamicTags` relocates any value matching `ESCAPE_CRE` into a generated shell variable passed as a positional argument. | A custom action interpolates ticket data through a mechanism that bypasses the substitution path, or a downstream program has its own escape syntax. |
 | Static tag substitution terminates. | Recursion in `replaceTag` is bounded by `MAX_TAG_REPLACE_COUNT`, which raises rather than looping. | Nothing in normal configuration; the bound exists precisely to make self-referencing definitions raise rather than loop. |
-| The firewall state matches the ban list at the moment of each ban. | `actioncheck` runs before every `actionban`, with `actionrepair` or a stop/start cycle on failure and one retry. | An action defines no `actioncheck`, so out-of-band flushes go undetected until the next restart. |
+| The firewall state matches the ban list at the moment of each ban. | `actioncheck` runs before every `actionban`, with `actionrepair` or a stop/start cycle on failure and one retry. | An action defines no `actioncheck`, so a flush made by another tool goes undetected until the next restart. |
 | Bans survive a daemon restart for their remaining duration. | `Jail.restoreCurrentBans` replays unexpired bans from SQLite at startup. | `dbfile` is set to `None` or `:memory:`, in which case a restart releases every banned address. |
 | No shipped filter contains a greedy catch-all before `<HOST>` without hard anchoring. | The `RE_WRONG_GREED` assertion in `samplestestcase.py`, run over every file in `config/filter.d/`. | A filter is written locally rather than upstream, where the test suite never sees it. |
 
@@ -358,7 +397,7 @@ The properties below separate a Fail2Ban deployment (or a locally written filter
 
 **Q: Why does the Fail2Ban server not read its own configuration files?**
 
-The parsing lives entirely on the client side. `fail2ban-client` walks `jail.conf`, `jail.local`, `jail.d/`, `filter.d/` and `action.d/`, resolves the interpolations and inheritance, and flattens the result into an ordered list of `set` and `start` commands that it sends over the socket.
+The parsing lives entirely on the client side. `fail2ban-client` walks the jail files, their local overrides and the filter and action directories, resolves the interpolations and inheritance, and flattens the result into an ordered list of `set` and `start` commands that it sends over the socket.
 
 The server implements only that command vocabulary. One practical consequence is that anything the configuration can express, an operator can also type interactively, which is what makes `fail2ban-client -i` a usable debugging tool. The security consequence is the one covered in the article: the command surface includes setting an action's `actionban` to an arbitrary string, so the socket is root-equivalent.
 
@@ -393,6 +432,20 @@ What that structure cannot defend is the *decision* itself. If the regex extract
 Two different windows are involved. Bans are restored, so an address that was blocked stays blocked. Log *processing* is what has a gap: the filter records its read position in the database and resumes there, but during startup catch-up it discards any entry older than `findtime`.
 
 So a daemon that was down for longer than `findtime` will not count the failures that occurred while it was stopped, even though it can see them. That is deliberate, because replaying old failures would ban addresses for activity that has long since ended, but it does mean the restart is a small window of non-detection layered on top of continued enforcement.
+
+## Gaps
+
+The points below are not settled by the source read for this article, or rest on background the article brings in without a citation.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The analysis reads a development revision (`1.1.2.dev1`), not a release, and the counts (66 actions, 104 filters) and defaults come from that commit. | Distributions ship older releases, whose filters, defaults and service files can differ from what the article describes. | Compare `config/` and `man/jail.conf.5` at [the analyzed commit](https://github.com/fail2ban/fail2ban/tree/86e415a76a98ea7497ba82ed0c5412e8c7c7d8c3) with the version the target distribution packages. |
+| The statement that distribution packages sometimes add sandboxing directives names no distribution, and no example was found. On 2026-12-29 the Debian, Fedora and Arch Linux packages of Fail2Ban 1.1.1 all install the upstream `fail2ban.service`, changing only its `PartOf=` line (Debian and Fedora) or nothing; none adds `NoNewPrivileges`, `ProtectSystem` or `CapabilityBoundingSet`. | A reader may assume their package is sandboxed when the three largest packagings are not. | The [Debian packaging](https://salsa.debian.org/python-team/packages/fail2ban) (`debian/rules` and `debian/patches/deb_no_iptables_service`), the [Fedora spec and `fail2ban-partof.patch`](https://src.fedoraproject.org/rpms/fail2ban) and the [Arch Linux PKGBUILD](https://gitlab.archlinux.org/archlinux/packaging/packages/fail2ban), all undated repositories, accessed 2026-12-29; other distributions were not checked, and the unit installed on a host is shown by `systemctl cat fail2ban`. |
+| The non-root deployment (a dedicated user with `CAP_NET_ADMIN`, group-readable logs and `sudo` rules for the firewall binary) is described but was not tested. | Some backends and actions may still need root, so the narrowed deployment may fail to ban without an obvious error. | Test each configured action under that user, with [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html) for what `CAP_NET_ADMIN` covers. |
+| CVE-2013-2178 is cited only through a third-party write-up, whose host no longer resolves (DNS failure on 2026-12-29), and the affected versions are not given. The NVD record says the `apache-auth`, `apache-nohome`, `apache-noscript` and `apache-overflows` filters in Fail2Ban before 0.8.10 let remote attackers block arbitrary IP addresses. The project's ChangeLog dates 0.8.10 to 2013-06-12, with commit `6ccd5781` anchoring those filters (gh-248); that commit's removed `apache-auth` lines match the regex the article quotes. | The article uses it as the canonical log-injection case, and its only link is now dead. | [CVE-2013-2178 in the NVD](https://nvd.nist.gov/vuln/detail/CVE-2013-2178) (published 2013-08-28, last modified 2026-06-16, accessed 2026-12-29) and [commit 6ccd5781](https://github.com/fail2ban/fail2ban/commit/6ccd57813cca617561fc67d2771361f30642eef7) (2013-06-11, accessed 2026-12-29). |
+| The regex-cost exposure is argued from the code (no per-match timeout, `Filter.commonError` counts errors only) and was not measured. | Without a measurement, a reader cannot tell how long an attacker-chosen field must be before a filter becomes a CPU sink. | Time a deliberately nested pattern with `fail2ban-regex` against long lines, and read `Filter.commonError` at [the analyzed commit](https://github.com/fail2ban/fail2ban/tree/86e415a76a98ea7497ba82ed0c5412e8c7c7d8c3). |
+| The claim that failed-authentication lines routinely contain a mistyped password in the username field has no cited source. | It is the reason given for treating `<matches>` and `dbmaxmatches` as privacy controls. | Check sample `sshd` and PAM log lines and the project's documentation on `dbmaxmatches` in `man/jail.conf.5`. |
+| The prerequisites (capabilities, netfilter chains, the permission check on a UNIX socket, `pickle`, systemd sandboxing directives, regex backtracking) are general background, not taken from the analyzed source. | They frame how the reader understands the privilege model and the log-injection examples. | Verify against [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html), [systemd.socket(5)](https://www.freedesktop.org/software/systemd/man/systemd.socket.html) and the Python `pickle` module documentation (URL not cited in this article). |
 
 ## References
 

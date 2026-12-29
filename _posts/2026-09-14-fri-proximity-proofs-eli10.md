@@ -2,7 +2,7 @@
 layout: post
 title: "FRI Explained Like I'm Ten — How to Check a Million Numbers by Peeking at Twenty"
 date:   2026-09-14
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP eli10
@@ -79,7 +79,7 @@ In the first zone, a smudged list still points to exactly one rule. It is like C
 
 In the second zone, more smudges are allowed, and now a smudged list might be close to two or three different rules at once. Like "?A?" which could be CAT, BAT, CAR or CAB. But the number of candidates stays small, and small is good enough for what comes next.
 
-In the third zone, nobody knows how many candidate rules there could be. Mathematicians have proved things about the first two zones. About the third, for the kinds of lists FRI uses, the answer is still an open puzzle. So FRI stays inside the second zone, where the proofs are known.
+In the third zone, mathematicians do not know how many candidate rules there could be. Mathematicians have proved things about the first two zones. About the third, for the kinds of lists FRI uses, the answer is still an open puzzle. So FRI stays inside the second zone, where the proofs are known.
 
 Why not just stay in the first zone, where life is simplest? Because the further right you go, the fewer peeks the Inspector needs, and fewer peeks means a smaller proof. The second zone is the best trade that has been proven safe.
 
@@ -97,7 +97,7 @@ The game then goes back and forth. The Storyteller seals a notebook. The Inspect
 
 Two details make this practical:
 
-- **The dice rolls can be replaced by a trick.** Instead of the Inspector rolling, the Storyteller computes the "roll" from the seals she has already sent, using a scrambling recipe that nobody can steer. That way she can play the whole game alone, write down everything, and mail the result as a single letter.
+- **The dice rolls can be replaced by a trick.** Instead of the Inspector rolling, the Storyteller computes the "roll" from the seals she has already sent, using a scrambling recipe whose output she cannot steer. That way she can play the whole game alone, write down everything, and mail the result as a single letter.
 - **The cost of the letter is mostly the receipts.** Every line the Inspector opens needs one receipt. So the whole design pushes towards opening as few lines as possible.
 
 > **The grown-up name.** The back-and-forth with sealed notebooks and line-by-line peeks is an **interactive oracle proof**, or **IOP**. The seal is a **Merkle root** and the receipt is a **Merkle proof**, both built from a hash function, a scrambler that turns any input into a short fingerprint. Replacing the dice with a hash of the seals is the **Fiat-Shamir transformation**. Doing both at once is called the **BCS compiler**, and the single letter that comes out is a **SNARK**.
@@ -191,14 +191,14 @@ Here is the whole story, start to finish.
 2. The Inspector asks a surprise question about a spot far outside the notebook. The Storyteller answers. She is now welded to one rule.
 3. The Inspector asks the questions she came for: "what does your rule give at this spot?" The division trick checks each answer, turning "is this value right?" into "is this new list close to a short rule?"
 4. The Inspector rolls a number and the Storyteller blends all of those new lists into one, so there is only one closeness check to run.
-5. That one check is done by folding: halve the notebook, roll, halve again, until what is left is short enough to read in full. At each fold the Inspector opens a few lines of the old notebook and the new one and checks that the fold was done honestly.
+5. That one check is done by folding: halve the notebook, roll, halve again, until what is left is short enough to read in full. Once all the folds are sealed, the Inspector opens a few lines of each notebook, old and new, and checks that every fold was done honestly.
 6. Every line opened comes with a receipt against its seal. The Storyteller computes the dice rolls from the seals, so she can do all of this alone and mail one letter.
 
 The Inspector reads the letter, checks the receipts, redoes a few subtractions and divisions, and is done. She has peeked at a few dozen lines out of a million, and if the Storyteller cheated anywhere, the odds of getting away with it are smaller than one in a billion billion billion.
 
 This article covers steps 1 to 4 and the idea behind step 5. The exact rules of the folding game in step 5, and how many lines to open at each fold, are the subject of the second half of the lecture.
 
-## Summary
+## Conclusion
 
 FRI is a way to check that a huge list of numbers follows one short rule by peeking at only a few entries. It works because two different short rules almost never agree, so a list that is even slightly wrong stands out once you look at enough of it. The Inspector cannot catch a single smudge, so she settles for catching lists that are far from every rule, and that turns out to be enough.
 
@@ -209,6 +209,12 @@ The parts of the game:
 - A surprise question stops the Storyteller from switching rules.
 - Blending checks many lists at once.
 - Folding shrinks the list by half each round until it is small enough to read.
+
+The diagram below puts these parts in the order the game uses them, with what each one gives the Inspector.
+
+![Activity diagram of the FRI game in order: seal the notebook, ask the surprise question, run the division trick, blend the lists, fold until short, then peek at a few lines with receipts]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/fri-eli10-conclusion-concept.png)
+
+The mindmap gathers the ideas of the whole article on one page.
 
 ![Mindmap of FRI explained simply, covering short rules, codes and smudges, the smudge budget, the sealed notebook game, the division trick, the surprise question, blending and folding]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/fri/2026-09-14-fri-proximity-proofs-eli10-mindmap.png)
 
@@ -248,6 +254,20 @@ The two halves together are the whole rule, so nothing is thrown away when you s
 
 Each fold is also checked: the Inspector opens a few pairs of twin lines in the old notebook and confirms the blend was done honestly.
 
+## Gaps
+
+The article simplifies on purpose; the rows below are the points where the simplification or an unsourced claim should be checked before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The closing odds of cheating, "smaller than one in a billion billion billion", come with no number of peeks, rate or field size behind them. | The real figure depends on how many lines are opened and on which proven distance bound the parameters use, so the sentence could overstate or understate it. | The worked example after Theorem 8.3 of [Ben-Sasson et al., *Proximity Gaps for Reed-Solomon Codes*, ePrint 2020/654](https://eprint.iacr.org/2020/654) (version of 3 July 2021, accessed 2026-12-29) reaches odds below $$2^{-128}$$ with 65 query repetitions, a field of at least $$2^{256}$$ elements and rate 1/16. One in a billion billion billion is about $$2^{-90}$$, so the sentence is consistent with such a parameter set but not with twenty peeks. |
+| The title says "peeking at twenty", while the walkthrough ends with "a few dozen lines", and neither number is tied to a security level. | A reader may take twenty peeks as the real query count of deployed FRI provers, which use more. | Compare with the query counts discussed in [Ben-Sasson, Bentov, Horesh and Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity*](https://eccc.weizmann.ac.il/report/2017/134/) and [Ben-Sasson et al., *DEEP-FRI*](https://eprint.iacr.org/2019/336). |
+| The division-trick example asks about spot 3 "not even in the notebook", yet the earlier codeword example writes the notebook at spots 1 to 12, spot 3 included. | When the asked spot is inside the notebook, the division by (spot minus 3) is by zero at that line and the trick needs extra care. | See how the quotient is defined when the point lies in the domain in [FRI and Proximity Proofs, Part 1]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/). |
+| The body credits both the blending result and the folding guarantee to one 2020 theorem; the original FRI paper had its own soundness analysis for a smaller smudge budget, a radius of about $$(1 - 3\rho)/4$$. | A reader could conclude that FRI had no proof before 2020, or that the 2020 result covers every smudge budget. | Theorem 2 of [Ben-Sasson, Bentov, Horesh and Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity*, ICALP 2018](https://doi.org/10.4230/LIPIcs.ICALP.2018.14) (2018, accessed 2026-12-29), against Theorem 1.2 of [Ben-Sasson et al., *Proximity Gaps for Reed-Solomon Codes*, ePrint 2020/654](https://eprint.iacr.org/2020/654) (version of 3 July 2021, accessed 2026-12-29), which reaches the Johnson bound. |
+| The smudge ruler calls the third zone, past the Johnson bound, an open puzzle for the lists FRI uses. | Part of that zone is now known. Near its right end every code has smudged lists that fit many candidate rules, which disproved the conjectures that some FRI papers relied on, and a September 2026 preprint, not yet peer reviewed, reports a way to find all candidates almost up to that end for any set of spots over a prime field. | [Crites and Stewart, *On Reed-Solomon Proximity Gaps Conjectures*, ePrint 2025/2046](https://eprint.iacr.org/2025/2046) (19 December 2025, accessed 2026-12-29); [Brakensiek, Chen, Putterman, Zhang and Zheng, *Algorithmic List Decoding of Reed-Solomon Codes up to Capacity*, arXiv:2609.08005](https://arxiv.org/abs/2609.08005) (7 September 2026, accessed 2026-12-29). |
+| "Reed-Solomon codes protect the data on a CD or a QR code" and "a phone checks, in a blink, work that took a data centre hours" are general statements with no source in the post. | Both are memorable claims a child may repeat, and the second has no number behind it. | Find a standard reference on Reed-Solomon codes in storage media and a benchmark of a FRI-based verifier before keeping them as stated. |
+| The second half of [Dan Boneh's lecture](https://www.youtube.com/watch?v=MBDBrEr2XQg), which gives the exact folding rounds and how many lines to open, is not covered by the article. | Step 5 of the walkthrough describes the folding game only in outline. | Watch the second half of the lecture, or read the commit and query phases in [Ben-Sasson, Bentov, Horesh and Riabzev, *Fast Reed-Solomon Interactive Oracle Proofs of Proximity*](https://eccc.weizmann.ac.il/report/2017/134/). |
+
 ## References
 
 - [ZK Whiteboard Sessions — S2M7: FRI and Proximity Proofs (Part 1), with Dan Boneh](https://www.youtube.com/watch?v=MBDBrEr2XQg), the lecture this article is based on
@@ -264,5 +284,4 @@ Each fold is also checked: the Inspector opens a few pairs of twin lines in the 
 - [FRI and Proximity Proofs, Part 1 — Reed-Solomon Codes, IOPs of Proximity, Quotienting and Folding]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-part-1-codes-iop-quotienting-folding/)
 - [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/)
 - [The GKR Protocol — How to Check a Million Calculations Without Doing Them]({{site.url_complet}}/2026/06/19/gkr-protocol-explained/)
-- [Zero-Knowledge Proofs Explained Like You're Ten — Why Proofs Break and How to Spot It]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)
 - [Halo — How to Check an Endless Chain of Work with a Single Glance]({{site.url_complet}}/2026/06/19/halo-recursive-proofs-eli10/)

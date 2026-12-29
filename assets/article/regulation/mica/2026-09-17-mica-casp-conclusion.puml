@@ -1,0 +1,42 @@
+@startuml
+title Title V in one pass: entry route, then the client protections
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #EAF4F4
+  BorderColor #2F6F73
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #2F6F73
+}
+start
+:A firm provides one of the ten
+crypto-asset services to EU clients;
+if (Who is the firm?) then (bank, investment firm, CSD,\nmarket operator, EMI, fund manager)
+  :Notification under Article 60
+  within its existing licence;
+elseif (Third-country firm, client came
+at its own exclusive initiative?) then (yes)
+  :Reverse solicitation (Art. 61),
+  closed by any solicitation;<<#F6E7E7>>
+  stop
+else (any other firm)
+  :Firms already operating under national law
+  may continue until 1 July 2026 at the latest;
+  :Authorisation under Article 63:
+  registered office, effective management
+  and one director in the Union;
+  :Capital floor: EUR 50 000, 125 000 or 150 000
+  by class, or a quarter of fixed overheads
+  if higher, as CET1 or insurance;
+endif
+:Client funds at a bank by the next business day,
+crypto-assets on separate addresses, per-client
+register, outside the custodian's estate;
+:Custodian liable for attributable losses
+up to market value, not for ledger failures;
+:Trading platform: no trading against clients,
+no anonymised tokens or tokens lacking a required
+white paper, published trade data, settlement in 24 hours;
+:Advice and portfolio management:
+suitability test;
+stop
+@enduml

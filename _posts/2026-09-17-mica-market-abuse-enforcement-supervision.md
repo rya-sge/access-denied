@@ -2,7 +2,7 @@
 layout: post
 title: "Market Abuse and Enforcement Under MiCA — Insider Dealing, Manipulation, Penalties and Supervision (Titles VI and VII)"
 date:   2026-09-17
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: regulation blockchain security
@@ -23,6 +23,18 @@ This article takes the two titles in that order. The source is the consolidated 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a crypto exchange, an order book and a stablecoin are; it relies on the following points of EU financial law and market practice without explaining them.
+
+- **The Market Abuse Regulation (MAR).** Regulation (EU) No 596/2014 is the EU's market-abuse regime for financial instruments: it defines inside information, requires issuers to disclose it, and prohibits insider dealing, unlawful disclosure and market manipulation. Title VI copies its structure and much of its wording, which is why the article compares the two.
+- **Competent authority, home and host Member State.** A competent authority is the national supervisor a Member State designates. The home authority supervises a firm where it has its registered office; a host authority is one where the firm offers its services across the border. Articles 93 to 102 distribute powers between them.
+- **ESMA and EBA.** The European Securities and Markets Authority and the European Banking Authority are EU agencies, set up by Regulations (EU) No 1095/2010 and No 1093/2010, that usually draft technical standards, issue guidelines and coordinate national supervisors rather than supervise firms themselves. MiCA gives ESMA the public registers, gives both of them product-intervention powers, and gives EBA the direct supervision of significant stablecoin issuers.
+- **Technical standards.** MiCA leaves many details, such as the reporting template of Article 92, to regulatory or implementing technical standards that ESMA or EBA drafts and the Commission adopts. The article gives their submission deadlines but not their content.
+- **Order-book manipulation.** Spoofing and layering place orders, at one price or at several levels, that the trader intends to cancel, to make supply or demand look different from what it is. Quote stuffing floods a venue with orders to slow it down, and wash trading trades with oneself to inflate volume.
+- **Transaction ordering on a blockchain.** The validator or sequencer that produces a block chooses which pending transactions it includes and in what order. That choice lets it trade ahead of a known transaction or leave one out, which is why the article treats ledger roles as a source of inside information and of reportable behaviour.
+- **Administrative and criminal penalties.** An administrative penalty is imposed by the supervisor through its own procedure, a criminal penalty by a court under criminal law. Article 111 sets administrative penalties only, and lets a Member State omit them where national criminal law already covers the infringement.
 
 ## Title VI: the market-abuse regime
 
@@ -180,9 +192,9 @@ Annexes V and VI list the infringements EBA may fine, item by item, from failing
 
 ## What the two titles change in practice
 
-For a **trading platform**, Title VI adds surveillance to the venue rules of Title V. Systems to detect layering, wash trades and coordinated pumps are required by Article 92 and Article 76(7), and their absence is itself an infringement with a 15 % turnover ceiling. Suspicious-order reports go to the national authority within the meaning of Article 92(1).
+For a **trading platform**, Title VI adds surveillance to the venue rules of Title V. Systems to detect layering, wash trades and coordinated pumps are required by Article 92 and Article 76(7), and their absence is itself an infringement, for which national law must allow a maximum fine of at least 15 % of turnover. Suspicious-order reports go to the national authority within the meaning of Article 92(1).
 
-For a **project team or foundation** with a listed token, Article 88 imposes a continuous disclosure duty of the kind listed companies live under. Announcing a partnership, a token burn or a security incident selectively, to a Discord channel before the public, or to a market maker before the community, is unlawful disclosure by the discloser and insider dealing by any recipient who trades. A delay must be documented and justified on the three conditions of Article 88(2).
+For a **project team or foundation** with a listed token, Article 88 imposes a continuous disclosure duty of the kind listed companies live under. Announcing a partnership, a token burn or a security incident selectively, to a Discord channel before the public, or to a market maker before the community, is unlawful disclosure by the discloser, and insider dealing by a recipient who trades knowing, or when it ought to know, that the information is inside information (Article 89(5), second subparagraph). A delay must be documented and justified on the three conditions of Article 88(2).
 
 For **individuals**, trading on knowledge of an unannounced listing, front-running a client's order, or promoting a token one holds without disclosing the position, is now an administrative offence throughout the Union with maximum fines of at least EUR 5 000 000 for a natural person, whether or not the Member State also treats it as a crime.
 
@@ -200,11 +212,17 @@ Titles VI and VII give MiCA the two things a disclosure-and-authorisation regime
 - **Maximum fines have statutory minimums.** EUR 700 000 for individuals and 3 % to 12.5 % of turnover for firms across Titles II to V; EUR 5 000 000 and 15 % of turnover for market abuse, and at least three times the profit.
 - **Supervision is national with two European layers.** ESMA keeps the registers and can intervene on ordinary crypto-assets; EBA directly supervises, inspects and fines significant stablecoin issuers.
 
+The diagram summarises how these claims connect: the scope of Title VI feeds three duties or prohibitions, intermediaries report breaches to the national authority, and the authority applies the Article 111 floors while ESMA and EBA add the European layer.
+
+![Flow from the Article 86 scope to the disclosure duty, the insider-dealing and manipulation prohibitions and the Article 92 reporting duty, then to the national authority, the two sets of fine floors, and the ESMA and EBA layers]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-market-abuse-conclusion.png)
+
 ![Mindmap of Titles VI and VII covering market-abuse scope, inside information, insider dealing and manipulation, detection, authority powers, intervention, registers, penalties and EBA supervision]({{site.url_complet}}/assets/article/regulation/mica/2026-09-17-mica-market-abuse-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Title VI offences and the Title VII institutions as the article uses them, with the article of MiCA that sets each one.
 
 | Term | Definition |
 |------|------------|
@@ -225,6 +243,8 @@ Title VI is a set of prohibitions and duties on market participants; Title VII i
 
 #### Articles 86 to 92 — Market abuse
 
+These rows bind issuers, traders and intermediaries directly, in the order of the articles.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 86 | The rules apply to any person, to any crypto-asset admitted or requested for admission to trading, on or off platform, in the Union and in third countries. |
@@ -241,6 +261,8 @@ Title VI is a set of prohibitions and duties on market participants; Title VII i
 
 #### Articles 93 to 110 — Authorities, cooperation, intervention and registers
 
+These rows bind Member States, authorities and ESMA; a firm reads them to know which powers can be used against it and where it will be listed.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 93 | Each Member State designates competent authorities and a single point of contact. |
@@ -256,6 +278,8 @@ Title VI is a set of prohibitions and duties on market participants; Title VII i
 
 #### Articles 111 to 116 — Administrative penalties
 
+The amounts in these rows are floors for the maximum fine that national law must allow, not the fines themselves.
+
 | Check | # | Requirement |
 |:---:|:---:|------------|
 | ☐ | 111(1) | Administrative penalties for infringements of Arts 4–14, 16–47 (listed), 48–55 (listed), 59–83 (listed), 88–92 and failure to cooperate, unless already criminal under national law. |
@@ -268,6 +292,8 @@ Title VI is a set of prohibitions and duties on market participants; Title VII i
 | ☐ | 116 | Directive (EU) 2019/1937 protects persons reporting infringements. |
 
 #### Articles 117 to 138 — EBA supervision of significant issuers
+
+These rows apply only once a token is classified as significant; unlike Article 111, the fine percentages here are EBA's own ceilings.
 
 | Check | # | Requirement |
 |:---:|:---:|------------|
@@ -324,11 +350,27 @@ Insider dealing, unlawful disclosure, manipulation or failure to detect and repo
 The listing decision is inside information under Article 87: precise, non-public and price-sensitive. From there the titles apply in sequence:
 
 - **The employee** possesses the information through employment (Article 89(5)(c)), and buying the token on another venue is insider dealing under Article 89(1), since Article 86(2) covers transactions off the platform.
-- **Telling the friend** is unlawful disclosure under Article 90, and the friend's purchase is insider dealing under Article 89(4) if they knew or ought to have known the source.
+- **Telling the friend** is unlawful disclosure under Article 90, and the friend's purchase is insider dealing if they knew or ought to have known the source: under the second subparagraph of Article 89(5) for the information itself, or under Article 89(4) if the employee only recommended the purchase.
 - **The platform** must have had systems under Article 92 and Article 76(7) capable of flagging the pattern, and any CASP that executed the orders must report the suspicion to its national competent authority.
 - **The authority** investigates under Article 94, may freeze assets, and imposes penalties under Article 111(5): for each individual, a maximum fine of at least EUR 5 000 000 or three times the profit, a management and dealing ban, and publication of the decision under Article 114.
 
 If the platform's surveillance was inadequate, the platform itself has infringed Article 92, with a maximum fine of at least EUR 15 000 000 or 15 % of turnover.
+
+## Gaps
+
+The article reads only the consolidated text of MiCA; the points below are left open by that text, rest on the article's own reading of it, or were added from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| ESMA's technical standards on market-abuse detection and reporting (Article 92(2), due to the Commission by 30 December 2024) and its guidelines on supervisory practice (Article 92(3), due by 30 June 2025) were not read. | They set the surveillance arrangements and the reporting template a platform must use, and may narrow or widen what "aspects of the functioning of the distributed ledger technology" must be reported. | The adopted standards and guidelines listed on [ESMA's MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| ESMA's implementing standards on the technical means of disclosing inside information and of delaying it (Article 88(4), due by 30 June 2024) were not read. | They fix how and where an issuer publishes and how it records a delay, which the article describes only at the level of Article 88. | The same [ESMA MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica) and the Commission regulation adopting the standards. |
+| The list of crypto-market events that count as inside information (a listing, a supply change, an upgrade, an exploit, a reserve problem) is the article's reading; Article 87 gives no examples. | A reader may take an illustration for the text of the article. | The recitals of [Regulation (EU) 2023/1114 in the Official Journal](https://eur-lex.europa.eu/eli/reg/2023/1114/oj) and any ESMA guidance on inside information. |
+| The reading that "a role in the distributed ledger technology" makes validators, sequencers, core developers and node operators primary insiders, and the FAQ's account of why the words were added, are interpretations; Article 89(5)(c) names no such roles, and the market-abuse recitals (95 to 98) do not either. | Whether a given validator or developer is a primary insider decides whether the knowledge test of the second subparagraph applies to it. | Recital 95 of [Regulation (EU) 2023/1114](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), 9 June 2023, accessed 2026-12-29, and ESMA's supervisory guidance on Title VI. |
+| The FAQ says a delay ends the moment confidentiality is lost, and that a vulnerability under remediation is a legitimate delay where a poor reserve figure is not. Article 88 has no rule equivalent to Article 17(7) of MAR, which orders disclosure as soon as possible once confidentiality is no longer ensured, rumours included; Article 88 gives no examples either. | The first point is a sound inference, since Article 88(2) allows a delay only while all three conditions are met, but MiCA does not state it; the second is the author's judgement. | Article 88 of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09) and Article 17(7) of the [Market Abuse Regulation](https://eur-lex.europa.eu/eli/reg/2014/596/oj), 16 April 2014, both accessed 2026-12-29, and the Article 88(4) standards. |
+| The article gives the Article 111 floors but not the fines Member States adopted, nor which authorities they designated or whether they treat market abuse in crypto-assets as a crime. | The real maximum fine, the supervisor and any criminal exposure differ by Member State. | The national laws implementing MiCA, and the list of competent authorities ESMA publishes under Article 93(3) on its [MiCA page](https://www.esma.europa.eu/esmas-activities/digital-finance-and-innovation/markets-crypto-assets-regulation-mica). |
+| "What the two titles change in practice" says insider dealing and manipulation are an administrative offence throughout the Union "whether or not the Member State also treats it as a crime". | Article 111(1), second subparagraph, lets a Member State lay down no administrative penalties for these infringements where its criminal law already covered them by 30 June 2024, as the article's own section on Article 111 says; in such a state the exposure is criminal only. | Article 111(1) of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09), accessed 2026-12-29, and the criminal-law notifications Member States made to the Commission, ESMA and EBA. |
+| The section on product intervention says national measures are notified "to ESMA or EBA" a month in advance or with 24 hours' notice in urgent cases. | Article 105(3) requires the one-month notice to all other competent authorities and to ESMA, or EBA for asset-referenced and e-money tokens; Article 105(4) sends the 24-hour urgent notice to all other competent authorities and ESMA, and limits such a provisional measure to three months. | Article 105(3) and (4) of the [consolidated text](https://eur-lex.europa.eu/eli/reg/2023/1114/2024-01-09), accessed 2026-12-29. |
+| The prerequisites (MAR's structure, home and host authorities, the role of ESMA and EBA, technical standards, order-book manipulation techniques, block producers' control over ordering, administrative and criminal penalties) come from general knowledge, not from the cited texts. | They frame the body and should be correct. The penalty point was checked against Article 111(1), second subparagraph, and the standards point against Articles 88(4) and 92(2). | The [Market Abuse Regulation](https://eur-lex.europa.eu/eli/reg/2014/596/oj), [Regulation (EU) No 1093/2010](https://eur-lex.europa.eu/eli/reg/2010/1093/oj) and [Regulation (EU) No 1095/2010](https://eur-lex.europa.eu/eli/reg/2010/1095/oj). |
 
 ## References
 

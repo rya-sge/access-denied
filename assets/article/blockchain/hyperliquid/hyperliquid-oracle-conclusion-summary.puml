@@ -1,0 +1,36 @@
+@startuml
+title Hyperliquid oracle: three medians, two jobs, and where the construction degrades
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam RectangleBorderColor #4A78B5
+skinparam RectangleFontColor #1F3A5F
+skinparam ArrowColor #4A78B5
+skinparam ArrowFontColor #1F3A5F
+left to right direction
+
+rectangle "Spot venues\n(eight when written,\nnine on the live page)" as V #EEF5FF
+rectangle "Each validator:\nweighted median\nof the venues" as M1 #EEF5FF
+rectangle "Clearinghouse:\nstake-weighted median\nof the submissions,\ngiving the oracle price\nabout every 3 s" as M2 #EEF5FF
+rectangle "Oracle corrected for basis\n----\nLocal book\n----\nExternal perp markets" as IN #EEF5FF
+rectangle "Mark price:\nmedian of the three" as M3 #EEF5FF
+
+rectangle "Funding: measures the contract\nagainst a price that does not read\nthe perp book, pulls it toward spot" as F #E8F6EC
+rectangle "Margining: includes the\nlocal book, prices the contract" as G #E8F6EC
+rectangle "Each tick also re-evaluates maintenance\nmargin, trigger orders, unrealised PnL,\nthe funding premium, portfolio-margin\ncollateral and order-entry bands" as T #E8F6EC
+
+rectangle "No external price\nor a wind-down" as X #FDEDEC
+rectangle "Hyperps: own mark price fed back,\nwith caps and a premium damped to 1%" as HP #FDEDEC
+rectangle "Delisting: settles on\na one-hour TWAP" as DL #FDEDEC
+rectangle "HIP-3: a bonded deployer\nunder standing validator review" as H3 #FDEDEC
+
+V --> M1
+M1 --> M2
+M2 --> F : used for
+M2 --> IN
+IN --> M3
+M3 --> G : used for
+M2 --> T
+X --> HP
+X --> DL
+X --> H3
+@enduml

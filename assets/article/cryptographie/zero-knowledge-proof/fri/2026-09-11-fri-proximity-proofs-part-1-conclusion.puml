@@ -1,0 +1,37 @@
+@startuml
+title FRI toolbox, part 1: how the pieces depend on one another
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+skinparam defaultTextAlignment center
+
+rectangle "Reed-Solomon code\nevaluation tables of polynomials\nof degree < d on L, rate rho = d / n" as RS
+rectangle "Decoding radii\nunique: (1 - rho) / 2\nJohnson bound: 1 - sqrt(rho)\nbeyond it: list size unknown" as RAD
+rectangle "Proximity parameter delta\nalways chosen below\nthe Johnson bound" as DELTA
+rectangle "Reed-Solomon IOPP\ntests that a committed word\nis delta-close to the code" as IOPP
+rectangle "Poly-IOP" as PIOP
+rectangle "Quotient word + DEEP sample (r, s)\nevaluation claim becomes a proximity claim,\nprover bound to one polynomial" as QUOT
+rectangle "IOP\nverifier reads cells\nof committed strings" as IOP
+rectangle "BCS compiler\nMerkle roots + Fiat-Shamir" as BCS
+rectangle "Hash-based SNARK\nproof size set by\nthe number of reads" as SNARK
+rectangle "Proximity gap theorem\n(BCIKS)" as GAP
+rectangle "Batching\npowers of r" as BATCH
+rectangle "Folding\nhalves degree and domain,\nrate unchanged,\ndistance not lowered" as FOLD
+rectangle "FRI (Part 2)\niterates folding" as FRI
+
+RS --> RAD
+RAD --> DELTA
+DELTA --> IOPP
+PIOP --> QUOT : RS encoding\nof each polynomial
+IOPP --> QUOT : run on the quotient
+QUOT --> IOP
+IOP --> BCS
+BCS --> SNARK
+DELTA --> GAP : holds below\nthe Johnson bound
+GAP --> BATCH : distance-preserving
+GAP --> FOLD : distance-preserving
+FOLD --> FRI
+@enduml

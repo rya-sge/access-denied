@@ -1,0 +1,35 @@
+@startuml
+title Aztec: one split, its consequences, its costs and what still leaks
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Private execution runs where the private data is:\nthe user's device (PXE)" as P
+rectangle "Public execution runs where the chain head is:\nthe sequencer (AVM)" as Q
+
+rectangle "Private before public,\nin every transaction" as C1
+rectangle "Deferred, unilateral calls;\nportals pull messages" as C2
+rectangle "Delayed public state for\nvalues private code reads" as C3
+rectangle "Kernel circuits recurse\nonce per private call" as C4
+
+rectangle "The user pays proving time\nin gates on their own hardware" as K1
+rectangle "An extra private call costs more\nthan a larger single function" as K2
+
+rectangle "Leaks a correct contract can still have:\npublic call arguments, a revealed msg_sender,\ncounts of public calls and L2 to L1 messages" as L #FDEEEE
+rectangle "The protocol supplies tools to close them;\nit does not close them by default" as T #FDEEEE
+
+P --> C1
+Q --> C1
+C1 --> C2
+C1 --> C3
+P --> C4
+C4 --> K1
+K1 --> K2
+C1 --> L : boundary with\npublic execution
+L --> T
+@enduml

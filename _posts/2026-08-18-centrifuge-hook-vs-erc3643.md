@@ -2,13 +2,13 @@
 layout: post
 title: "Two Ways to Build a Permissioned Token — Centrifuge's Transfer Hook Against ERC-3643"
 date:   2026-08-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum defi solidity security
 tags: rwa erc-3643 t-rex cmtat erc-1404 centrifuge compliance permissioned-token security-token transfer-hook
 series: centrifuge
-description: A comparison of two enforcement architectures for regulated tokens - Centrifuge's single swappable hook with packed eligibility data, and ERC-3643's identity registry plus compliance modules.
+description: "Two designs for regulated tokens: Centrifuge's swappable hook with eligibility packed in the balance slot, and ERC-3643's identity registry and compliance."
 image: /assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-hook-vs-erc3643-mindmap.png
 isMath: false
 ---
@@ -18,6 +18,17 @@ A regulated token has to answer one question on every balance change: may these 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows ERC-20 tokens and what a regulated or security token is for; the mechanisms below are used without being derived.
+
+- **Hub-and-spoke share tokens.** A Centrifuge pool is managed on one hub chain and issues its share token on spoke chains, one `ShareToken` per chain, so the same compliance policy has to run wherever the token exists. The [series article on vaults]({{site.url_complet}}/2026/08/18/centrifuge-vaults/) describes that model.
+- **ERC-1404 restriction codes.** [ERC-1404](https://github.com/ethereum/EIPs/issues/1404) lets a token report why a transfer would be refused: `detectTransferRestriction(from, to, value)` returns a code, zero meaning allowed, and a second function turns the code into a message. `ShareToken` implements it on top of the hook.
+- **Claims-based identity.** In the identity model ERC-3643 relies on, a holder's identity is a contract holding claims, signed statements such as "KYC passed" or "country of residence", each signed by an issuer. A verifier accepts a claim only if its signer is on the list of issuers it trusts.
+- **Storage slots and cold reads.** EVM storage is a map of 32-byte slots, and the first read of a slot in a transaction is priced higher than later reads of the same slot. Packing two values into one slot means one read fetches both, which is the gas argument behind `hookData`.
+- **A selector as a return value.** A callee can confirm it handled a callback by returning its own function selector, as an ERC-721 receiver does with `onERC721Received`. A hook that returns anything else, or reverts, makes the token revert.
+- **The ward pattern.** Centrifuge contracts keep a `wards` mapping of authorised addresses, and the `auth` modifier restricts a function to them; `authTransferFrom` below is such a function.
 
 ## The requirement both models serve
 
@@ -30,7 +41,7 @@ Strip away the standards and a permissioned token owes four things.
 
 That last item is the one that most often fails in practice. A compliance check wired into the transfer path only, leaving mint and burn unscreened, defeats the token's regulatory purpose while looking correct in a diff.
 
-![Where the compliance decision is made]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/permissioned-token-enforcement-models-concept.png)
+![Where the compliance decision is made: an ERC-3643 token calls an identity registry backed by ONCHAINID claims and a compliance contract with modules, while a Centrifuge share token passes both parties' hookData to one transfer hook]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/permissioned-token-enforcement-models-concept.png)
 
 ## Model A: ERC-3643
 
@@ -53,7 +64,7 @@ Coverage across operations is deliberate and uneven, as the standard states dire
 
 ## Model B: the Centrifuge hook
 
-Centrifuge puts everything behind one interface. `ShareToken` is an ERC-20 that also implements [ERC-1404](https://github.com/ethereum/EIPs/issues/1404), and every balance-changing entry point funnels into one internal call:
+Centrifuge puts everything behind one interface. `ShareToken` is an ERC-20 that also implements ERC-1404, and every balance-changing entry point funnels into one internal call:
 
 ```solidity
 function _onTransfer(address from, address to, uint256 value) internal {
@@ -114,7 +125,7 @@ function isCrosschainTransferExecution(address from, address to) public view ret
 
 `ESCROW_HOOK_ID` is the constant `address(uint160(0x1CF60))`, and the comment on it states the constraint that makes the scheme safe: the value is chosen so it cannot collide with any `uint16` chain identifier, since an outbound cross-chain transfer is encoded as a transfer to `address(uint160(chainId))`.
 
-![How the hook classifies a share movement]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-hook-sentinel-workflow.png)
+![Decision flow of the Centrifuge hook: block if either party is frozen, then classify the movement by its addresses as a deposit request, fulfilment or claim, a redeem request, a cross-chain execution or an ordinary transfer, and require membership where the policy says so]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/centrifuge-hook-sentinel-workflow.png)
 
 A policy is then a single function over those predicates. `FullRestrictions` in its entirety:
 
@@ -146,6 +157,8 @@ Four policies ship with the protocol, differing only in that function body:
 A pool installs one per share token and can replace it through a governance message, which is a lighter operation than rewiring a compliance module graph.
 
 ## Side by side
+
+The table compares the Centrifuge hook and ERC-3643 on eleven dimensions, from the contracts in the decision to multi-chain support.
 
 | Dimension | Centrifuge hook | ERC-3643 / T-REX |
 |-----------|-----------------|------------------|
@@ -259,11 +272,17 @@ ERC-3643 keeps identity in a registry that outlives any one token and keeps offe
 
 For a reviewer the practical consequence is that the two models fail differently. The registry model fails at its seams, where a hook is not called or a counter drifts. The hook model fails at its conventions, where a sentinel is misread or a privileged move is made without the check that was supposed to precede it.
 
-![Permissioned token design models mindmap]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-hook-vs-erc3643-mindmap.png)
+The diagram below sets the two designs side by side: what they share, then for each one what it gives, what it costs and where it fails.
+
+![Comparison of the two designs: both put a mandatory check and a privileged path on balance changes; ERC-3643 gives portable identity and aggregate rules at the cost of external calls and notifications and fails at its seams, while the Centrifuge hook is compact and complete across mint and burn, limited to per-holder rules, and fails at its conventions]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-hook-vs-erc3643-conclusion.png)
+
+![Mindmap of the two permissioned-token designs covering the shared requirement, the Centrifuge hook, ERC-3643 T-REX, the contrasts between them and the review focus]({{site.url_complet}}/assets/article/blockchain/defi/centrifuge/2026-08-18-centrifuge-hook-vs-erc3643-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the vocabulary of both designs, from the enforcement chokepoint to the endorsed contract.
 
 | Term | Definition |
 |------|------------|
@@ -284,6 +303,8 @@ The items below apply to a permissioned token of either design. Where a requirem
 
 #### Coverage of the chokepoint
 
+These checks concern whether every operation that changes a balance or the supply reaches the compliance decision.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every balance- and supply-changing entry point reaches the compliance decision, mint and burn included, verified by enumeration rather than by inspection of the transfer path. | A mint to an ineligible or sanctioned address succeeds where a transfer to the same address would revert. |
@@ -294,6 +315,8 @@ The items below apply to a permissioned token of either design. Where a requirem
 
 #### The privileged path
 
+These checks concern the path that moves tokens without asking the policy, and what limits it.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The bypass is confined to named enforcement functions and is not reachable from ordinary transfer, mint or burn. | The entire policy becomes optional for anyone who can reach the primitive. |
@@ -303,6 +326,8 @@ The items below apply to a permissioned token of either design. Where a requirem
 | ☐ | Protocol-owned and endorsed addresses cannot be used as the source of a privileged transfer. | Escrowed pool assets are drained through the enforcement path. |
 
 #### Eligibility state
+
+These checks concern how membership, freezing and reserved addresses are stored and evaluated.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -362,13 +387,23 @@ Two secondary factors usually settle borderline cases:
 
 A team that needs aggregate rules and picks the hook model will end up writing a custom hook that keeps aggregate state, at which point they have rebuilt a compliance module with a different interface, and should compare the two honestly before committing.
 
+## Gaps
+
+The article compares the Centrifuge contracts at one commit with the text of ERC-3643; the points below are what those sources leave open, or what the article adds from general knowledge.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The asymmetry is in the standard's text: under "Specification", "Main functions", "Transfer", [ERC-3643](https://eips.ethereum.org/EIPS/eip-3643) says that `mint` and `forcedTransfer` "only require the receiver to be whitelisted and verified" and "bypass the compliance rules", and that `burn` "bypasses all checks on eligibility". The Tokeny reference implementation is stricter on `mint`: [`Token.mint` in T-REX](https://github.com/TokenySolutions/T-REX/blob/f1390127d4270e7f31764c068caf0a1526b852d4/contracts/token/Token.sol) (file last changed 2023-06-05, accessed 2026-12-29) also requires `canTransfer(address(0), _to, _amount)`. | The "Mint screening" row of the side-by-side table, under the heading "ERC-3643 / T-REX", holds for the standard's text but not for T-REX, where the compliance rules do screen a mint. `forcedTransfer` and `burn` in T-REX match the text. | Compare the `mint` of any ERC-3643 token under review with both the standard and the T-REX `Token.sol`. |
+| "Both are in production, both hold real assets" has no cited source. | It is the article's claim that the comparison concerns deployed systems, not designs on paper. | Centrifuge's [Deployments page](https://github.com/centrifuge/documentation/blob/8cf0194170e0cfdadd88f82cd9f2946a7cccdb4d/docs/developer/protocol/deployments/index.mdx) (commit of 2026-08-12, accessed 2026-12-29) lists the mainnet share tokens JTRSY and JAAA. For ERC-3643, [The Block](https://www.theblock.co/post/394284/apex-group-taps-polygon-trex-ledger) (2026-03-19, accessed 2026-12-29), citing Dune, counts "just under 150 tokens" issued through Tokeny's T-REX Factory, "over $32 billion in cumulative value". Neither source gives a supply read on chain: check one on a block explorer before citing a figure. |
+| The gas comparison (no extra read for the hook, external calls and cold reads for ERC-3643) is argued from the code, not measured. | The size of the difference decides how much weight "cheaper per transfer" deserves in the choice. | Measure the gas of one transfer on a `ShareToken` with `FullRestrictions` and on a T-REX token with a few compliance modules, in one Foundry test. |
+| The article does not name who holds `auth` on `ShareToken` (and so `authTransferFrom`) and who may freeze a holder. | The checklist asks that the authority that freezes and the authority that moves be separable, which cannot be checked without those names. | Read the `authOrManager` modifier of `BaseTransferHook` and the `wards` of a deployed `ShareToken` at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| "The async request manager does the same before each request and claim" is stated without the code. | It is the evidence that every current caller of `authTransferFrom` runs the check first. | List the `checkTransferRestriction` and `authTransferFrom` calls in the spoke contracts at [commit a1aeae93](https://github.com/centrifuge/protocol/tree/a1aeae93c94e8a3dbe078f0fefbe9a1a340ffde1). |
+| The partial-freeze hazard (freezing more than the balance) is called well documented, but no passage is cited. | The checklist row on clamping depends on it. | Read the freeze sections of [ERC-7943](https://eips.ethereum.org/EIPS/eip-7943), [ERC-3643](https://eips.ethereum.org/EIPS/eip-3643) and [CMTAT](https://github.com/CMTA/CMTAT). |
+| "An ONCHAINID verified for one offering can satisfy another" depends on the two tokens trusting the same claim issuers and topics, which the article does not discuss. | The network effect is one of the two factors the FAQ gives for choosing ERC-3643. | Read the ONCHAINID and trusted-issuers documentation of the T-REX project (no URL is cited in the article). |
+| The analyzed commit carries no release tag and follows the `deploy-testnet-v3.2` tag. | The hooks deployed on mainnet may differ from the four policies described. | Compare the verified source of a deployed hook with [centrifuge/protocol](https://github.com/centrifuge/protocol) at the analyzed commit. |
+| The prerequisites recall the hub-and-spoke model, ERC-1404 codes, claims-based identity, cold storage reads, selector return values and the ward pattern from general knowledge. | They frame how the reader reads the body, and the cited sources do not state all of them. | Check them against [ERC-1404](https://github.com/ethereum/EIPs/issues/1404), [ERC-3643](https://eips.ethereum.org/EIPS/eip-3643) and the series article on vaults. |
+
 ## References
-
-### Related articles on this site
-
-- [How Centrifuge Vaults Work: Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-vaults/)
-- [Centrifuge Cross-Chain Messaging: Per-Pool Adapter Quorums, Batching and Failure Recovery](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-cross-chain-messaging/)
-- [Double-Entry Bookkeeping On-Chain: How the Centrifuge Hub Keeps a Multi-Chain Pool's Books](https://rya-sge.github.io/access-denied/2026/08/18/centrifuge-onchain-accounting/)
 
 ### Standards
 
@@ -394,3 +429,4 @@ A team that needs aggregate rules and picks the hook model will end up writing a
 - [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)
 - [Stellar Classic Assets — How They Work, and How They Map to ERC-20 and ERC-7943]({{site.url_complet}}/2026/10/15/stellar-classic-assets-erc20-erc7943/)
 - [Flexible Access Control in smart contracts (CMTAT)]({{site.url_complet}}/2026/01/27/cmtat-access-control/)
+- [How Centrifuge Vaults Work — Asynchronous ERC-7540 Investment on a Hub-and-Spoke Protocol]({{site.url_complet}}/2026/08/18/centrifuge-vaults/)

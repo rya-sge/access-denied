@@ -2,7 +2,7 @@
 layout: post
 title: "Partial Notes on Aztec — Deferred Completion and Private DeFi Composability"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ZKP aztec
@@ -23,6 +23,17 @@ The primitive turns out to be more general than the swap that motivated it. The 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a zero-knowledge proof and a Layer 2 are. It relies on six Aztec mechanisms that it uses without deriving them:
+
+- **Notes and the note hash tree.** Private state on Aztec is held as notes, records that only their owner can read. The chain stores only each note's hash, appended to the note hash tree; [How Aztec Works]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) describes the model, and this article is about how one note's hash gets built.
+- **Nullifiers and the nullifier tree.** Spending a note publishes a nullifier derived from it, and the nullifier tree is the append-only set that records them, so a spend can be checked against earlier ones. Aztec's nullifier tree is an indexed Merkle tree that can prove both presence and absence, as [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/) explains; partial notes reuse it for an entry that is not a nullifier.
+- **The PXE.** The Private eXecution Environment is the client-side library in the user's wallet that runs private functions, generates their proofs and stores the user's notes and keys. In this article it is the component that holds a pending partial note and watches for its completion.
+- **Logs and tags.** Every emitted log starts with a tag, the node indexes logs by tag, and a recipient finds its logs by computing the tags it expects. A partial note's completion log is tagged from its commitment, so holding the commitment is what lets a party find that log.
+- **Domain-separated hashing.** Aztec hashes with Poseidon2, a hash function designed to be cheap inside a zero-knowledge circuit ([Poseidon Hash Function - Overview]({{site.url_complet}}/2025/05/27/poseidon-hash-function-overview/)), and mixes a different constant, the domain separator, into each kind of hash. Two hashes built for different purposes therefore cannot be confused, which is how the validity commitment sits in the nullifier tree without being a nullifier.
+- **Authentication witnesses (authwits).** An authwit is an account's authorisation for one specific call with its exact arguments, which a contract checks before acting on that account's behalf. The relayer pattern below depends on one; the [account abstraction article]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/) covers how they are scoped and consumed.
 
 ## The constraint this exists to work around
 
@@ -50,7 +61,7 @@ The completion phase folds in the fields that were unavailable earlier:
 note_hash = H(storage_slot, partial_commitment, value)
 ```
 
-`owner` is an `AztecAddress` — the account that will be able to spend the note, the same value a transfer takes as `to`; no key and no amount enter this hash. `randomness` is fresh per note and blinds the owner, so the partial commitment is an opaque `Field` that reveals nothing about who it pays. For a `UintNote` — whose struct holds only a `value`, with `owner`, `randomness` and `storage_slot` supplied to the hash as parameters — the fields divide cleanly:
+The owner is an `AztecAddress`: the account that will be able to spend the note, the same value a transfer takes as its recipient. No key and no amount enter this hash. The randomness is fresh per note and blinds the owner, so the partial commitment is an opaque field element that reveals nothing about who it pays. For a `UintNote`, whose struct holds only a value while the owner, the randomness and the storage slot are passed to the hash as parameters, the fields divide cleanly:
 
 | Field | Fixed at | Bound how |
 |---|---|---|
@@ -62,11 +73,11 @@ note_hash = H(storage_slot, partial_commitment, value)
 
 The creator fixes who gets paid and who may finalise; the completer fixes how much. Funds flow from the completing side to the owner the creator chose.
 
-**Every Aztec note is hashed this way, even when nothing is deferred.** A note created in one step with all fields known still computes a partial commitment first and then completes it immediately. That is what makes the two paths indistinguishable — a note assembled in two phases and a note assembled in one produce the same hash and behave identically thereafter. Partial notes are not a special case bolted onto the note format; the note format was designed around them.
+**Every Aztec note is hashed this way, even when nothing is deferred.** A note created in one step with all fields known still computes a partial commitment first and then completes it immediately. That is what makes the two paths indistinguishable: a note assembled in two phases and a note assembled in one produce the same hash and behave identically thereafter. Partial notes are not a special case bolted onto the note format; the note format was designed around them.
 
 ## The completer, and why a commitment is not a capability
 
-Once created, a partial commitment is just a field element. It can be copied, published, and handed to strangers. Completion does not re-derive or re-check its private preimage — it only supplies the public fields.
+Once created, a partial commitment is just a field element. It can be copied, published, and handed to strangers. Completion does not re-derive or re-check its private preimage; it only supplies the public fields.
 
 That makes the obvious design unsafe. If holding the commitment were enough to complete it, anyone could insert a note with an arbitrary `value` into the note hash tree, unbacked by any transfer, or complete it at a moment of their choosing.
 
@@ -80,7 +91,7 @@ Completion recomputes that hash with `completer` set to the caller's `msg_sender
 
 Two aspects of this deserve care, because the naming misleads.
 
-**It is not a nullifier.** The validity commitment uses its own domain separator, so it is not a note nullifier and consumes nothing. The nullifier tree is being used here purely as an append-only set whose entries support existence proofs — the same structural property that makes it useful for double-spend prevention, applied to a different question.
+**It is not a nullifier.** The validity commitment uses its own domain separator, so it is not a note nullifier and consumes nothing. The nullifier tree is being used here purely as an append-only set whose entries support existence proofs. That is the same structural property that makes it useful for double-spend prevention, applied to a different question.
 
 **Completer and payer are separate roles.** In [AIP-20](https://docs.aztec.network/developers/docs/aztec-nr/standards/aip-20), completion binds the completer to `msg_sender` but debits a separately authorised `from` account. So a contract can be the completer while a user's balance is the source of funds, which is what makes the relayer pattern below work at all.
 
@@ -90,9 +101,9 @@ Two aspects of this deserve care, because the naming misleads.
 
 **The protocol does not enforce single completion.** The check is existence, not consumption: the validity commitment stays in the tree after use, so a second completion of the same commitment passes every check the contract makes.
 
-It is nonetheless unsafe, for two independent reasons, and neither produces an error:
+It is nonetheless unsafe for two independent reasons, privacy and discovery, and the transaction succeeds in both cases:
 
-- **Privacy.** The completion log is tagged by `H(partial_commitment)`. Two completions of the same partial note emit logs carrying the same tag, publicly linking them as payments to one recipient — which defeats the property most partial-note patterns are built to obtain.
+- **Privacy.** The completion log is tagged by `H(partial_commitment)`. Two completions of the same partial note emit logs carrying the same tag, publicly linking them as payments to one recipient. That defeats the property most partial-note patterns are built to obtain.
 - **Discovery, and this one costs money.** The recipient's PXE holds the partial note as a pending entry and scans for a matching completion log. On the first match it removes the pending entry. A second completion against the same commitment therefore has nothing to match against, is not found by the recipient's log processing, and the amount is most likely lost.
 
 Treat a partial note as a one-shot object. An endpoint that accepts many payments needs many partial notes, and a commitment must be pruned from wherever it was published once it has been used. This is the failure mode most worth designing against, because the contract will not revert and the sender will see a successful transaction.
@@ -114,7 +125,7 @@ The AMM contract shipped with aztec-packages is the reference use. The exchange 
 
 ![Alice's private call debits her balance and creates a commitment naming the AMM as completer; the enqueued public call reads the reserves, computes the output and completes the note at that value]({{site.url_complet}}/assets/article/blockchain/aztec/partial-note-amm-swap-sequence.png)
 
-The private half debits Alice's input balance and creates a partial note that names Alice as owner and the AMM as completer. The public half — enqueued by the private half, executed by the sequencer — reads the reserves, computes the output amount, and completes the note at that value. One transaction, atomic, with the recipient hidden inside the commitment throughout.
+The private half debits Alice's input balance and creates a partial note that names Alice as owner and the AMM as completer. The public half, enqueued by the private half and executed by the sequencer, reads the reserves, computes the output amount, and completes the note at that value. One transaction, atomic, with the recipient hidden inside the commitment throughout.
 
 What an observer sees is the amount, since public completion emits it in a public log. What they do not see is who it went to. For a swap that is usually the right trade: the pool's reserves move by an amount that is public anyway, so hiding the counterparty is the part that matters.
 
@@ -148,7 +159,7 @@ The relayer path depends on the authwit mechanism: since the token sees the rela
 
 ### Where the list lives
 
-Distribution is independent of who completes. Offchain — a hosted file, an ENS record, IPFS — keeps the name and the list size off the chain entirely, at the cost of trusting the hosting and needing a way to authenticate the result. Onchain, in a registry contract, is censorship-resistant and permits atomic lookup-and-pay in one transaction, but exposes the plaintext name, the list size and the refill cadence.
+Distribution is independent of who completes. Offchain distribution, through a hosted file, an ENS record or IPFS, keeps the name and the list size off the chain entirely, at the cost of trusting the hosting and needing a way to authenticate the result. Onchain, in a registry contract, is censorship-resistant and permits atomic lookup-and-pay in one transaction, but exposes the plaintext name, the list size and the refill cadence.
 
 The documented recommendation for "name resolves to an unlinkable endpoint, recipient stays passive" is offchain distribution, a relayer as completer, and private completion.
 
@@ -181,11 +192,17 @@ The security of the arrangement rests on one check: a validity commitment bindin
 
 The property it does not provide is single use. Completion checks existence rather than consuming anything, so the guarantee that a commitment is used once lives in application discipline and in the recipient's pruning, not in the protocol. Given that a second completion is accepted onchain and lost offchain, that is the part of the design most in need of care from anyone building on it.
 
+The diagram summarises the argument: the execution-order constraint, the two halves of the note hash, the one check that guards completion, and the single-use property that the protocol leaves to the application.
+
+![Partial notes in four groups: the private-then-public constraint, the split into a private half and a completion, the validity commitment that stops unbacked notes, and the unconsumed check that leaves single use to the application]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-09-aztec-partial-notes-conclusion.png)
+
 ![Mindmap of Aztec partial notes covering the execution-order constraint, the two-phase commitment, the completer, single-use semantics, completion contexts, DeFi uses, payment endpoints and what leaks]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-09-aztec-partial-notes-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the parts of a partial note and the payment-endpoint pattern.
 
 | Term | Definition |
 |------|------------|
@@ -202,7 +219,11 @@ The property it does not provide is single use. Completion checks existence rath
 
 ### Security Implementation Checklist
 
+The checklist restates, as checks, the conditions the body identifies for using partial notes safely, grouped by the property each one protects.
+
 #### Completion authorisation
+
+These checks decide who may finalise a partial note and whose balance pays for it.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -213,6 +234,8 @@ The property it does not provide is single use. Completion checks existence rath
 
 #### Single-use discipline
 
+These checks cover the single use that the protocol leaves to the application.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Each partial note is completed at most once; the application enforces this, since the protocol does not. | The second completion is accepted onchain and lost offchain: the recipient's PXE never matches it. |
@@ -222,6 +245,8 @@ The property it does not provide is single use. Completion checks existence rath
 
 #### Amount and recipient privacy
 
+These checks decide whether the amount and the recipient stay hidden.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Where the amount must stay private, completion runs in a private function. | Public completion emits the value in a public log, visible to everyone. |
@@ -230,6 +255,8 @@ The property it does not provide is single use. Completion checks existence rath
 | ☐ | The flow does not require the recipient to act at payment time. | Recipient interaction reintroduces the correlation the pattern removed. |
 
 ### Integration Notes
+
+The table lists behaviours of partial notes that a caller might not expect, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -249,29 +276,29 @@ Because private execution runs on the user's device before the sequencer process
 
 The ordering is also one-directional: a private function can enqueue a public call but cannot see its result, since that call runs afterwards. So the amount is unavailable in the only context that can create private state, and the context that knows the amount runs after private execution has finished.
 
-**Q: In `partial_commitment = H(owner, randomness)`, what is `owner` — an address, a private key, an amount?**
+**Q: In `partial_commitment = H(owner, randomness)`, what is `owner`: an address, a private key or an amount?**
 
-An address. The aztec-nr implementation is `poseidon2_hash_with_separator([owner.to_field(), randomness], DOM_SEP__PARTIAL_NOTE_COMMITMENT)` with `owner: AztecAddress` — the recipient's account address, the same field a transfer takes as `to`. It names who will own the completed note: whose PXE discovers it and whose account can spend it.
+An address. The aztec-nr implementation is `poseidon2_hash_with_separator([owner.to_field(), randomness], DOM_SEP__PARTIAL_NOTE_COMMITMENT)` with `owner: AztecAddress`, the recipient's account address, the same field a transfer takes as `to`. It names who will own the completed note: whose PXE discovers it and whose account can spend it.
 
-Not a key: no secret enters the hash. Spending the note later requires the nullifier secret key behind that address, and the spending circuit proves knowledge of it; the commitment only carries the address, which is why a recipient can hand the commitment to a stranger — it lets them pay the address, not act as it.
+Not a key: no secret enters the hash. Spending the note later requires the nullifier secret key behind that address, and the spending circuit proves knowledge of it; the commitment only carries the address, which is why a recipient can hand the commitment to a stranger. It lets them pay the address, not act as it.
 
-Not an amount either: the amount is `value`, deliberately left out of the partial commitment because it is the field the completer supplies later in `note_hash = H(storage_slot, partial_commitment, value)`. The randomness is there so that nobody can test candidate addresses against the commitment — without it, `H(alice_address)` could be brute-forced from a list of known addresses.
+Not an amount either: the amount is `value`, deliberately left out of the partial commitment because it is the field the completer supplies later in `note_hash = H(storage_slot, partial_commitment, value)`. The randomness stops anyone from testing candidate addresses against the commitment. Without it, `H(alice_address)` could be brute-forced from a list of known addresses.
 
 One nuance: `UintNote::partial(owner, context, recipient, completer)` takes an `owner` and a `recipient`. The owner goes into the commitment and can spend; the recipient is only who receives the private message announcing the partial note, and so who discovers it. They are normally the same address, which is why this article uses one word.
 
 **Q: How is `randomness` computed?**
 
-It is not computed from anything; it is drawn fresh. `UintNote::partial` calls `unsafe { random() }`, an oracle: the Noir program asks the host — the PXE, or the TXE in tests — for a field, and the host answers with `Fr.random()`, 64 bytes from the operating system's CSPRNG (`crypto.randomBytes`) reduced modulo the field.
+It is not computed from anything; it is drawn fresh. `UintNote::partial` calls `unsafe { random() }`, an oracle: the Noir program asks its host for a field. The host is the PXE, or the TXE in tests, and it answers with `Fr.random()`: 64 bytes from the operating system's CSPRNG, read with `crypto.randomBytes` and reduced modulo the field.
 
 Nothing in the circuit constrains it, which the `unsafe` block and the library's own note ("we assume that the oracle is cooperating") make explicit; the only party who could weaken it is the creator, who already knows the whole note preimage.
 
-Because it is random rather than derived from a key, the recipient cannot recompute it, which is why the creation step delivers `(owner, randomness, commitment)` to the recipient as a private message — the pending partial note its PXE holds until completion. Ordinary notes get their randomness the same way.
+Because it is random rather than derived from a key, the recipient cannot recompute it, which is why the creation step delivers `(owner, randomness, commitment)` to the recipient as a private message; that message is the pending partial note its PXE holds until completion. Ordinary notes get their randomness the same way.
 
 **Q: What stops someone who obtains a commitment from completing it themselves?**
 
 The validity commitment. When the partial note is created, a constrained private execution writes `H(partial_commitment, completer)` to the nullifier tree. At completion the token recomputes that hash using the caller's `msg_sender` as the completer and asserts the result exists in the tree.
 
-A stranger holding the commitment computes a different hash, which is not in the tree, so their completion reverts. The commitment alone is therefore not a capability — it identifies a note, but the right to finalise it was fixed by whoever created it.
+A stranger holding the commitment computes a different hash, which is not in the tree, so their completion reverts. The commitment alone is therefore not a capability: it identifies a note, but the right to finalise it was fixed by whoever created it.
 
 **Q: If the validity commitment lives in the nullifier tree, does completing a partial note nullify something?**
 
@@ -289,13 +316,29 @@ The recipient receives one payment. Their PXE held the partial note as a pending
 
 By naming a relayer contract as the completer instead of a specific sender. The recipient creates commitments with `completer = relayer` and publishes them; any sender calls the relayer, which forwards into the token's completion function.
 
-The token sees the relayer as `msg_sender`, so the validity check passes, while the sender is debited as the separately authorised `from` — which they authorise with an authwit, since the token does not see them as the immediate caller. The relayer needs no per-recipient logic and never holds the sender's funds, so one deployment can serve every endpoint on the network.
+The token sees the relayer as `msg_sender`, so the validity check passes, while the sender is debited as the separately authorised `from`. The sender authorises that debit with an authwit, since the token does not see them as the immediate caller. The relayer needs no per-recipient logic and never holds the sender's funds, so one deployment can serve every endpoint on the network.
 
 **Q: Private completion is described as hiding the amount, yet the log payload is plaintext. How is it private?**
 
 The payload is not encrypted; it is hidden by being hard to locate. The log is tagged with a value derived from the partial note's commitment, and finding it means deriving that tag, which means holding the commitment.
 
 So the amount's privacy is exactly as strong as the commitment's secrecy. Handed only to prospective senders, the amount is hidden from everyone else. Published in an onchain registry, anyone who reads the registry can derive the tag and read the amount. This is an operational property rather than a cryptographic guarantee, and it is the main reason the recommended endpoint pattern distributes commitments offchain.
+
+## Gaps
+
+The article rests on the Aztec documentation and on the aztec-packages code at tag v5.2.0; the points below are what those sources leave open, or what was added from other material.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The documentation pages cited are unversioned, while the code is read at tag v5.2.0. | A statement taken from the docs may describe a newer or older release than the code shown. | Compare [Partial notes](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/partial_notes) and [Partial notes as payment endpoints](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/partial_notes_as_payment_endpoints) with `uint_note.nr` at [v5.2.0](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/aztec-nr/uint-note/src/uint_note.nr). |
+| Partial-note creation uses unconstrained onchain delivery, and constrained tagging is still open. | Recipient-side discovery, and so the "lost second completion" behaviour, may change when tagging is constrained. | Track [aztec-packages issue #14565](https://github.com/AztecProtocol/aztec-packages/issues/14565) and the [Note Discovery](https://docs.aztec.network/developers/docs/foundational-topics/advanced/storage/note_discovery) page. |
+| The article says a second completion is "most likely lost" without saying whether any recovery path exists. | An integrator cannot tell whether a mistaken double payment can ever be retrieved, for example by re-scanning logs. | Check how the PXE handles a completion log whose pending entry was already removed, in the PXE note-discovery code at v5.2.0. |
+| The FAQ says `random()` is answered with `Fr.random()` from `crypto.randomBytes`, without citing a file. At v5.2.0 the PXE's oracle handler returns `Fr.random()`, which reduces 64 random bytes modulo the field. Those bytes come from the barretenberg `randomBytes` wrapper: under Node.js that is `crypto.randomBytes`, but in a browser it is WebCrypto `crypto.getRandomValues`. A deterministic mode used in tests can replace both. | The FAQ's source holds for a PXE running under Node.js only; a browser wallet draws from WebCrypto. | aztec-packages at v5.2.0 (2026-08-17), accessed 2026-12-29: [`utility_execution_oracle.ts`](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/yarn-project/pxe/src/contract_function_simulator/oracle/utility_execution_oracle.ts) (`getRandomField`), [`bn254/field.ts`](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/yarn-project/foundation/src/curves/bn254/field.ts) (`random`), [`crypto/random/index.ts`](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/yarn-project/foundation/src/crypto/random/index.ts), and the barretenberg [Node.js](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/barretenberg/ts/src/random/node/index.ts) and [browser](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/barretenberg/ts/src/random/browser/index.ts) versions. [Randomness on Aztec]({{site.url_complet}}/2026/09/17/aztec-randomness-notes-oracle-unconstrained/) covers the same oracle. |
+| The single global relayer is described as possible ("could serve every endpoint"); no deployed relayer contract is cited. | A reader may take the relayer pattern as shipped infrastructure. | Check whether aztec-packages or [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards) contains a relayer contract. |
+| Offchain distribution needs "a way to authenticate the result", but no mechanism is named. | A tampered list can redirect payments to commitments the recipient does not hold. | Look for guidance in [Partial notes as payment endpoints](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/partial_notes_as_payment_endpoints); none is quoted in the article. |
+| Interest accrual and AIP-4626 share issuance are said to work like the swap, but only the AMM contract is read in code. | The vault and lending flows may differ in which side is the completer or in which context completion runs. | Read the AIP-4626 vault in [defi-wonderland/aztec-standards](https://github.com/defi-wonderland/aztec-standards) and the [AIP-4626](https://docs.aztec.network/developers/docs/aztec-nr/standards/aip-4626) page. |
+| The prerequisites section was written from general knowledge and from other articles on this site: the PXE's role, log tags, Poseidon2 being cheap in circuits, domain separators and the indexed nullifier tree. | These background statements are not taken from this article's own cited sources. | Check them against [Note Discovery](https://docs.aztec.network/developers/docs/foundational-topics/advanced/storage/note_discovery), [State Management](https://docs.aztec.network/developers/docs/foundational-topics/state_management) and [Authentication Witnesses](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/authentication_witnesses). |
+| Aztec is described as unaudited; no audit report was read for this article. | Partial-note code may change, or carry undisclosed issues, before an audit. | See the [Limitations](https://docs.aztec.network/developers/docs/resources/considerations/limitations) page for the current status. |
 
 ## References
 
@@ -328,6 +371,3 @@ So the amount's privacy is exactly as strong as the commitment's secrecy. Handed
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Native Account Abstraction on Aztec, Compared with ERC-4337]({{site.url_complet}}/2026/09/09/aztec-native-account-abstraction-vs-erc-4337/)
 - [Aztec: A Privacy-First Layer 2 for Ethereum]({{site.url_complet}}/2025/10/29/aztec-architecture-overview/)
-- [RAILGUN: Privacy Infrastructure for DeFi]({{site.url_complet}}/2025/10/28/railgun-overview/)
-- [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
-- [Reading Public State from a Private Function on Aztec — Why a Pause Flag Comes with a Delay]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/)

@@ -1,0 +1,42 @@
+@startuml
+title Title II in one pass: from the trigger to liability
+skinparam shadowing false
+skinparam activity {
+  BackgroundColor #EAF4F4
+  BorderColor #2F6F73
+  DiamondBackgroundColor #FFFFFF
+  DiamondBorderColor #2F6F73
+}
+start
+:Offer to the public or admission to trading
+of a crypto-asset other than an ART or EMT;
+if (Admission sought or listing
+announced? (Art. 4(4), Art. 5)) then (no)
+  if (Free, protocol reward, live utility
+  or limited network? (Art. 4(3))) then (yes)
+    :Outside Title II;<<#F6E7E7>>
+    stop
+  elseif (Under 150 persons per Member State,
+  at most EUR 1 million in 12 months,
+  or qualified investors only? (Art. 4(2))) then (yes)
+    :No white paper required;<<#F6E7E7>>
+    stop
+  else (no)
+  endif
+else (yes)
+  :No exemption applies;
+endif
+:White paper (Art. 6): prescribed content,
+fixed-wording warnings, management statement,
+climate impact of the consensus mechanism;
+:Notify the home authority 20 working days ahead
+with the offeror's classification analysis,
+and no authority approves it;
+:Publish: one white paper serves every
+later EU offer and listing of the token;
+:Retail buyers in a primary sale
+may withdraw within 14 days;
+:Offeror and its board are liable to holders,
+and no contract can exclude it;
+stop
+@enduml

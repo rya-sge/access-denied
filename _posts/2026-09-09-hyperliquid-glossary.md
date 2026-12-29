@@ -2,7 +2,7 @@
 layout: post
 title: "Understanding Hyperliquid - The Vocabulary, from Beginner to Advanced"
 date:   2026-09-09
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -29,7 +29,7 @@ These terms name the pieces the protocol is built from and the roles that act on
 
 ### HyperBFT
 
-The consensus algorithm Hyperliquid validators run to agree on the contents and order of blocks. It is a variant of HotStuff tuned for latency, and it commits a block in roughly 0.2 seconds at the median and 0.9 seconds at the 99th percentile.
+The consensus algorithm Hyperliquid validators run to agree on the contents and order of blocks. It is a variant of [HotStuff]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/) tuned for latency, and it commits a block in roughly 0.2 seconds at the median and 0.9 seconds at the 99th percentile.
 
 One consensus covers the whole chain, so there is no settlement step between trading and smart contract execution and no bridge between the two. Safety and liveness hold as long as more than two thirds of the staked voting power behaves honestly.
 
@@ -284,6 +284,20 @@ Not proposals. Nothing about them is voted on and none carries a Draft or Final 
 
 What the four share is how permission is handled. Entry is open and priced, by auction or by a staked bond, and the deployer answers afterwards to a validator vote able to burn that bond (see [slashing surface](#slashing-surface)).
 
+## Gaps
+
+The entries restate the Hyperliquid documentation, and the points below are what that documentation, or this article's use of it, leaves open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The References carry no publication or access date, while fee tiers, staking discounts, margin tiers and oracle venue weights are parameters the protocol can change. One has already changed: the live Oracle page lists nine spot venues, adding Bitfinex at weight 1, where the oracle-price entry lists eight. | A reader cannot tell on which day the 0.045% taker fee, the BTC 40x bracket or the Binance weight of three were true. | Re-read the [Fees](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees), [Margin tiers](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margin-tiers) and [Oracle](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/oracle) pages and record the access date. |
+| The HyperBFT entry says consensus "commits a block in roughly 0.2 seconds at the median and 0.9 seconds at the 99th percentile". The HyperCore overview gives those figures as the end-to-end latency of an order sent from a geographically co-located client, measured from sending the request to receiving the committed response, not as block commit time. It gives the 200 000 orders per second as current mainnet capacity, with execution as the bottleneck. Neither figure comes with a measurement date or method. | Block time and a client's round trip are different quantities, and performance claims quoted without conditions are easily read as guarantees. | [HyperCore overview](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/overview), Hyperliquid documentation, undated, accessed 2026-12-29. |
+| The aligned stablecoin deployer's bond in the slashing-surface entry has no matching page in the References, which list only the permissionless quote-asset page. The Aligned quote assets page confirms it for AQAv2: a treasury deployer and a technical deployer each stake 500 000 HYPE, slashable for an unfunded revenue deduction (treasury) or for unreliable mint, redemption and cross-chain transfer infrastructure (technical). The earlier AQAv1 required 1 000 000 HYPE in total from one deployer. | The entry describes AQAv2 only, and the HIP-3 deployer actions page notes that no aligned quote asset is live on mainnet. | [Aligned quote assets](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/aligned-quote-assets), Hyperliquid documentation, undated, accessed 2026-12-29. |
+| The statement that no automatic slashing for double-signing is implemented "today" carries no date. The Staking page still says "There is currently no automatic slashing implemented" and reserves slashing for provably malicious behaviour such as double-signing blocks at the same round. | The sentence goes stale silently once consensus slashing ships. | [Staking](https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/staking), Hyperliquid documentation, undated, accessed 2026-12-29. |
+| The delay applied to CoreWriter order actions and vault transfers is given only as "a few seconds", which is also all the documentation says. | An integrator sizing timeouts or keeper logic needs the actual bound. | [Interacting with HyperCore](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/interacting-with-hypercore) (undated, accessed 2026-12-29) gives no number; measure it on testnet. |
+| The ADL entry's comparison with venues that socialise losses across balances cites no source and names no venue. | It is an inference from the solvency invariant, not a documented comparison. | Name the venues meant and cite their insurance-fund or loss-socialisation rules, or drop the sentence. |
+| The HIP-4 entry does not say whether outcome markets were live on mainnet when the article was written. As read on 2026-12-29, the first mainnet market is a recurring binary settling daily at 06:00 UTC, multi-outcome questions are not in the initial mainnet release, and the deployer actions are marked testnet-only. | A reader may treat the permissionless deployer flow as available on mainnet. | [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) and [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions), Hyperliquid documentation, undated, accessed 2026-12-29. |
+
 ## References
 
 ### Architecture and execution
@@ -326,4 +340,4 @@ What the four share is how permission is handled. Entry is open and priced, by a
 - [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
 - [Automated Market Makers (AMMs) - Overview]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/)
 - [Ethereum Staking - How It Works]({{site.url_complet}}/2024/03/28/ethereum-staking/)
-- [Hyperliquid HIP-1 to HIP-4 in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/10/26/hyperliquid-hip-flashcards/)
+- [HotStuff — Linear and Responsive BFT Consensus, from Basic HotStuff to the Event-Driven Pacemaker]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/)

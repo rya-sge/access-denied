@@ -2,7 +2,7 @@
 layout: post
 title: "System Calls, Binary Images and Processes - How a Program Reaches the Kernel"
 date:   2026-09-16
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: linux programmation
@@ -25,6 +25,18 @@ This article covers those three subjects in that order, following the third lect
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes a reader who has written C and seen a disassembly, and relies on these processor and toolchain notions without developing them.
+
+- **User mode and kernel mode.** The processor runs code at one of at least two privilege levels: user mode, where an instruction cannot touch devices or memory the kernel has not granted, and a privileged mode in which the kernel runs. A system call is the controlled passage from the first to the second.
+- **Exceptions and the vector table.** An exception stops the current instruction stream and makes the processor jump to a handler whose address the kernel recorded at boot. A hardware interrupt is one kind; the `svc` and `syscall` instructions raise one on purpose.
+- **The function-call convention.** On 32-bit ARM the first four arguments of a C function travel in `r0` to `r3` and the result comes back in `r0`; `sp` is the stack pointer, `lr` holds the return address and `pc` the program counter. The system call stub reuses these registers, which is why the arguments are already in place when it is entered.
+- **Reading ARM assembly.** The listings use a few instruction kinds: register moves, loads from and stores to memory, saves and restores of registers on the stack, and `bl`, a branch to a function that records the return address in the link register.
+- **Static and shared libraries.** A static library (`.a`) is an archive of object files that the linker copies into the executable. A shared library (`.so` on Linux) stays a separate file, mapped at run time by the dynamic linker, which resolves the symbols left open.
+- **Virtual memory.** On a system with an MMU each process sees its own address space, which page tables translate into physical memory. The article mentions it where the "absolute" addresses of a loaded image turn out to be virtual ones.
+- **`errno`.** An integer variable that the C library sets to an error code when a call fails, while the call itself returns `-1`. The article shows where that convention is implemented.
 
 ## System calls
 
@@ -242,17 +254,23 @@ The sections of the executable file and the regions of the process address space
 
 ## Conclusion
 
-A system call is a software interrupt whose number and arguments travel in registers fixed by the ABI, wrapped by a libc stub and, above it, by higher-level library functions. On ARM the number is in `r7` and the trap is `svc`; on x86-64 the number is in `rax` and the trap is `syscall`.
+The lecture follows a program from its source files to the moment it asks the kernel for a service:
 
-The program issuing the call is built by a compiler that produces object files with relative and symbolic addresses, and by a linker that merges them with static libraries into an image in sections, whose addresses become absolute only at load time.
+- **System call.** A system call is a software interrupt whose number and arguments travel in registers fixed by the ABI, wrapped by a libc stub and, above it, by higher-level library functions. On 32-bit ARM the number is in `r7` and the trap is `svc`; on x86-64 the number is in `rax` and the trap is `syscall`.
+- **Binary image.** The program issuing the call is built by a compiler that produces object files with relative and symbolic addresses, and by a linker that merges them with static libraries into an image in sections, whose addresses become absolute only at load time.
+- **Process.** Once loaded, that image plus an execution context, a memory context and a set of kernel-held resources is a process. It is laid out as code, data, BSS, heap and stack, and organised with other processes into a tree rooted at the process the kernel starts at boot.
 
-Once loaded, that image plus an execution context, a memory context and a set of kernel-held resources is a process. It is laid out as code, data, BSS, heap and stack, and organised with other processes into a tree rooted at the process the kernel starts at boot.
+The diagram below summarises that path: the toolchain builds the image, the loader turns it into a process, and the process reaches the kernel through the library layers and the trap instruction.
+
+![Summary flow: source files go through the compiler to object files with relative and symbolic addresses, the linker merges them with static libraries into an image in sections, loading makes the addresses absolute and creates a process with an execution context, a memory context and kernel resources, laid out as code, data, BSS, heap and stack; the process calls a higher-level function, then the libc stub, which puts the number and arguments in ABI registers and traps with svc on ARM or syscall on x86-64 into the kernel]({{site.url_complet}}/assets/article/linux/sye-syscalls-process/2026-09-16-system-calls-binary-image-process-conclusion.png)
 
 ![Mindmap of the lecture covering system calls (svc, syscall number, ABI, libc, POSIX, man pages), binary image construction (compiler, linker, ELF sections, address kinds) and the process (contexts, resources, hierarchy, address space)]({{site.url_complet}}/assets/article/linux/sye-syscalls-process/2026-09-16-system-calls-binary-image-process.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the system call interface, the toolchain and the process.
 
 | Term | Definition |
 |------|------------|
@@ -307,19 +325,41 @@ Code, data and BSS map one to one: `.text` is loaded as the read-only executable
 
 Debugging sections such as `.debug` are never loaded and are read from the file by the debugger.
 
+## Gaps
+
+The lecture and the pages cited here leave the following points open, and the author should check them before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The role of the `sl` store in SO3's `sys_write` stub is inferred ("most likely the error indicator"), not read in the SO3 sources. | The explanation of the eight-instruction listing rests on that guess. | The user-space system call stubs in the [SO3 repository](https://github.com/smartobjectoriented/so3), at the revision the 2020 lecture used. |
+| The relocation example places `main` at `0x40003000` and `printf` at `0x30013020`, while the address-space figure starts the code region at `0x4000a000`: the first address lies below that code region and the second below the whole layout, which ends at `0x450fffff`. | The two lecture figures cannot both describe the same SO3 image, and a reader comparing them will see the mismatch. | SO3's user-space link settings and a disassembly of a built `hello` image at the revision the 2020 lecture used. The `main` branch of the [SO3 repository](https://github.com/smartobjectoriented/so3) (last pushed 2026-12-15, accessed 2026-12-29) now builds user space with a musl toolchain (`usr/arm-linux-musl.cmake`), so its current layout cannot settle the 2020 figures. |
+| The statement that SO3 matches the Linux ARM EABI convention on purpose has no cited source. | The comparison table presents the match as a design choice rather than a coincidence of the toolchain. | SO3's documentation or libc sources in the [SO3 repository](https://github.com/smartobjectoriented/so3). |
+| The Linux register table (ARM EABI, AArch64, x86-64) matches the two tables of `syscall(2)`, with two details. The row "Arguments 4 to 6" lists four ARM EABI registers because EABI passes up to seven arguments, the fourth to seventh in `r3` to `r6`. The manual names the 32-bit views `w8` and `eax` for the call number, where the table gives `x8` and `rax`. The 32-bit ARM `r7` rule holds for EABI only; the obsolete OABI encoded the number in the `swi` instruction itself. | A wrong register in the table breaks hand-written stubs and seccomp filters that read argument registers. | The architecture tables of [syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html) (man-pages 6.20, 2026-02-02, accessed 2026-12-29). |
+| The Win32 column follows the UNIX/Win32 comparison of Tanenbaum's *Modern Operating Systems*, which was not re-read, and the symbolic-link date (Vista, `CreateSymbolicLink`) has no cited page. | The paragraph on the two aged entries corrects the lecture on symbolic links without a source. | The comparison table in Tanenbaum and Bos, *Modern Operating Systems*, 4th edition (no public URL known), and Microsoft's Win32 documentation of `CreateSymbolicLink`. |
+| The prerequisites (privilege modes, the exception vector table, the ARM function-call convention, shared libraries, `errno`) are general background, not taken from the lecture. | They frame how the reader understands the stub and the relocation steps. | The Arm Procedure Call Standard (AAPCS) for the register roles, and the [Arm Architecture Reference Manual](https://developer.arm.com/documentation/ddi0597/latest/) for `svc` and exception entry. |
+| The statement that each loadable ELF segment carries both a file offset and a virtual address is not tied to a section of the specification. | It is the basis of the claim that the loader implements the section-to-region correspondence. | The program header description in the [ELF specification, Tool Interface Standard v1.2](https://refspecs.linuxfoundation.org/elf/elf.pdf). |
+
 ## References
+
+### Source lecture and books
 
 - *SYE - S3 Appels systèmes, image binaire et processus*, DR, FG, MZ, HEIG-VD, 2020 (source lecture)
 - [SO3 - Smart Object Oriented operating system](https://github.com/smartobjectoriented/so3), the teaching kernel used by the lecture
+- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014. The UNIX/Win32 comparison used by the lecture follows the one in this book.
+
+### Specifications and manual pages
+
 - [syscall(2) - Linux manual page](https://man7.org/linux/man-pages/man2/syscall.2.html), architecture calling conventions for system calls
 - [syscalls(2) - Linux manual page](https://man7.org/linux/man-pages/man2/syscalls.2.html), list of Linux system calls
 - [man-pages(7) - Linux manual page](https://man7.org/linux/man-pages/man7/man-pages.7.html), the manual sections
 - [The Open Group Base Specifications Issue 8, IEEE Std 1003.1-2024 (POSIX)](https://pubs.opengroup.org/onlinepubs/9799919799/)
 - [Executable and Linkable Format (ELF) specification, Tool Interface Standard v1.2](https://refspecs.linuxfoundation.org/elf/elf.pdf)
 - [Arm Architecture Reference Manual - SVC instruction](https://developer.arm.com/documentation/ddi0597/latest/) (A32/T32 instruction set reference)
+
+### Windows documentation
+
 - [Process Explorer - Sysinternals](https://learn.microsoft.com/en-us/sysinternals/downloads/process-explorer)
 - [CreateHardLinkW function - Win32 API](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw)
-- Andrew S. Tanenbaum, Herbert Bos, *Modern Operating Systems*, Pearson, 4th edition, 2014. The UNIX/Win32 comparison used by the lecture follows the one in this book.
 
 ### Related articles
 

@@ -2,7 +2,7 @@
 layout: post
 title: "Reading Public State from a Private Function on Aztec — Why a Pause Flag Comes with a Delay"
 date:   2026-09-14
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -20,7 +20,7 @@ On Ethereum this is a single storage read.
 
 On [Aztec](https://aztec.network/), the private half of a transfer is proved on the user's device against a block that has already been mined, so the function never sees the chain's present state and cannot know whether the flag flipped since. 
 
-Aztec.nr offers two ways around this, and neither is free: 
+Aztec.nr offers two ways around this, each with its own cost: 
 
 - Enqueue a public call that performs the check, which publishes the fact that the token was touched;
 - Store the flag in a `DelayedPublicMutable`, which lets the private function read it but only because every write is postponed by a fixed delay.
@@ -30,6 +30,16 @@ This article works through the second option with a generic private token and a 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the general shape of an Aztec transaction and recalls the pieces of it that the delayed read depends on:
+
+- **Aztec.nr state variables.** Aztec contracts are written in Noir with the Aztec.nr framework, and each field of a contract's storage struct has a state-variable type that decides which functions may read or write the field, and how. This article compares two of those types, one public and mutable, the other public with delayed writes.
+- **Private and public phases.** A transaction's private functions run first, on the user's device, and may enqueue calls to public functions, which the sequencer executes afterwards against the current public state.
+- **Public data tree and historical proofs.** All public state is stored as leaves of one Merkle tree, the public data tree. A private function can prove that a slot held a value at a past block with an inclusion path against that block's committed root, which is the historical read this article builds on.
+- **Kernel and rollup circuits.** The private kernel circuit runs on the user's device once per private call, verifies that call's proof and accumulates its side effects and requests into one transaction proof. The rollup circuits then aggregate kernel proofs into blocks and enforce block-level conditions, including the transaction's expiration timestamp.
+- **Constraints as the cost of private proving.** The time a device needs to prove a private function grows with the number of constraints, or gates, in its circuit; [a later article]({{site.url_complet}}/2026/09/18/aztec-gate-count-optimization-private-functions/) measures where they come from.
 
 ## The problem: a private function cannot see the present
 
@@ -217,7 +227,7 @@ A few rules follow from the mechanics rather than from taste:
 - **Keep one delay per contract.** Every `DelayedPublicMutable` a private function reads sets its own horizon, and the kernel keeps the minimum, so the shortest one governs the whole transaction. Different delays on different flags buy nothing and add fingerprint values. Grouping the flags into one struct, as the library suggests for gate cost, enforces this by construction.
 - **Pick a value other contracts use.** The privacy set is shared across contracts with the same delay. A round number of hours that matches the ecosystem's convention is worth more than a value tuned to one contract's operational preference.
 - **Treat the delay as a duration, not a block count.** It is in seconds, compared against block timestamps. On a chain with 72-second slots, 360 seconds is five slots, but a period of empty slots or a timestamp jump changes how many blocks that is.
-- **Budget the delay against proving time, not just against the flag's reaction time.** The users with the slowest devices are the ones who lose transactions when the window is tight, and they will not know why.
+- **Budget the delay against proving time as well as the flag's reaction time.** The users with the slowest devices are the ones who lose transactions when the window is tight, and they will not know why.
 - **Plan the sandbox and test flow around it.** A scheduled change is not readable until the delay has elapsed, and a sandbox clock does not advance on demand, so a six-hour delay in a contract under test needs either a shorter test-only delay or explicit timestamp control in the test harness.
 
 ## Conclusion
@@ -231,11 +241,17 @@ That timestamp is two things at once: a bound on how long the sender has to get 
 
 Configuration that changes rarely belongs in a delayed variable read privately; a switch that must act at once belongs in a public check, with the visibility that entails.
 
+The diagram summarises the two branches of the rule: what each state variable gives, what its read costs, and which kind of state it fits.
+
+![Decision diagram: PublicMutable needs a visible enqueued public check, which fits an emergency switch; DelayedPublicMutable allows a private read whose expiration bounds inclusion and clusters transactions by delay]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-14-aztec-delayed-public-mutable-conclusion.png)
+
 ![Mindmap of DelayedPublicMutable on Aztec covering the private read problem, the enqueued public check, the delayed variable mechanics, the expiration and privacy-set costs, and delay selection]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-14-aztec-delayed-public-mutable-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Aztec storage and transaction terms the article relies on, from the anchor block to the privacy set.
 
 | Term | Definition |
 |------|------------|
@@ -256,6 +272,8 @@ The properties below hold for any contract that lets a private function read a d
 
 #### Delay selection
 
+These rows constrain the value of the delay and how it is shared across the flags a private path reads.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The delay is at least a couple of hours, or equal to `MAX_TX_LIFETIME` when the flag can tolerate it. | A short delay gives every transaction a tight inclusion window and an expiration offset likely unique to the contract, identifying its users. |
@@ -265,6 +283,8 @@ The properties below hold for any contract that lets a private function read a d
 
 #### Flag semantics
 
+These rows cover what a delayed flag can and cannot do, and how its default value behaves.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Any switch that must take effect within a block is checked in an enqueued `#[only_self]` public call, not read from a `DelayedPublicMutable`. | An emergency pause takes effect only after the delay; transfers proved before and during the pending window remain includable until then. |
@@ -273,6 +293,8 @@ The properties below hold for any contract that lets a private function read a d
 | ☐ | The uninitialised zero value of the variable is the safe state, or the variable holds an `Option<T>`. | A never-written `DelayedPublicMutable<bool>` reads as `false`; if `false` means "allowed", the check passes before the flag is ever set. |
 
 #### Testing and operations
+
+These rows cover the test harness and the wallet, where a delay shows up as an expired transaction.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -307,11 +329,28 @@ Raising the delay only pushes changes later, which cannot invalidate any existin
 
 The kernel keeps the minimum, so the transaction expires 1,000 seconds after its anchor block. An observer computing `expiration - anchor` sees 1,000 and places the transaction in the privacy set of every contract using that delay. If the 1,000-second contract is the only one with that value, the observer learns that the transaction interacted with it, and learns nothing about the 10,000-second contract.
 
+## Gaps
+
+The mechanism is taken from the Aztec.nr source and documentation at one release; the points below were not measured or checked beyond it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The code and constants are those of aztec-nr and aztec-packages v5.2.0; the attribute syntax, `MAX_TX_LIFETIME` and the delay rules may differ in later releases. | A contract written from the snippets against a newer release may not compile or may get a different default lifetime. | [`delayed_public_mutable.nr` at v5.2.0](https://github.com/AztecProtocol/aztec-nr/blob/v5.2.0/aztec/src/state_vars/delayed_public_mutable.nr) and [the protocol constants at v5.2.0](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/noir-protocol-circuits/crates/types/src/constants.nr), compared with the current release. |
+| The figure of roughly 4,000 constraints per read comes from a comment in the library source ("~4k gates"), not from a measurement. | The packing advice and the gate budget of a private function depend on it. | A gate count of a function with and without the read, as in [the gate-count article]({{site.url_complet}}/2026/09/18/aztec-gate-count-optimization-private-functions/). |
+| The 72-second slot behind "360 seconds is five slots" is the documentation example's value, not a fixed protocol constant. | The number of blocks inside a delay changes with the slot duration of the network the contract runs on. | The slot duration of the target network and the example in the [state variables documentation](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/state_variables#delayedpublicmutable). |
+| Client-side proving times (tens of seconds to minutes on a laptop, four minutes on a phone in the example) have no cited benchmark. | They decide whether a given delay leaves slow devices enough time. | A proving benchmark for private functions of the size used, on the devices the token's users hold. |
+| The statement that the hybrid split (delayed configuration, public kill switch) is common rests on one analyzed contract. | One project's design does not show an ecosystem convention, and the advice to pick a shared delay assumes such a convention exists. | The [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec/tree/0231c2bc5efe4cee1c6355588bfd5a18273d6482) modules, and the delays used by other deployed Aztec contracts. |
+| No wallet was checked for the "sophisticated wallet" behaviour of lowering the expiration on purpose. | Whether wallets do it, and with which convention, changes how much the expiration reveals. | The `PrivateContext` source of aztec-nr at v5.2.0 and the expiration logic of the wallets in use. |
+| The prerequisites on the public data tree, the private kernel and the rollup circuits were added from the Aztec documentation, not from the sources this article was written from. They were checked against it, and the expiration check against the code: at v5.2.0 the transaction base rollup asserts that `expiration_timestamp` is not smaller than the block timestamp. | They frame the historical read and the expiration check. | Aztec documentation, [State Management](https://docs.aztec.network/developers/docs/foundational-topics/state_management), [Private Kernel Circuit](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/private_kernel) and [Rollup Circuits](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/rollup_circuits), undated; [`private_tail_validator.nr` at v5.2.0](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/noir-protocol-circuits/crates/rollup-lib/src/tx_base/components/private_tail_validator.nr) (2026-08-17); all accessed 2026-12-29. |
+| The introduction calls the running example "a generic private token", while the References say the examples come from CMTA's private-CMTAT-aztec. Both hold, but the example is not CMTAT's design. At the pinned commit, CMTAT keeps its pause in a pause module checked in the enqueued public `_transfer`, which is option one. Its `DelayedPublicMutable` variables are the freeze flags, the list flags and the issuer address, all with a 360-second delay. The six-hour delayed pause of option two is the article's own illustration. | A reader may take option two as what CMTAT ships. The 360-second delay is also shorter than the "couple of hours" the article recommends, which bears on the privacy-set discussion. | CMTA/private-CMTAT-aztec at [commit 0231c2b](https://github.com/CMTA/private-CMTAT-aztec/tree/0231c2bc5efe4cee1c6355588bfd5a18273d6482) (analysed 2026-09-14), `contracts/cmtat-aztec/src/main.nr` and `lib/src/modules/enforcementModule.nr`, accessed 2026-12-29. |
+
 ## References
 
 ### Analyzed source
 
 - [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec) — the privacy-preserving CMTAT security token this article's examples come from, analyzed at commit [`0231c2bc5efe4cee1c6355588bfd5a18273d6482`](https://github.com/CMTA/private-CMTAT-aztec/tree/0231c2bc5efe4cee1c6355588bfd5a18273d6482), 2026-09-14: `lib/src/modules/enforcementModule.nr` and `validationModule.nr` for the delayed freeze and list flags and `CHANGE_ROLES_DELAY_SECONDS`, and `contracts/cmtat-aztec/src/main.nr` for the `PublicMutable` pause checked in the enqueued `_transfer`
+
+### Aztec documentation and code
 
 - [Aztec.nr state variables documentation, DelayedPublicMutable section](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/state_variables#delayedpublicmutable)
 - [Aztec.nr contract upgrades documentation, transaction expiration](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/contract_upgrades#transaction-expiration)
@@ -322,13 +361,10 @@ The kernel keeps the minimum, so the transaction expires 1,000 seconds after its
 - [Claude Code](https://claude.com/product/claude-code)
 
 ### Related articles
-- [A Test That Could Never Pass — An Aztec End-to-End Failure Three Layers from Its Cause]({{site.url_complet}}/2026/09/23/aztec-e2e-test-failure-three-layers/)
 
+- [A Test That Could Never Pass — An Aztec End-to-End Failure Three Layers from Its Cause]({{site.url_complet}}/2026/09/23/aztec-e2e-test-failure-three-layers/)
 - [Gates on Aztec — What a Private Function Costs, Where the Cost Hides, and Seven Measured Ways to Lower It]({{site.url_complet}}/2026/09/18/aztec-gate-count-optimization-private-functions/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
-- [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/)
-- [AIP-20, the Aztec Token Standard, Compared with ERC-20 and ERC-7984]({{site.url_complet}}/2026/09/11/aip-20-aztec-token-standard-vs-erc-20-erc-7984/)
 - [Aztec Contract Standards — AIP-20, AIP-721, ARC-1155, ARC-403, AIP-4626 and the Escrow Standard]({{site.url_complet}}/2026/09/11/aztec-contract-standards-overview/)
-- [Aztec: A Privacy-First Layer 2 for Ethereum]({{site.url_complet}}/2025/10/29/aztec-architecture-overview/)
 - [Code Reuse in Aztec Contracts — Modules, Traits and Library Crates Instead of Inheritance]({{site.url_complet}}/2026/09/15/aztec-noir-contract-code-reuse-without-inheritance/)
 - [Packing Small Values into One Field on Aztec — The Packable Trait, Its Cost and Its Traps]({{site.url_complet}}/2026/09/16/aztec-packable-storage-packing/)

@@ -1,0 +1,35 @@
+@startuml
+title From source files to a system call
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam arrow {
+  Color #2E8B67
+}
+
+rectangle "Source files" as src
+rectangle "Object files\nrelative and symbolic addresses" as obj
+rectangle "Static libraries" as lib
+rectangle "Image in sections\n.text .data .bss" as img
+rectangle "Process\nexecution context\nmemory context\nkernel-held resources" as proc
+rectangle "Address space\ncode, data, BSS,\nheap, stack" as mem
+rectangle "Process tree\nrooted at the boot process" as tree
+rectangle "Higher-level function\n(fopen, fread)" as hl
+rectangle "libc stub\nnumber and arguments\nin ABI registers" as stub
+rectangle "Trap\nsvc, r7 (32-bit ARM)\nsyscall, rax (x86-64)" as trap
+rectangle "Kernel" as kern
+
+src --> obj : compiler
+obj --> img : linker
+lib --> img : linker
+img --> proc : loading\n(addresses become absolute)
+proc --> mem : laid out as
+proc --> tree : member of
+proc --> hl : calls
+hl --> stub
+stub --> trap
+trap --> kern
+@enduml
