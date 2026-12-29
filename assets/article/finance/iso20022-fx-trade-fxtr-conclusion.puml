@@ -1,0 +1,31 @@
+@startuml
+title How fxtr turns an executed FX trade into a settleable one
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #EAECF7
+  BorderColor #4B57A8
+}
+skinparam ArrowColor #4B57A8
+left to right direction
+
+[Executed FX trade] as T
+[Capture\nfxtr.031 to fxtr.033\nthe service's record] as C
+[Instruction and status\nfxtr.014 to 016, 013\nfxtr.008, 017, 030] as I
+[Confirmation\nfxtr.034 to fxtr.038] as F
+[Matching control\nboth sides recorded\nthe same deal] as MC
+[Confirmation control\nboth parties agree\nthe exact terms] as CC
+[Matched, confirmed trade\nsafe to settle] as S
+[camt.088 Net Report\nnet amount per currency] as N
+[Settlement system\nsuch as CLS] as CLS
+
+T --> C
+T --> I
+T --> F
+I --> MC : status reports\nthe match
+F --> CC : status advice\nreports the outcome
+MC --> S
+CC --> S
+S --> N : netted
+N --> CLS : funded into
+@enduml

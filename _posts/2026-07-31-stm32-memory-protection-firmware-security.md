@@ -2,7 +2,7 @@
 layout: post
 title: "STM32 Memory Protection in Practice - RDP, WRP, Firewall and OTP"
 date:   2026-07-31
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security programmation
@@ -27,6 +27,20 @@ explain why they rejected one of the features that the marketing material would 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+------
+
+## What you need to know first
+
+The article assumes a reader who knows what a microcontroller, flash memory and a firmware image are; the points below are the mechanisms it relies on without explaining them.
+
+- **Option bytes.** A small block of non-volatile configuration words that the chip reads at reset; they hold the readout protection level, the write-protected page ranges and the boot options. Firmware changes them only after an unlock sequence, through registers such as `OPTR` and `WRP1AR` on the L4.
+- **Debug port (JTAG or SWD).** The hardware interface a debug probe uses to halt the processor and read or write its memory, flash included. Readout protection decides how much of it stays usable.
+- **System bootloader (DFU).** A loader that ST places in the chip's system memory, which can program flash over USB or a serial link without any user code. The article treats it as one more path that write protection and readout protection have to close.
+- **Flash pages and the address map.** Flash is erased and write-protected a page at a time, and each region (bootloader, secrets, application, OTP, option bytes, system ROM) sits at a fixed address; the protections below are configured as page or address ranges.
+- **COLDCARD bootloader and call gate.** The COLDCARD runs a small C bootloader that holds the device's secrets and checks firmware, and a replaceable MicroPython application that can reach the bootloader only through one entry point. [An earlier article]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/) covers that architecture.
+- **Glitching.** A fault-injection attack that disturbs the supply voltage or the clock for a moment so that the processor skips or corrupts an instruction, such as the one that checks a protection setting. [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/) describes the technique.
+- **World checksum and genuine light.** At boot the COLDCARD hashes a list of memory regions and hands the result to a secure element, which holds the expected value and drives the lights: green ("genuine") on a match, red otherwise.
 
 ------
 
@@ -290,7 +304,7 @@ a well-timed voltage or clock glitch may skip. The countermeasure in this code b
 jitter: `rng_delay()` burns a random number of cycles and is sprinkled through the sensitive
 paths, including flash setup, PIN hashing and signature verification. It raises the cost of
 finding the right moment; it does not make the target disappear. This is the domain of
-[fault injection]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/) work generally.
+fault injection work generally.
 
 **Factory mode is the weak window.** The firewall does not engage on an unbagged unit, and RDP=2
 is set at bagging time. A device intercepted before then has none of this, which is why the
@@ -301,7 +315,7 @@ no recovery from a bootloader bug, and no field repair. The recovery path descri
 intended to re-lock a unit found in the wrong state, itself bricked a device. One-way transitions
 have no undo for the vendor either.
 
-**ECC turns modification into denial of service, not into protection.** An attacker who can flip
+**ECC turns modification into denial of service.** An attacker who can flip
 two bits cannot subtly alter behaviour, but they can reliably brick the device. Whether that is a
 good trade depends on the asset; for a wallet with a seed backup it clearly is, and for other
 products it may not be.
@@ -315,10 +329,14 @@ single one of those, including the processor's own flash protection, is assumed 
 
 ## Conclusion
 
-The features divide cleanly by adversary. RDP and WRP answer an attacker with a debug probe;
-the firewall answers one piece of on-chip code reading another's secrets; OTP answers rollback;
-ECC answers induced bit flips. A design that reaches for only one of them has usually answered
-only one question.
+The features divide cleanly by adversary:
+
+- **RDP and WRP** answer an attacker with a debug probe.
+- **The firewall** answers one piece of on-chip code reading another's secrets.
+- **OTP** answers rollback.
+- **ECC** answers induced bit flips.
+
+A design that reaches for only one of them has usually answered only one question.
 
 The implementation examined here is worth reading for two reasons beyond the feature list. It
 shows the ordering that makes the guarantees hold, with the firewall configured before protected
@@ -331,13 +349,19 @@ The parts that remain uncovered are stated in the same source: glitching is miti
 jitter rather than prevented, unbagged units run without the firewall, and the permanence of
 level 2 removes the vendor's own recovery options along with the attacker's.
 
-![STM32 memory protection mindmap]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-stm32-memory-protection-mindmap.png)
+The diagram summarises those claims: each adversary and the feature that answers it, the ordering that makes the guarantees hold, PCROP set aside, and the three points the protections leave open.
+
+![Four adversaries matched to the STM32 feature that answers each: debug probe to RDP level 2 and WRP, on-chip code to the firewall in place of PCROP, rollback to the OTP version floor, bit flips to flash ECC; below, the boot ordering and the three openings left: glitching, unbagged units, level 2 permanence]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/stm32-memory-protection-conclusion-concept.png)
+
+![Mindmap of STM32 memory protection covering RDP levels, write protection, PCROP, the firewall, OTP and flash ECC, how the COLDCARD bootloader combines them, and where they stop]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-stm32-memory-protection-mindmap.png)
 
 ------
 
 ## Annex
 
 ### Key Terms
+
+The table defines the STM32 protection features and the COLDCARD production terms used above.
 
 | Term | Definition |
 |------|------------|
@@ -360,6 +384,8 @@ For a firmware design relying on MCU memory protection.
 
 #### Configuration and ordering
 
+These checks cover when each protection is set up and by which code, from the first instructions at boot to the factory lockdown.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The firewall (or equivalent) is configured before any code that could read protected regions executes. | A window exists at boot where secrets are readable by later-loaded code. |
@@ -370,6 +396,8 @@ For a firmware design relying on MCU memory protection.
 
 #### Integrity measurement
 
+These checks cover what the boot-time integrity measurement includes and who holds its expected value.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The boot integrity check includes the option bytes. | An attacker lowering RDP or clearing WRP is not detected by the integrity check. |
@@ -379,6 +407,8 @@ For a firmware design relying on MCU memory protection.
 
 #### Rollback and monotonic state
 
+These checks cover where the anti-rollback state lives and when it is consulted.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Anti-rollback state lives in write-once memory, not in erasable flash. | Whatever can erase flash can reset the version floor. |
@@ -386,6 +416,8 @@ For a firmware design relying on MCU memory protection.
 | ☐ | The number of available OTP slots exceeds the expected number of releases. | Anti-rollback silently stops working late in the product's life. |
 
 #### Residual risk
+
+These checks cover the attacks and costs that the memory protections leave in place.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -439,6 +471,23 @@ Measure them. The option bytes are what configure RDP and WRP, so an attacker wh
 
 ------
 
+## Gaps
+
+The points below are not settled by the code and documents the article cites, or were added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| `num_pages_locked` is 14, and the article says the range covers "the bootloader region". Checked: 14 is the end page written into `WRP1AR`, and the end page is inclusive ("WRP1A_END contains the last page of WRP first area"), so pages 0 to 14 are locked: 15 pages of 8 KB, 120 KB, as the code comment "lock first 128k-8k" says. With the bootloader at 112 KB (`BL_FLASH_SIZE = 0x1c000`), page 14 is the secrets page (`rom_secrets`), which is locked too; only the `MCU_KEYS` page after it stays writable. | The write-protected range covers the bootloader's secrets as well as its code. | [RM0432 Rev 9](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf) (June 2021, accessed 2026-12-29), section 3.7.11, FLASH_WRP1AR; `flash_lockdown_hard()` in [`storage.c`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/mk4-bootloader/storage.c) and `stm32/mk4-bootloader/Makefile` at commit `3238f6f` (2026-07-31, accessed 2026-12-29). |
+| The ST documents are cited without a section, and the firewall details (three segments, call gate of three 32-bit words, prearm bit) and the ECC behaviour (8 bits per 64-bit word, NMI on a double-bit error) are not tied to a page. | A reader cannot check these hardware statements against the manual without searching it. | The firewall and flash ECC chapters of [RM0432](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf). |
+| "On many parts, code running from SRAM under a debugger at level 1 remains a documented risk area" names no part and no document. | The claim supports the choice of level 2 over level 1 but cannot be checked as written. | The RDP section of [AN5156](https://www.st.com/resource/en/application_note/an5156-introduction-to-stm32-microcontrollers-security-stmicroelectronics.pdf) and of [RM0432](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf). |
+| UV-C exposure of the bare die as a way to flip flash bits is given as an example without a source. | The ECC argument depends on what kind of fault an attacker can induce. | A published fault-injection study on STM32 flash (none cited); [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/) for the general technique. |
+| The AN4758 entry in the References gives the title "Proprietary code read-out protection on STM32 microcontrollers". Checked: the document's own title is "Introduction to proprietary code read-out protection for STM32L4, STM32L4+, STM32G4 and STM32WB MCUs", so it covers the L4+ family of the L4S5. Its section 2.3.4 confirms the body's point: "PCROP-ed regions are protected against data bus (D-Code) read accesses". | The reference title should match the document. | [AN4758 Rev 7](https://www.st.com/resource/en/application_note/an4758-proprietary-code-readout-protection-on-stm32l4-stm32l4-and-stm32g4-series-microcontrollers-stmicroelectronics.pdf) (February 2026, accessed 2026-12-29), first page and section 2.3.4. |
+| The field incident in which the re-lock path left a unit non-functional is known only from the code comment, which points to issue #1268 of the firmware repository; the issue was not read. | The cause of that failure (RDP left at level 1, per the comment) bears on how safe the recovery path is. | Issue #1268 is not public: its URL in the [Coldcard/firmware](https://github.com/Coldcard/firmware) repository returned "404 Not Found" on 2026-12-29. The comment in [`main.c`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/mk4-bootloader/main.c) at commit `3238f6f` is the only source. |
+| The file links in the References point to the `master` branch, while the code was read at commit `3238f6f` (release v5.6.0). | A later commit can move or change the quoted code without the article noticing. | The same files at [commit `3238f6f`](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb). |
+| The background in "What you need to know first" (option bytes, the debug port, ST's system bootloader, flash pages, glitching) comes from general knowledge, not from the cited documents. | A wrong prerequisite misleads the reader before the body starts. | [RM0432](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf) and [AN5156](https://www.st.com/resource/en/application_note/an5156-introduction-to-stm32-microcontrollers-security-stmicroelectronics.pdf). |
+
+------
+
 ## References
 
 ### Analyzed source
@@ -460,8 +509,9 @@ Measure them. The option bytes are what configure RDP and WRP, so an attacker wh
 - [AN4758 — Proprietary code read-out protection on STM32 microcontrollers](https://www.st.com/resource/en/application_note/an4758-proprietary-code-readout-protection-on-stm32l4-stm32l4-and-stm32g4-series-microcontrollers-stmicroelectronics.pdf)
 - [AN5156 — Introduction to STM32 microcontrollers security](https://www.st.com/resource/en/application_note/an5156-introduction-to-stm32-microcontrollers-security-stmicroelectronics.pdf)
 
-### Related articles on this site
+### Related articles
 
 - [COLDCARD Firmware - Architecture and Security Model]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/)
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
-- [Hardware Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Trezor Crypto Wallet – Cryptography and Security]({{site.url_complet}}/2024/10/15/trezor-wallet-security/)

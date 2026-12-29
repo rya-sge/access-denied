@@ -2,12 +2,12 @@
 layout: post
 title: "The Black-Scholes Model for Curious Kids — Pricing a Ticket to Buy Later"
 date: 2026-07-18
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance eli10
 tags: options black-scholes analogy eli10 finance
-description: A simple guide to the Black-Scholes model - what an option is, why pricing it was a hard puzzle, and how two clever people solved it, explained with everyday analogies for curious readers.
+description: The Black-Scholes model for curious kids, with a bike ticket, a see-saw and a piggy bank, showing why a fair option price needs no guess about the future.
 image: /assets/article/finance/black-scholes-eli10.png
 isMath: false
 ---
@@ -47,7 +47,7 @@ Here is a small example with easy numbers. For every one bike you own, you sell 
 - The bike price ticks up a little. Your bike is worth a bit more (you gain). The two tickets you sold are worth a bit more, so you owe a bit more (you lose). The gain and the loss are about the same size, so they wipe each other out.
 - The bike price ticks down a little. Your bike is worth a bit less (you lose). The two tickets are worth a bit less, so you owe less (you gain). Again they cancel.
 
-![The balancing trick, owning a bike against selling tickets]({{site.url_complet}}/assets/article/finance/black-scholes-balancing-concept.png)
+![Owning one bike and selling two tickets: when the price ticks up or down, the gain on one side cancels the loss on the other]({{site.url_complet}}/assets/article/finance/black-scholes-balancing-concept.png)
 
 This balanced mix has a wonderful property. Whichever way the price moves, you end up in almost the same place. You built something that is safe, like the level see-saw. In real markets it is not perfectly safe, because prices can jump suddenly, but if you keep the balance carefully the idea holds.
 
@@ -118,15 +118,21 @@ Let us walk through the whole story in order, using our playground words.
 6. **The steering.** You keep nudging the balance as the price moves, like steering a bike to stay straight.
 7. **The bonus.** The very same recipe also explains who owns a company and how safe its debts are.
 
-![How the fair ticket price is found, step by step]({{site.url_complet}}/assets/article/finance/black-scholes-eli10-workflow.png)
+![Steps from a ticket request to its fair price: stop guessing, build a balanced mix, apply the bank rule, measure jumpiness and keep steering]({{site.url_complet}}/assets/article/finance/black-scholes-eli10-workflow.png)
 
-## Summary
+## Conclusion
 
 The Black-Scholes model answers one question: what is the fair price of a ticket that lets you buy something later at a price fixed today? The clever move is to stop guessing the future. Instead you build a balanced mix of owning the thing and selling tickets, so the mix is safe no matter which way the price moves. A safe mix must grow at the same slow rate as money in a bank, and that rule leaves exactly one fair price for the ticket.
 
-The only fact you still need is how jumpy the price is, because a jumpier price makes the ticket worth more. The same idea even prices the owners' share of a company that has borrowed money. The picture below sums it up.
+The only fact you still need is how jumpy the price is, because a jumpier price makes the ticket worth more. The same idea even prices the owners' share of a company that has borrowed money.
 
-![Black-Scholes for kids mindmap]({{site.url_complet}}/assets/article/finance/black-scholes-eli10.png)
+The diagram below shows how these pieces fit: the guess drops out, the balanced mix and the bank rule leave one price, and jumpiness moves that price.
+
+![The question of a fair ticket price leads to a balanced mix that is safe, a safe mix must grow at the bank rate, which leaves one fair price that rises with jumpiness and also prices a company owners' share]({{site.url_complet}}/assets/article/finance/black-scholes-eli10-conclusion-concept.png)
+
+The mindmap below sums up the whole story.
+
+![Mindmap of the Black-Scholes story for kids covering the ticket, the old puzzle, the balancing trick, the bank rule, jumpiness, steering and the company as a ticket]({{site.url_complet}}/assets/article/finance/black-scholes-eli10.png)
 
 ## Frequently Asked Questions
 
@@ -166,8 +172,25 @@ Think about renting a house with an option to buy it. You pay to live there, and
 
 You were holding a ticket the whole time. Lots of everyday deals, from renting with an option to buy, to a business owing money to a bank, hide this same ticket shape inside them.
 
+## Gaps
+
+The story simplifies the model on purpose; the points below are where a simplification, or a claim taken from general knowledge, should be checked before the article is relied on.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The steering section says the coins collected for the tickets pay for the bikes and turn out to be just enough. | Checked: in the paper's own example the share costs 15 dollars and the two options bring in 10, so "the equity in this position is $5.00". The ticket money covers only part of the bike; the rest is the seller's own money or a loan at the bank rate. The ticket price is "just enough" only once that loan is counted in the mix. | [Black and Scholes (1973)](https://www.jstor.org/stable/1831029) (May-June 1973, accessed 2026-12-29), p. 641; the numerical example in the [technical companion]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/), section "The hedging argument". |
+| "Each ticket behaves like half a bike" when the bike sits at the ticket price. | The model's delta at that point is a little above one half when the interest rate and the volatility are positive, so "about half" is an approximation. | The delta formula in the [technical companion]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/), section "Solving the equation". |
+| The FAQ says farmers use these tickets to protect against crop price drops. | Protection against a fall needs a ticket to sell (a put option), not the ticket to buy that the article describes; the airline and farmer uses are also stated without a source. | Put options in the [technical companion]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/), section "Put options and put-call parity", and a source on hedging by airlines and farmers. |
+| The article credits the idea to Fischer Black and Myron Scholes only. | Robert Merton pointed out that continuous rebalancing makes the hedge exact (the paper's footnote 3: "This was pointed out to us by Robert Merton") and published his own 1973 paper. The 1997 economics prize went jointly to Merton and Scholes "for a new method to determine the value of derivatives". | [Black and Scholes (1973)](https://www.jstor.org/stable/1831029) (May-June 1973, accessed 2026-12-29), p. 641, footnote 3; [Nobel Prize summary, Economic Sciences 1997](https://www.nobelprize.org/prizes/economic-sciences/1997/summary/) (October 1997, accessed 2026-12-29); Merton, "Theory of Rational Option Pricing" (1973), cited in the [technical companion]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/). |
+| "You have to measure how bouncy the price has been." | The formula needs the volatility over the ticket's remaining life; markets often read it back from option prices (implied volatility) rather than from past prices, which the sentence does not mention. | The volatility FAQ of the [technical companion]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/); for market practice, the [Cboe VIX Index page](https://www.cboe.com/tradable_products/vix/) (undated, accessed 2026-12-29), which describes VIX as the market's expectation of near-term volatility "conveyed by S&P 500 Index (SPX) option prices". |
+| The rent-to-own FAQ says that if prices fall you walk away and lose only your rent. | In such a deal the rent pays for living in the house; the option is usually bought with a separate fee, which is the real ticket price (general knowledge, not from the article's source). | A description of lease-option contracts; the answer could name the fee rather than the rent. |
+
 ## References
 
 - [Black, Fischer, and Myron Scholes. "The Pricing of Options and Corporate Liabilities." Journal of Political Economy 81, no. 3 (1973): 637-654.](https://www.jstor.org/stable/1831029)
-- [The Black-Scholes Model - Pricing Options and Corporate Liabilities (the technical companion to this article)]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [The Black-Scholes Model - Pricing Options and Corporate Liabilities]({{site.url_complet}}/2026/07/18/black-scholes-option-pricing-model/) (the technical companion to this article)
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)

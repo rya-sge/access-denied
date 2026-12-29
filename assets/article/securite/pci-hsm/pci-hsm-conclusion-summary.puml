@@ -1,0 +1,33 @@
+@startuml
+title PCI PTS HSM v4.0: four refusals, enforced at every stage
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+
+package "What the device refuses" {
+  rectangle "Reveal a clear-text key\n(B13)" as R1
+  rectangle "Use a key outside\nits one function (B12)" as R2
+  rectangle "Run firmware it cannot\nauthenticate (B3)" as R3
+  rectangle "Keep its secrets after\nan intrusion (A1)" as R4
+}
+
+rectangle "Module 5\nfactory and transit:\nchain of custody" as M5
+rectangle "Module 1\nruntime: physical,\nlogical, policy" as M1
+rectangle "Modules 2 and 3\nkey loading and\nremote administration" as M23
+rectangle "Module 4\ncloud: isolation\nbetween tenants" as M4
+
+M5 --> M1
+M1 --> M23
+M1 --> M4 : same principles\non shared hardware
+M1 -up-> R1
+M1 -up-> R2
+M1 -up-> R3
+M1 -up-> R4
+@enduml

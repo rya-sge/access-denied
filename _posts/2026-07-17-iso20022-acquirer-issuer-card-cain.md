@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Acquirer-to-Issuer Card Transactions — The cain Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 cards cain iso8583 authorisation chargeback
 series: iso20022
 series_order: 16
-description: How ISO 20022 models the acquirer-to-issuer card rails through the cain business area, the modern successor to ISO 8583, covering authorisation, clearing, reversal, retrieval, and chargeback between an acquirer and an issuer.
+description: How ISO 20022's cain messages carry card authorisation, clearing, reversal, retrieval and chargeback between acquirer and issuer, as successor to ISO 8583.
 image: /assets/article/finance/iso20022-acquirer-issuer-card-cain.png
 isMath: false
 ---
@@ -22,11 +22,22 @@ Every time a card is tapped, the approval that comes back a second later has tra
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the general structure of ISO 20022 and a few terms from card payments, recalled briefly here.
+
+- **ISO 20022 message identifiers.** A message is named by its business area and number, such as `cain.001`, followed in the full identifier by a variant and a version. The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), explains the identifier and the business areas; this article cites the area and number only.
+- **XML tag names.** ISO 20022 XML abbreviates each element name, so `TxAmts` stands for transaction amounts and `Acqrr` for the acquirer. The names in parentheses in this article are those tags.
+- **ISO 8583 message types and bitmaps.** An ISO 8583 message starts with a four-digit message type indicator, such as 0100 for an authorisation request or 0200 for a financial request, followed by a bitmap that says which of the numbered data fields are present. That fixed numbering is what `cain` replaces with named, typed elements.
+- **Card scheme network.** A card scheme runs the network that routes messages between the many acquirers and issuers that belong to it, so an acquirer does not need a direct link to every issuer.
+- **Dual-message and single-message flows.** In a dual-message flow the authorisation and the clearing are two separate messages sent at different times; in a single-message flow one message authorises and clears together. The `cain` financial messages described below cover both cases.
+- **Encryption and message authentication.** Sensitive card data, such as the primary account number and the PIN, is encrypted under keys the parties share. A message authentication code, or MAC, is a keyed checksum that lets the receiver detect any change to a message. The site's [HMAC article]({{site.url_complet}}/2024/11/27/hmac/) explains one MAC construction.
+
 ## Where cain sits
 
 Card payments are usually drawn as four corners: the cardholder, the acceptor (a merchant terminal or an ATM), the acquirer, and the issuer. ISO 20022 splits the card rails by leg. The acceptor-to-acquirer leg (the terminal talking to its acquirer) is the `caaa` area; the ATM protocol is `catp`; and the **acquirer-to-issuer** leg, the interbank heart of a card transaction, is `cain`.
 
-![Where cain sits in the four-corner card model]({{site.url_complet}}/assets/article/finance/cain-four-corner-concept.png)
+![Four-corner card model in which the cardholder presents a card to the acceptor, the acceptor reaches the acquirer through caaa or catp, and the acquirer reaches the issuer through cain messages]({{site.url_complet}}/assets/article/finance/cain-four-corner-concept.png)
 
 That positioning is what makes `cain` the ISO 20022 counterpart to ISO 8583. ISO 8583 has long carried the acquirer-to-issuer messages, its familiar 0100 authorisation and 0200 financial message types routed across scheme networks. `cain` expresses the same interactions in ISO 20022's dictionary and XML syntax, with richer, explicitly typed data in place of ISO 8583's numbered bitmap fields. The traffic still usually flows across a card scheme network that connects the two institutions.
 
@@ -71,7 +82,7 @@ The nineteen messages are almost all **initiation-and-response** pairs, one mess
 
 The messages make most sense read in the order a transaction moves through them.
 
-![Card transaction and dispute lifecycle expressed with cain messages]({{site.url_complet}}/assets/article/finance/cain-transaction-lifecycle-workflow.png)
+![Sequence between acquirer and issuer: authorisation, financial clearing and an optional reversal, then on a later dispute the retrieval, retrieval fulfilment and chargeback pairs]({{site.url_complet}}/assets/article/finance/cain-transaction-lifecycle-workflow.png)
 
 **Authorisation.** The acquirer asks the issuer to approve a transaction with a `cain.001` **AuthorisationInitiation**, and the issuer approves or declines in a `cain.002` **AuthorisationResponse**. This is the real-time step the cardholder waits for at the terminal, and it reserves funds without yet moving them.
 
@@ -81,7 +92,12 @@ The messages make most sense read in the order a transaction moves through them.
 
 **Disputes.** The distinctive part of the acquirer-to-issuer relationship is what happens when a cardholder disputes a charge, and `cain` gives it a full set of messages. The issuer can ask the acquirer for the record of a transaction with a `cain.021` **RetrievalInitiation**, answered by `cain.022`, and the acquirer supplies the supporting document, such as a copy of the receipt, through the `cain.014` **RetrievalFulfilmentInitiation** and `cain.015` response. If the dispute stands, the issuer pushes the transaction back to the acquirer with a `cain.027` **ChargeBackInitiation**, answered by `cain.028`. Together these express the retrieval-then-chargeback path that resolves cardholder disputes.
 
-**Verification, addenda, and management.** Three smaller pairs round out the area. **Inquiry verification** (`cain.016` / `cain.017`) checks a card or account without moving money, the mechanism behind an account-status or address check. **Addendum** messages (`cain.025` / `cain.026`) attach supplementary data to a transaction, such as the itemised detail a hotel or car-rental transaction carries. **Card management** (`cain.023` / `cain.024`) exchanges card lifecycle actions between the acquirer and issuer domains. Finally, the standalone `cain.020` **Amendment** corrects data in a previously sent message.
+**Verification, addenda, and management.** Three smaller pairs and one standalone message round out the area:
+
+- **Inquiry verification** (`cain.016` / `cain.017`) checks a card or account without moving money, the mechanism behind an account-status or address check.
+- **Addendum** messages (`cain.025` / `cain.026`) attach supplementary data to a transaction, such as the itemised detail a hotel or car-rental transaction carries.
+- **Card management** (`cain.023` / `cain.024`) exchanges card lifecycle actions between the acquirer and issuer domains.
+- **Amendment** (`cain.020`), the standalone message, corrects data in a previously sent message.
 
 ## Conclusion
 
@@ -89,11 +105,17 @@ The `cain` business area brings the acquirer-to-issuer card conversation into IS
 
 Every message uses the card family's header and protects its sensitive data, because the traffic crosses networks between institutions. As the ISO 20022 successor to ISO 8583 for the interbank card legs, `cain` carries card authorisations and clearing between acquirers and issuers over the networks most card payments already use, and it completes the card picture next to the terminal area `caaa`, the ATM area `catp`, and the fraud area `cafr`.
 
-![Mindmap summarising the ISO 20022 cain acquirer-to-issuer card transaction area]({{site.url_complet}}/assets/article/finance/iso20022-acquirer-issuer-card-cain.png)
+The diagram summarises the lifecycle the `cain` messages express, from authorisation to chargeback, and what every message shares.
+
+![cain as the successor to ISO 8583: authorisation, then clearing, then reversal if needed or retrieval, fulfilment and chargeback on a dispute, with the supporting pairs and the shared header and data protection]({{site.url_complet}}/assets/article/finance/2026-07-17-iso20022-acquirer-issuer-card-cain-conclusion.png)
+
+![Mindmap of the ISO 20022 cain area covering its role, core lifecycle, disputes, supporting messages, message shape and security]({{site.url_complet}}/assets/article/finance/iso20022-acquirer-issuer-card-cain.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the card-payment and `cain` terms the article uses, from the parties to the dispute steps.
 
 | Term | Definition |
 |------|------------|
@@ -142,11 +164,35 @@ The card family's data-protection model. Because `cain` messages carry the prima
 
 The cryptographic keys that make this work are provisioned and rotated outside the transaction messages themselves. The protection matters because this is interbank traffic on an untrusted path, the threat model card networks are built to withstand.
 
+## Gaps
+
+The points below are left open by the article and its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article does not say which version of each `cain` message it describes. On 2026-12-29 the catalogue listed `cain.001` to `cain.006` at version 05 and the other thirteen at version 04, all with the `Header72` header. | Element names and the header type can change between versions. | The [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1) and ISO 20022 Registration Authority, [Header72](https://www.iso20022.org/standardsrepository/type/Header72), undated, accessed 2026-12-29. |
+| The message shape is given for `cain.001` only. | The other eighteen messages may carry different top-level blocks, which the article does not describe. | The root elements of the other `cain` schemas in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The body says `Context` (`Cntxt`) carries the card, the environment and the point of interaction. In `cain.001.001.05` the context is a mandatory element describing "conditions and characteristics of the transaction", while the card, the terminal and the POI components are separate optional elements (`Card`, `Terminal`, `POIComponent`). | A reader looking for card data inside the context block would not find it there. | ISO 20022 Registration Authority, [AuthorisationInitiationV05](https://www.iso20022.org/standardsrepository/type/AuthorisationInitiationV05), undated, accessed 2026-12-29. |
+| The card management pair (`cain.023` / `cain.024`) is described only as "card lifecycle actions". The definition is narrower: the acquirer sends `cain.023` to an issuer or agent "to fulfil a request initiated by the cardholder at the point of service for an operation on the card account"; the list of operations is not in the definition. | A reader cannot tell which actions, such as blocking or replacing a card, the pair supports. | ISO 20022 Registration Authority, [CardManagementInitiationV04](https://www.iso20022.org/standardsrepository/type/CardManagementInitiationV04), undated, accessed 2026-12-29. |
+| The body says the `cain.020` Amendment corrects data in a previously sent message. The definition says any party sends it to inform the originator that its original message was corrected or amended and then forwarded to the destination on its behalf, with a copy of the original message and the errors found. | The amendment reports a correction made by an intermediary; it does not let the originator correct its own message. | ISO 20022 Registration Authority, [AmendmentV04](https://www.iso20022.org/standardsrepository/type/AmendmentV04), undated, accessed 2026-12-29. |
+| The article says sensitive elements are encrypted and messages authenticated, but does not name the elements. In `cain.001.001.05` the protection rests on two optional elements, `ProtectedData` (`EncryptedData2`) and a security trailer holding a MAC (`ContentInformationType41`), so a message may carry neither. | The security claim depends on whether those optional elements are used in practice. | ISO 20022 Registration Authority, [AuthorisationInitiationV05](https://www.iso20022.org/standardsrepository/type/AuthorisationInitiationV05), undated, accessed 2026-12-29. |
+| The article calls `cain` the successor to ISO 8583 but gives no source on which card schemes or networks use it in production. | Successor by design is not the same as replacement in use. | Adoption statements of the card schemes, and the [ISO 20022 card and payment messages](https://www.iso20022.org/payments) page. |
+| The References cite [nexo standards](https://www.nexo-standards.org/) for card payment message specifications, but the catalogue names ISO TC68/SC9/TG1, not nexo, as the submitting organisation of all nineteen `cain` messages, and nexo's published protocol list (acquirer, retailer, terminal management, ATM) has no acquirer-to-issuer protocol. | The reference suggests a nexo source for `cain` that the catalogue does not support. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), and the [nexo standards](https://www.nexo-standards.org/) home page, both undated, accessed 2026-12-29; the author may drop the reference. |
+| The prerequisites recall ISO 8583 message type indicators and bitmaps, card scheme networks and single- versus dual-message flows from general knowledge. | These background points have no cited source in the article. | The ISO 8583 standard (ISO 8583-1), for which the article gives no public URL. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
+- ISO 20022 Registration Authority, [AuthorisationInitiationV05](https://www.iso20022.org/standardsrepository/type/AuthorisationInitiationV05), message definition `cain.001.001.05`, undated, accessed 2026-12-29
+- ISO 20022 Registration Authority, [FinancialInitiationV05](https://www.iso20022.org/standardsrepository/type/FinancialInitiationV05), message definition `cain.003.001.05`, undated, accessed 2026-12-29
+- ISO 20022 Registration Authority, dispute message definitions [RetrievalInitiationV04](https://www.iso20022.org/standardsrepository/type/RetrievalInitiationV04) (`cain.021`, issuer or agent to acquirer), [RetrievalFulfilmentInitiationV04](https://www.iso20022.org/standardsrepository/type/RetrievalFulfilmentInitiationV04) (`cain.014`, acquirer or agent to issuer) and [ChargeBackInitiationV04](https://www.iso20022.org/standardsrepository/type/ChargeBackInitiationV04) (`cain.027`, issuer or agent to acquirer), undated, accessed 2026-12-29
 - [ISO 20022 card and payment messages](https://www.iso20022.org/payments)
 - [SWIFT — ISO 20022 for financial institutions](https://www.swift.com/standards/iso-20022)
 - [nexo standards — card payment message specifications](https://www.nexo-standards.org/)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [HMAC - Hash-Based Message Authentication Code]({{site.url_complet}}/2024/11/27/hmac/)
+- [The CCM Mode of Operation (NIST SP 800-38C): Counter Mode with CBC-MAC]({{site.url_complet}}/2026/10/05/ccm-mode-nist-sp-800-38c/)

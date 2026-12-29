@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Trade Services — The tsrv Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 trade-finance guarantee standby tsrv undertaking
 series: iso20022
 series_order: 11
-description: How ISO 20022 models bank guarantees and standby letters of credit through the tsrv business area, covering the issuance, amendment, demand, and termination of an undertaking between applicant, guarantor, advising party, and beneficiary.
+description: How the ISO 20022 tsrv business area models demand guarantees and standby letters of credit, from issuance and amendment to demand and extend-or-pay.
 image: /assets/article/finance/iso20022-trade-services-tsrv.png
 isMath: false
 ---
@@ -22,11 +22,21 @@ A bank guarantee is a promise: if one party fails to perform, the bank will pay 
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the basics of ISO 20022 and of bank lending, and recalls the following points before it starts.
+
+- **ISO 20022 message names.** Every message is identified as `area.number.variant.version`, and the four-letter prefix (`tsrv` here) names its business area. The article cites messages by area and number only. [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/) explains the identifier and places `tsrv` among the other business areas.
+- **MT and MX messages.** Before ISO 20022, banks exchanged guarantees over SWIFT as MT messages, fixed text formats named by a number such as MT760. ISO 20022 messages are called MX, and the overview article describes the migration from one to the other.
+- **Commercial and standby letters of credit.** A commercial letter of credit is the normal means of payment in a trade: the bank pays against shipping documents. A standby letter of credit pays only if the applicant fails to perform, which is why it works like a guarantee.
+- **Rules adopted by reference.** Industry bodies such as the ICC publish uniform rules, and an undertaking is governed by them when its text states that it is subject to them. URDG 758 serves demand guarantees and ISP98 serves standby letters of credit.
+- **Advising bank.** An advising bank, usually in the beneficiary's country, passes an undertaking on and checks that it is authentic, without itself promising to pay. The article calls this role the advising party.
+
 ## What tsrv covers
 
 The `tsrv` area is about **independent undertakings**: demand guarantees and standby letters of credit. Both are promises by a bank (the guarantor) to pay a beneficiary on presentation of a compliant demand, independent of the underlying commercial contract. That independence is the point: the beneficiary does not have to prove a breach in court, only present the documents the undertaking specifies. These instruments are governed by industry rules such as the ICC's Uniform Rules for Demand Guarantees (URDG 758) and the International Standby Practices (ISP98), and `tsrv` carries them in ISO 20022 form, modernising the older SWIFT MT760 family of guarantee messages.
 
-![The parties to a demand guarantee and the tsrv messages between them]({{site.url_complet}}/assets/article/finance/tsrv-parties-concept.png)
+![Diagram of the four parties: the applicant asks the guarantor to issue, the guarantor sends tsrv.001 to the advising party, the advising party sends tsrv.003 to the beneficiary, and the beneficiary sends a tsrv.013 demand back to the guarantor, who pays a compliant demand]({{site.url_complet}}/assets/article/finance/tsrv-parties-concept.png)
 
 Four parties recur. The **applicant** asks for the undertaking and carries the underlying obligation. The **guarantor** (an obligor bank) issues it. An **advising party** may pass it to the beneficiary and vouch for its authenticity. The **beneficiary** is the party protected, the one who can make a demand if the applicant fails to perform.
 
@@ -62,7 +72,7 @@ The recurring trio of **issuance**, **advice**, and **notification** reflects th
 
 The messages make most sense followed through a single undertaking's life.
 
-![Life of an undertaking: issue, amend, and demand]({{site.url_complet}}/assets/article/finance/tsrv-undertaking-workflow.png)
+![Sequence diagram between applicant, guarantor and beneficiary: issuance and notification, an optional amendment with the beneficiary's response, then a demand answered by an extend-or-pay exchange or a refusal, and a final status report]({{site.url_complet}}/assets/article/finance/tsrv-undertaking-workflow.png)
 
 **Issuance.** At the applicant's request, the guarantor issues the undertaking with a `tsrv.001` **UndertakingIssuance**, routed through any advising party with a `tsrv.002` advice and delivered to the beneficiary as a `tsrv.003` notification. The beneficiary now holds an enforceable promise.
 
@@ -76,13 +86,27 @@ The messages make most sense followed through a single undertaking's life.
 
 ## Conclusion
 
-The `tsrv` business area brings bank guarantees and standby letters of credit into ISO 20022. Its nineteen messages follow an undertaking from issuance, through amendments that need the beneficiary's consent, to the demand the instrument exists to answer, with a distinctive extend-or-pay exchange and status reports throughout. The design mirrors the industry rules that govern these instruments and the routing chain of applicant, guarantor, advising party, and beneficiary. As the ISO 20022 successor to the MT760 guarantee family, `tsrv` is where trade finance's oldest promise meets the modern message standard.
+The `tsrv` business area brings bank guarantees and standby letters of credit into ISO 20022. Its nineteen messages follow one undertaking through its life:
+
+- **Issuance.** `tsrv.001` to `tsrv.003` create the undertaking and pass it along the chain of guarantor, advising party and beneficiary, one message per role.
+- **Amendment.** `tsrv.004` to `tsrv.009` change its terms, and the `tsrv.008` response is part of the flow because an amendment binds the beneficiary only with its consent.
+- **Ending.** `tsrv.010` to `tsrv.012` stop an evergreen undertaking from renewing and record its termination.
+- **Demand.** `tsrv.013` claims payment. What follows is an extend-or-pay exchange, in which the guarantor asks the applicant with `tsrv.014` and the applicant answers with `tsrv.015`, a refusal of a non-compliant demand in `tsrv.016`, or a withdrawal recorded in `tsrv.017`.
+- **Status.** `tsrv.018` and `tsrv.019` report where a trade or an undertaking stands at any stage.
+
+The design mirrors the industry rules that govern these instruments, URDG 758 and ISP98, and the routing chain of applicant, guarantor, advising party, and beneficiary. As the ISO 20022 successor to the MT760 guarantee family, `tsrv` is where trade finance's oldest promise meets the modern message standard.
+
+The diagram summarises the life of an undertaking across the four stages and the possible outcomes of a demand.
+
+![Summary diagram: an undertaking is issued with tsrv.001 to 003, may be amended with tsrv.004 to 009 subject to the beneficiary's response, either ends through non-extension or termination with tsrv.010 to 012 or meets a tsrv.013 demand, which leads to extend or pay, refusal or withdrawal; status reports tsrv.018 and 019 cover every stage]({{site.url_complet}}/assets/article/finance/iso20022-trade-services-tsrv-conclusion.png)
 
 ![Mindmap summarising the ISO 20022 tsrv trade services area]({{site.url_complet}}/assets/article/finance/iso20022-trade-services-tsrv.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the guarantee and `tsrv` vocabulary used in the article.
 
 | Term | Definition |
 |------|------------|
@@ -133,6 +157,20 @@ The `tsrv.008` AmendmentResponse carries that acceptance or rejection. An issuan
 
 As with other areas, the MX form carries richer, explicitly typed data than the older message, which helps automate the checking of demands and the tracking of an undertaking's state.
 
+## Gaps
+
+The points below are not settled by the sources the article cites, or rest on background added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The body, the FAQ answer and the workflow diagram have the guarantor send `tsrv.014` ExtendOrPayRequest to the beneficiary, whose `tsrv.015` chooses extension or payment. That is wrong. The extend-or-pay request comes from the beneficiary; `tsrv.014` is sent by the party that issued the undertaking to the applicant (or obligor) to ask for the applicant's response to that request, and `tsrv.015` ExtendOrPayResponse is the applicant's answer to the issuer. | The body, the FAQ answer and the workflow diagram describe the exchange between the wrong parties. | ISO 20022 Registration Authority, standards repository, [ExtendOrPayRequestV01](https://www.iso20022.org/standardsrepository/type/ExtendOrPayRequestV01) and [ExtendOrPayResponseV01](https://www.iso20022.org/standardsrepository/type/ExtendOrPayResponseV01), scope (undated, accessed 2026-12-29); the extend-or-pay article of URDG 758 (not opened). |
+| The article gives no message version (for example `tsrv.001.001.xx`) for any of the nineteen messages. On 2026-12-29 the catalogue lists all nineteen, `tsrv.001` to `tsrv.019`, at version 01, submitted by SWIFT, and their names match the article. | An implementer builds against one version of each schema, and fields differ between versions. | The version of each `tsrv` message in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The mapping from the MT760 family to `tsrv` is stated at family level only; which MT message corresponds to which `tsrv` message is not given. | A bank migrating from MT needs the one-to-one correspondence, and any MT message with no `tsrv` equivalent. | SWIFT's MT-to-MX material on the [SWIFT ISO 20022 page](https://www.swift.com/standards/iso-20022). |
+| The claim that an amendment binds the beneficiary only with its consent comes from the governing rules, which the article cites but does not quote. | The rule and its exceptions decide when a `tsrv.008` response is needed. | URDG 758 and ISP98 on amendments; the [ICC rules and guidelines page](https://iccwbo.org/business-solutions/all-rules-guidelines/) lists URDG 758. |
+| ISP98 is named in the body but has no entry in the References. | A reader cannot find the rules for standby letters of credit from the article. | The publisher and a public page for ISP98 (International Standby Practices); no URL was opened for this revision. |
+| The role of `tsrv.018` TradeStatusReport, as opposed to `tsrv.019` UndertakingStatusReport, is described only as reporting where a trade stands. | It is not clear which events or parties each report serves. | The message definition reports for `tsrv.018` and `tsrv.019`. |
+| The prerequisites on MT messages, letters of credit, rules adopted by reference and advising banks come from general knowledge, not from the cited sources. | A background claim stated too broadly can mislead a reader new to trade finance. | A trade-finance reference, and the URDG 758 and ISP98 texts for the role of the advising party. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -141,3 +179,7 @@ As with other areas, the MX form carries richer, explicitly typed data than the 
 - [SWIFT — ISO 20022 for financial institutions](https://www.swift.com/standards/iso-20022)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Credit Default Swaps - Overview]({{site.url_complet}}/2025/05/30/credit-default-swap-overview/)

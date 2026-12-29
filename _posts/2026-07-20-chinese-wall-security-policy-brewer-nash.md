@@ -2,12 +2,12 @@
 layout: post
 title: The Chinese Wall Security Policy - Brewer and Nash Model
 date:   2026-07-20
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
 tags: security access-control chinese-wall brewer-nash bell-lapadula clark-wilson confidentiality
-description: A formal walkthrough of the Brewer and Nash Chinese Wall security policy, its conflict-of-interest access rules, its *-property against indirect flows, and why it cannot be reduced to Bell-LaPadula.
+description: The Brewer and Nash Chinese Wall policy, a history-dependent access rule for conflicts of interest, its *-property and why Bell-LaPadula cannot express it.
 image: /assets/article/securite/security-model/chinese-wall-security-policy-brewer-nash.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ Most early computer security theory was written for the military, where the ques
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the vocabulary of classic access-control models; these are the concepts it uses without explaining them.
+
+- **Mandatory and discretionary access control.** Under discretionary access control the owner of an object decides who may access it; under mandatory access control a system-wide policy decides and no user can override it. The Chinese Wall policy combines the two, and [Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)]({{site.url_complet}}/2026/06/29/linux-advanced-security-seccomp-lsm/) shows mandatory access control in a current kernel.
+- **Access control matrix.** A table with one row per subject and one column per object, each cell listing the rights that subject holds on that object. The possession matrix $$N$$ of this article has the same shape but records past reads rather than rights.
+- **Bell-LaPadula labels.** Each object carries a classification and a set of categories, and each subject a clearance and a need-to-know set; a subject may read an object only when its clearance and categories dominate the object's label. [Main Security Models - Overview]({{site.url_complet}}/2025/01/15/security-models-overview/) describes the model.
+- **Bell-LaPadula's two rules.** The simple security property forbids reading up, and the \*-property forbids writing down, so information cannot flow from a higher level to a lower one. The Chinese Wall model reuses both names for rules of its own.
+- **Clark-Wilson model.** A commercial integrity model in which users change constrained data only through certified transformation procedures, authorised by (user, program, object) access triples. The last section relates the Chinese Wall model to it.
+- **Formal security model.** A policy written as axioms over a system state, from which theorems prove that every state reachable from a secure initial state stays secure. Brewer and Nash give such a model, with axioms A1 to A8 and theorems T1 to T4.
 
 ## Why a Commercial Policy Needs Its Own Model
 
@@ -49,9 +60,9 @@ $$
 
 In words: if two objects sit in the same company dataset, they necessarily sit in the same conflict of interest class. This is axiom **A1** in the paper's formal annex, and its contrapositive (Corollary 1) is just as useful: objects in different conflict classes must belong to different company datasets.
 
-![Composition of objects into company datasets and conflict of interest classes]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-object-composition-concept.png)
+![Oil Company A and Oil Company B datasets inside one oil conflict class, and a Bank A dataset in a separate bank class, each dataset holding its objects]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-object-composition-concept.png)
 
-A worked example fixes the vocabulary. Suppose a system holds information on Bank A, Oil Company A, and Oil Company B. There are three company datasets, one per corporation. There are two conflict of interest classes: one for banks, holding the Bank A dataset, and one for oil companies, holding both the Oil Company A and Oil Company B datasets. Bank A conflicts with no one here; the two oil companies conflict with each other.
+A worked example fixes the vocabulary. Suppose a system holds information on Bank A, Oil Company A, and Oil Company B. There are three company datasets, one per corporation. There are two conflict of interest classes: one for banks, holding the Bank A dataset, and one for oil companies, holding both the Oil Company A and Oil Company B datasets. Bank A has no competitor in this example; the two oil companies conflict with each other.
 
 ## The Simple Security Rule
 
@@ -72,7 +83,7 @@ $$
 
 The first time any subject reads anything, $$N$$ is empty for that subject, so the request is trivially granted. Axioms **A3** and **A4** in the annex set the initially secure state and make the first access unconstrained. This is where freedom of choice comes in: a fresh analyst may open any dataset at all.
 
-![Access decision workflow for the Chinese Wall simple security rule]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-access-decision-workflow.png)
+![Decision flow for a read request: a first access is granted, a target in a possessed dataset or in another conflict class is granted, a competitor in the same class is denied]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-access-decision-workflow.png)
 
 The metaphor names itself once you trace a sequence. Say the analyst reads the Oil Company A dataset first. Later they request Bank A: granted, because banks and oil companies are different conflict classes. Later still they request Oil Company B: **denied**, because Oil Company B and the already-possessed Oil Company A are in the same conflict class but different datasets.
 
@@ -101,7 +112,7 @@ Consider two analysts. User A has access to Oil Company A and Bank A. User B has
 
 Now User A reads Oil Company A information and writes it into the Bank A dataset. User B, reading Bank A, can now see Oil Company A's secrets, even though the wall between Oil Company A and Oil Company B was never directly crossed. The simple security rule alone permits this leak.
 
-![Indirect information flow through a shared dataset that the *-property blocks]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-indirect-flow-workflow.png)
+![User A reads Oil Company A and writes it into the shared Bank A dataset, where User B reads it; the *-property denies that write]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-indirect-flow-workflow.png)
 
 Before stating the fix, the model separates sensitive from *sanitized* data. Sanitization disguises a corporation's information so its origin can no longer be inferred, for example by aggregating it into general market statistics. The model reserves one distinguished company dataset, written $$y_0$$, to hold sanitized information relating to all corporations, and gives it its own distinguished conflict of interest class $$x_0$$. Axiom **A5** ties the two together: an object bears label $$y_0$$ if and only if it bears $$x_0$$. Everything outside $$y_0$$ is treated as sensitive and belonging to some particular corporation.
 
@@ -152,11 +163,19 @@ The Chinese Wall policy formalises a rule that predates computers: an advisor mu
 
 The comparison with Bell-LaPadula sets the model apart. Because the policy requires both free choice and mandatory control at once, and BLP can supply only one of the two, the Chinese Wall model cannot be reduced to BLP; it is a separate commercial security model, compatible in turn with Clark and Wilson's access rules.
 
-![Mindmap of the Chinese Wall security policy]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-security-policy-brewer-nash.png)
+The diagram below relates these points: the rules that enforce the policy on one side, and the features that set the model apart from Bell-LaPadula and fit it to Clark and Wilson on the other.
+
+![The conflict-of-interest policy is enforced by the history-based simple security rule and the *-property, which confine unsanitized data, and requires free choice with mandatory control, which Bell-LaPadula cannot supply]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-security-policy-brewer-nash-conclusion-concept.png)
+
+The mindmap below summarises the whole model.
+
+![Mindmap of the Chinese Wall policy covering its motivation, the data model, the access rules, theorems T1 to T4, sanitized data and the comparisons with Bell-LaPadula and Clark and Wilson]({{site.url_complet}}/assets/article/securite/security-model/chinese-wall-security-policy-brewer-nash.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the model's vocabulary, from the three levels of the data hierarchy to the two access rules and the model it is compared with.
 
 | Term | Definition |
 |------|------------|
@@ -216,10 +235,29 @@ Theorem T3 states that if the largest conflict of interest class contains $$L$$ 
 
 The real number is usually higher, since analysts choosing the same or scattered datasets leave some datasets uncovered, but $$L$$ is the minimum the policy can ever demand.
 
+## Gaps
+
+The article follows the 1989 paper; the points below are left open by it, or rest on general knowledge, and should be checked before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The staffing paragraph after Theorem T3 (two analysts on the same dataset, five analysts on five car makers, then "who is left free to advise Oil Company A") does not spell out why the count rises above $$L$$. | Checked against the paper, the example drops its key step and names the wrong company. In the paper the five users each hold a different motor company "but *all* choose to access the same petroleum company, Oil Company-A", and the question is "who can access Oil Company-B?". Every one of the five is now walled off from Oil Company-B, so a sixth analyst is needed although $$L_y = 5$$. | [Brewer and Nash (1989)](https://www.cs.purdue.edu/homes/ninghui/readings/AccessControl/brewer_nash_89.pdf) (IEEE Symposium on Security and Privacy, 1989, accessed 2026-12-29), p. 208, the paragraph after T3. |
+| The model labels sanitized data with $$y_0$$ but says nothing about who decides that information is sanitized, or how. | The \*-property is only as strong as that decision; wrongly sanitized data flows freely by design. | The sanitization discussion in [Brewer and Nash (1989)](https://www.cs.purdue.edu/homes/ninghui/readings/AccessControl/brewer_nash_89.pdf). |
+| A consequence the article does not state: a subject who can read unsanitized objects in two company datasets cannot write to either, since each write finds a readable unsanitized object in the other dataset. | It shows how restrictive the \*-property is in practice; the consequence is derived from axiom A6 here, not quoted from the paper. | Axiom A6 and Theorem T4 in [Brewer and Nash (1989)](https://www.cs.purdue.edu/homes/ninghui/readings/AccessControl/brewer_nash_89.pdf). |
+| The legal point (UK Stock Exchange rules with the force of law under the Financial Services Act 1986, a defence against insider dealing) is reported as the paper stated it in 1989. | The UK framework has changed since: the 1986 Act is listed as repealed, so the point is historical. | The paper's introduction; the [Financial Services Act 1986 on legislation.gov.uk](https://www.legislation.gov.uk/ukpga/1986/60/contents) (1986, accessed 2026-12-29), marked "(repealed)"; the current UK rules on information barriers (no URL opened). |
+| The opening history (military policy dominating research through the 1980s, Clark and Wilson as the shift to commercial policy) has no citation of its own. | It frames the article's argument and may come from the paper's introduction or from general knowledge. | The introduction of [Brewer and Nash (1989)](https://www.cs.purdue.edu/homes/ninghui/readings/AccessControl/brewer_nash_89.pdf) and Clark and Wilson (1987). |
+| Clark and Wilson (1987), Bell and LaPadula (1976) and McLean (1988) are listed without a URL, and McLean is never cited in the body. | The comparison sections rest on how the 1989 paper reads these works; what McLean contributes to the article is not stated. | The three works as listed in the References (no public URL known), and the place where the paper cites McLean. |
+| The paper is linked from a university reading list, not from the publisher. | The copy may differ from the version in the symposium proceedings. | The IEEE Symposium on Security and Privacy 1989 proceedings version (no URL opened). |
+| The prerequisite bullets (mandatory and discretionary access control, the access control matrix, Bell-LaPadula labels and rules, Clark-Wilson, formal security models) were written from general knowledge. | They are not drawn from the cited paper. | [Main Security Models - Overview]({{site.url_complet}}/2025/01/15/security-models-overview/) and the Bell-LaPadula and Clark-Wilson papers. |
+
 ## References
 
 - [Brewer, D. F. C. and Nash, M. J. — The Chinese Wall Security Policy, IEEE Symposium on Security and Privacy, 1989](https://www.cs.purdue.edu/homes/ninghui/readings/AccessControl/brewer_nash_89.pdf)
 - Clark, D. R. and Wilson, D. R. — A Comparison of Commercial and Military Computer Security Policies, IEEE Symposium on Security and Privacy, 1987
 - Bell, D. E. and LaPadula, L. J. — Secure Computer Systems: Unified Exposition and Multics Interpretation, MTR-2997 Rev. 1, The MITRE Corporation, 1976
 - McLean, J. — The Algebra of Security, IEEE Symposium on Security and Privacy, 1988
-- [Main Security Models - Overview (Bell-LaPadula, Biba, Clark-Wilson)]({{site.url_complet}}/2025/01/15/security-models-overview/)
+
+### Related articles
+
+- [Main Security Models - Overview]({{site.url_complet}}/2025/01/15/security-models-overview/) (Bell-LaPadula, Biba, Clark-Wilson)
+- [Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)]({{site.url_complet}}/2026/06/29/linux-advanced-security-seccomp-lsm/)

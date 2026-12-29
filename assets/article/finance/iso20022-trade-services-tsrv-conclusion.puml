@@ -1,0 +1,40 @@
+@startuml
+title tsrv in one picture: the life of an undertaking
+skinparam shadowing false
+skinparam ArrowColor #8A6D3B
+skinparam activity {
+  BackgroundColor #F0E9E1
+  BorderColor #8A6D3B
+  DiamondBackgroundColor #F0E9E1
+  DiamondBorderColor #8A6D3B
+}
+skinparam noteBackgroundColor #F0E9E1
+skinparam noteBorderColor #8A6D3B
+
+start
+:Issuance (tsrv.001 to 003)
+one message per role: guarantor,
+advising party, beneficiary;
+:Amendment, if terms change (tsrv.004 to 009)
+binds only with the beneficiary's
+response (tsrv.008);
+if (what ends the undertaking?) then (no demand)
+  :Ending (tsrv.010 to 012)
+  non-extension or termination;
+else (demand)
+  :Demand (tsrv.013);
+  if (beneficiary asks to extend or pay?) then (yes)
+    :Guarantor asks the applicant (tsrv.014),
+    applicant answers (tsrv.015);
+  elseif (demand non-compliant?) then (refuse)
+    :Refusal (tsrv.016);
+  else (dropped)
+    :Withdrawal (tsrv.017);
+  endif
+endif
+stop
+floating note right
+  Status reports tsrv.018 and 019
+  cover every stage
+end note
+@enduml

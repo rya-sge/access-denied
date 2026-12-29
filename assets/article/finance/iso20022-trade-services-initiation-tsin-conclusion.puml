@@ -1,0 +1,33 @@
+@startuml
+title tsin in one picture: what a supplier asks of its bank
+skinparam shadowing false
+skinparam componentStyle rectangle
+left to right direction
+skinparam component {
+  BackgroundColor #F0E9E1
+  BorderColor #8A6D3B
+}
+skinparam ArrowColor #8A6D3B
+skinparam noteBackgroundColor #F0E9E1
+skinparam noteBorderColor #8A6D3B
+
+[Supplier\n(corporate)] as SUP
+
+[1. Register\ntsin.009 to 012\nparties and guarantee terms\nof the programme] as REG
+[2. Assign\ntsin.006 to 008, 013\ninvoice becomes an asset\nthe financier can own] as ASG
+[3. Finance\ntsin.001 to 003\nfunding against invoices,\nstatus, cancellation] as FIN
+[4. Apply\ntsin.005\nundertaking application] as APP
+
+[Bank / financier] as BANK
+[tsrv\nguarantee issued\nand managed] as TSRV
+
+SUP --> REG
+SUP --> ASG
+SUP --> FIN
+SUP --> APP
+REG --> BANK : request, status,\nnotification, acknowledgement
+ASG --> BANK : request, status,\nnotification, acknowledgement
+FIN --> BANK : request, status
+APP --> TSRV : hand-off
+note bottom of BANK : tsin is where a corporate asks;\ntsrv is where the bank's promise is made
+@enduml

@@ -2,12 +2,12 @@
 layout: post
 title: "Medusa — Architecture and Practical Use of a Coverage-Guided Solidity Fuzzer"
 date:   2026-07-28
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity security
 tags: solidity fuzzing medusa invariant-testing property-testing trail-of-bits go-ethereum coverage-guided crytic
-description: How Medusa fuzzes Solidity contracts. Architecture, the corpus and coverage feedback loop, assertion, property and optimization tests, and a step-by-step setup on a real project.
+description: "How Medusa fuzzes Solidity contracts: its architecture, the coverage-guided corpus, assertion, property and optimization tests, and setup on a project."
 image: /assets/article/blockchain/solidity/medusa/2026-07-28-medusa-smart-contract-fuzzer.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ isMath: false
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader writes Solidity and knows what a transaction and a unit test are; it relies on the following mechanisms without deriving them.
+
+- **Coverage-guided fuzzing.** The fuzzer keeps the inputs that reached code not seen before and mutates them, instead of drawing every input at random. [AFL]({{site.url_complet}}/2021/06/05/fuzzer-afl/) popularised the approach for native binaries; Medusa applies the same loop to sequences of transactions.
+- **Revert versus panic.** A failed `require` or an explicit `revert` undoes the call and returns error data, which is how a contract rejects bad input. Since Solidity 0.8.0, a failed `assert`, a checked arithmetic overflow, a division by zero or an out-of-bounds index raise a `Panic(uint256)` error whose code names the cause; Medusa's assertion tests are configured by those codes.
+- **Contract addresses under `CREATE`.** A contract deployed with `CREATE` receives an address computed from the deployer's address and nonce. Deploying the same contracts in the same order from the same account therefore yields the same addresses, which is what lets a stored call sequence be replayed.
+- **ABI and function selectors.** A call names its function by a 4-byte selector derived from the function signature and carries ABI-encoded arguments. Medusa generates calls from the compiled ABI, so it can only call a contract whose ABI it knows.
+- **Foundry cheatcodes.** Foundry test contracts call a reserved address, the `vm` contract, to change the block timestamp, impersonate a caller or write storage. Medusa answers at the same address for the subset it implements.
+- **go-ethereum (geth).** The reference Ethereum execution client, written in Go. Medusa's fork of it, medusa-geth, supplies the EVM and the state database each worker runs, and the state database's growth is why workers are periodically recreated.
 
 ## Why Smart Contract Fuzzing Uses a Different Model
 
@@ -39,7 +50,7 @@ The difference matters because a system-level invariant can only break after a p
 
 Medusa is a Go program built on [medusa-geth](https://github.com/crytic/medusa-geth), a fork of [go-ethereum](https://github.com/ethereum/go-ethereum). Building on geth rather than a bespoke interpreter is a deliberate choice, recorded in the project's FAQ: it keeps EVM behaviour equivalent to the reference client, and Go makes the fuzzer usable as a library rather than only as a binary.
 
-![Medusa component architecture]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-architecture-concept.png)
+![Medusa packages: the cmd CLI drives the Fuzzer, which compiles through crytic-compile or solc and runs workers whose TestChain sits on medusa-geth, with corpus, coverage maps and three test providers]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-architecture-concept.png)
 
 ### Module map
 
@@ -75,7 +86,7 @@ Two extension surfaces make the Go API usable for custom testing methodologies.
 
 ## The Fuzzing Lifecycle
 
-![Medusa fuzzing lifecycle]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-fuzzing-lifecycle-workflow.png)
+![Worker loop: deploy the targets, snapshot the base state, build a random or mutated call sequence, execute each call, keep coverage-increasing prefixes, run the tests, shrink on failure, reset]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-fuzzing-lifecycle-workflow.png)
 
 ### Deployment and the base state
 
@@ -182,7 +193,7 @@ If a function carries one of these prefixes but has the wrong signature, Medusa 
 
 A failing sequence of 100 calls with 256-bit arguments is not a usable bug report. When a provider detects a failure it returns a `ShrinkCallSequenceRequest` carrying a `VerifierFunction`, and the worker enters a shrinking loop bounded by `fuzzing.shrinkLimit` (5000 iterations by default).
 
-![From a failing sequence to a minimal reproduction]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-failure-shrinking-sequence.png)
+![Sequence diagram: a test provider returns a shrink request with a verifier, the worker drops and reduces calls while the verifier still fails, then replays the minimal sequence with a tracer]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-failure-shrinking-sequence.png)
 
 The loop applies candidate reductions and keeps only those for which the verifier still reproduces the failure. The reductions include:
 
@@ -207,7 +218,7 @@ An execution trace accompanies the sequence, at a detail level set by `testing.v
 
 ## Using Medusa on a Solidity Project
 
-![Introducing a fuzzing campaign into a Solidity project]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-project-setup-workflow.png)
+![Setup workflow: medusa init, set targetContracts, testLimit and corpusDirectory, write function-level, system-level and wrapper code, run, then read failures or check coverage and reverts]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/medusa-project-setup-workflow.png)
 
 ### Installation
 
@@ -401,15 +412,27 @@ A short list of settings that determine whether a campaign produces anything use
 
 ## Conclusion
 
-Medusa applies coverage-guided fuzzing to a domain where the classical crash oracle does not exist, replacing it with invariants supplied by the developer. Its architecture follows from that substitution: a geth-based test chain per worker for EVM fidelity and isolation, a corpus of coverage-increasing call sequences that feeds a weighted mutation strategy, three test case providers that interpret failure differently, and a shrinking loop that turns a hundred-call sequence into a reproduction a developer can read.
+Medusa applies coverage-guided fuzzing to a domain where the classical crash oracle does not exist, replacing it with invariants supplied by the developer. Its architecture follows from that substitution:
 
-The tool is only as good as the harness. Coverage reports and revert reports exist precisely because a harness that clamps too aggressively, or targets the wrong contract, will run to completion and report nothing. Trail of Bits positions Medusa as its exploratory fuzzer alongside the more mature Echidna, and the Go-level API remains explicitly subject to change, so projects adopting it should expect to track releases.
+- **A geth-based test chain per worker** keeps EVM behaviour equal to the reference client and shares no state between workers, which is what makes ten parallel workers sound.
+- **A corpus of coverage-increasing call sequences** feeds the generator: three sequences in ten are fully random, the rest mutate stored sequences with weights that favour verbatim replay ten to one over argument mutation.
+- **Three test case providers interpret failure differently**: an enabled panic code for assertion tests, a `property_` function returning `false` after any transaction, and the largest `int256` an `optimize_` function can be driven to.
+- **A shrinking loop**, bounded by `shrinkLimit` (5000 iterations by default), turns a hundred-call sequence into a reproduction a developer can read.
+- **Two settings decide most campaigns.** `callSequenceLength` is 1 for function-level checks and 50 or more for system-level ones, and an empty `corpusDirectory` makes every run start from zero.
 
-![Medusa mindmap]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/2026-07-28-medusa-smart-contract-fuzzer.png)
+The tool is only as good as the harness. Coverage reports and revert reports exist because a harness that clamps too aggressively, or targets the wrong contract, will run to completion and report nothing. Trail of Bits positions Medusa as its exploratory fuzzer alongside the more mature Echidna, and the Go-level API remains explicitly subject to change, so projects adopting it should expect to track releases.
+
+The diagram summarises what replaces the crash oracle and what each part of the design gives.
+
+![Summary of Medusa: developer invariants replace the crash oracle through three test providers, checked on a TestChain per worker, guided by a coverage corpus and reduced by shrinking, with reports exposing weak harnesses]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/2026-07-28-medusa-smart-contract-fuzzer-conclusion.png)
+
+![Mindmap of Medusa covering its goal, architecture, fuzzing lifecycle, coverage guidance, test providers, use on a project and advanced features]({{site.url_complet}}/assets/article/blockchain/solidity/medusa/2026-07-28-medusa-smart-contract-fuzzer.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Medusa vocabulary used throughout the article.
 
 | Term | Definition |
 |------|------------|
@@ -430,6 +453,8 @@ A broken fuzzing harness raises no error. A campaign that never executes the cod
 
 #### Harness reachability
 
+These checks confirm that the fuzzer reaches the code under test.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Coverage of the contracts under test is inspected in the HTML report after each campaign. | An unreached function is reported as passing, so absence of findings is mistaken for absence of bugs. |
@@ -440,6 +465,8 @@ A broken fuzzing harness raises no error. A campaign that never executes the cod
 
 #### Property design
 
+These checks confirm that each property can fail and is exercised in the conditions that would break it.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Each `property_` function checks exactly one invariant and is `view` or `pure`. | A property that mutates state can mask the violation it was meant to detect, and a compound property hides which rule broke. |
@@ -449,6 +476,8 @@ A broken fuzzing harness raises no error. A campaign that never executes the cod
 | ☐ | `panicCodeConfig` is set deliberately for the codebase rather than left at defaults. | Arithmetic overflow, division by zero and out-of-bounds access go unreported when the corresponding flags stay off. |
 
 #### Campaign integrity
+
+These checks cover the corpus, the campaign budget and how CI reads the result.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -485,7 +514,9 @@ At minimum, three things:
 
 - Open the HTML coverage report and confirm the fuzzer executed the logic of interest; a green campaign over unreached code proves nothing.
 - Enable the revert report and check that the wrappers are not rejecting most generated inputs, which indicates clamping bounds that are too tight.
-- Confirm that each property can in fact fail, by injecting a bug and observing the campaign catch it. Beyond that, check that `callSequenceLength` matches the kind of invariant being tested and that `testLimit` was large enough for coverage to plateau.
+- Confirm that each property can in fact fail, by injecting a bug and observing the campaign catch it.
+
+Beyond that, check that `callSequenceLength` matches the kind of invariant being tested and that `testLimit` was large enough for coverage to plateau.
 
 **Q: Why does the documentation warn that reordering `targetContracts` can invalidate an entire corpus?**
 
@@ -502,6 +533,20 @@ Slither constant mining is a priming step with no feedback: before fuzzing begin
 Coverage guidance alone would rarely satisfy an equality check against a magic constant, since the probability of generating a specific 256-bit value at random is negligible; supplying the constant lets the guard be passed once, after which coverage guidance takes over and retains the sequence that passed it.
 
 If Slither is unavailable, Medusa falls back to mining constants from each contract's AST.
+
+## Gaps
+
+The article describes Medusa from its documentation and source code without naming the revision it read, so several points need checking before they are relied on.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| No release or commit is given for the defaults quoted (10 workers, `workerResetLimit` 50, `NewSequenceProbability` 0.3, the weight table, `shrinkLimit` 5000, exit codes). | Defaults change between releases, and a reader cannot tell which version the numbers describe. | Pin a tag from the [Medusa GitHub releases](https://github.com/crytic/medusa/releases) and check each value in the [fuzzing configuration reference](https://github.com/crytic/medusa/blob/master/docs/src/project_configuration/fuzzing_config.md) and the code at that tag. |
+| The edge-coverage model (64-bit source and destination markers) is stated from the code, and the documentation is said to describe an older byte-array model. | The claim rests on source files the article does not name, and the documentation may since have been updated. | Read the `CoverageTracer` in the `chain/` package of [Medusa on GitHub](https://github.com/crytic/medusa) at a pinned commit, and the coverage page of the [Medusa documentation summary](https://github.com/crytic/medusa/blob/master/docs/src/SUMMARY.md). |
+| The reporting page is said to name the key `coverageReports` while the parser reads `coverageFormats`. | A documentation fix would make the warning obsolete; a reader copying the documented key gets no reports. | Compare [Medusa reports](https://github.com/crytic/medusa/blob/master/docs/src/testing/reporting.md) with the field declared in `fuzzing/config` at the current release. |
+| Shrinking is said to drop reverted calls without keeping their block and timestamp delays, from "the source", with no file named. | A time-dependent bug may shrink to a sequence that no longer reproduces it. | Find the shrinking code of the fuzzer worker in [Medusa on GitHub](https://github.com/crytic/medusa) and check whether a later release preserves the delays. |
+| Medusa is said to implement only part of Foundry's cheatcodes, without a list of the missing ones. | A harness ported from Foundry may call a cheatcode Medusa does not provide. | Compare the [Medusa cheatcodes overview](https://github.com/crytic/medusa/blob/master/docs/src/cheatcodes/cheatcodes_overview.md) with the cheatcode reference of the [Foundry Book](https://book.getfoundry.sh/). |
+| Fork mode is said not to accept block tags such as `LATEST`. | Support may have been added since, which would change the advice to pin a numeric height. | Check the fork settings in the [chain configuration reference](https://github.com/crytic/medusa/blob/master/docs/src/project_configuration/chain_config.md) at the current release. |
+| The prerequisites recall background from general knowledge: Solidity 0.8 `Panic(uint256)` codes, `CREATE` address derivation and 4-byte selectors. Two points are confirmed in Medusa's code: its cheatcode contract answers at `0x7109709ECfa91a80626fF3989D68f67F5b1DD12D`, Foundry's `vm` address, and `panicCodeConfig` selects which panic codes count as failures. | The general-knowledge points come from no source the article cites. | The Solidity documentation on error handling and the ABI specification; `chain/standard_cheat_code_contract.go` and the [testing configuration reference](https://github.com/crytic/medusa/blob/66bb59d/docs/src/project_configuration/testing_config.md) of Medusa at commit 66bb59d, 2026-05-14, accessed 2026-12-29. |
 
 ## References
 
@@ -541,3 +586,5 @@ If Slither is unavailable, Medusa falls back to mining constants from each contr
 ### Related articles
 
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
+- [Fuzzing avec AFL]({{site.url_complet}}/2021/06/05/fuzzer-afl/)
+- [The Technical Concepts Behind the 2021 Crypto Hacks]({{site.url_complet}}/2026/10/07/crypto-hacks-2021-technical-concepts/)

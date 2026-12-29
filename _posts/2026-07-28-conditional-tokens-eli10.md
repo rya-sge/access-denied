@@ -2,12 +2,12 @@
 layout: post
 title: "Betting Stickers at the School Fair — How Prediction Market Tokens Work, Explained for a 10-Year-Old"
 date:   2026-07-28
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi eli10
 tags: blockchain prediction-market conditional-tokens gnosis analogy explainer eli10
-description: A simple guide to conditional tokens, the stickers that turn into money once a question is answered. Explained with a school fair prize shop, a locked money box, and a clever way of naming things.
+description: Conditional tokens for curious kids, told as stickers from a school-fair prize shop that turn into coins once a judge announces who won the race.
 image: /assets/article/blockchain/defi/conditional-tokens/2026-07-28-conditional-tokens-eli10.png
 isMath: false
 ---
@@ -37,7 +37,7 @@ That is the whole setup. A list of answers, and one judge.
 
 Here is the strange part. If you walk up and hand over one coin, the shop does not give you a sticker that says "Alice wins". It gives you **three** stickers: one saying "Alice wins", one saying "Bob wins", one saying "Carol wins". You get the whole set.
 
-![One coin goes in, and one sticker comes out for every possible answer]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-split-stickers-concept.png)
+![One coin goes into the Prize Shop's locked money box, and one sticker comes out for each runner, Alice, Bob and Carol]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-split-stickers-concept.png)
 
 Why the whole set? Because of a neat piece of arithmetic. Exactly one of those three stickers is going to be the winner. So the three of them together are always worth exactly one coin, no matter what happens in the race. The shop locks your coin in the money box, and it now holds exactly enough money to pay out whichever sticker wins.
 
@@ -55,13 +55,13 @@ Yes, and this is important. Suppose you get nervous and want your coin back.
 
 You collect all three stickers again (buy back the ones you sold) and hand the complete set to the shop. The shop unlocks the box and gives you your coin. Then it tears up the three stickers.
 
-The shop is happy to do this at any time, even before the race, because a complete set is worth exactly one coin. Handing over a full set and taking a coin out is the exact opposite of handing in a coin and taking a full set. The money box balances either way.
+The shop is happy to do this at any time, even before the race, because a complete set is worth exactly one coin. Handing over a full set and taking a coin out is the exact opposite of handing in a coin and taking a full set. In both directions the money box holds exactly what it owes.
 
 ## What happens when the judge speaks?
 
 After the race, the judge announces the result. Let us say Bob won.
 
-The judge tells the shop: Alice gets nothing, Bob gets everything, Carol gets nothing. The shop writes this down once and never lets it be changed. Not by the judge, not by anybody. One announcement, and it is locked in for good.
+The judge tells the shop: Alice gets nothing, Bob gets everything, Carol gets nothing. The shop writes this down once and never lets it be changed. Even the judge cannot change it. One announcement, and it is locked in for good.
 
 Now the stickers stop being guesses and become facts:
 
@@ -88,7 +88,7 @@ But there is a second way to build the same thing. You could have started from t
 
 Swap your coin for a "rain" sticker and a "dry" sticker. Keep the rain one. Then take the rain sticker back and swap it for "Alice AND rain", "Bob AND rain", "Carol AND rain". Keep the first.
 
-![Two different routes that end on the very same sticker]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-two-routes-workflow.png)
+![Two routes, race question first or rain question first, that both end on the same Alice AND rain sticker]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-two-routes-workflow.png)
 
 Both routes end with a sticker meaning exactly the same thing. So they had better be the same sticker. If the shop treated them as two different kinds of sticker, that would be a real problem. You could not sell yours to somebody who built theirs the other way round, even though you both want exactly the same deal. Half the people at the fair would end up holding one version and half the other, and nobody could trade with anybody.
 
@@ -141,7 +141,7 @@ That is the swap. The shop gave up plain addition, which was easy to run backwar
 
 You might wonder how the shop turns the words "Alice wins" into a spot in the first place. It uses a little bit of trial and error.
 
-![Turning a label into a spot on the curve]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-name-from-label-workflow.png)
+![A label goes through the scrambler, then the shop adds one and checks again until the number lands on a spot of the curve]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-name-from-label-workflow.png)
 
 First it runs the label through a **scrambler** (a machine that turns any text into one huge, messy-looking number). The scrambler is reliable: the same words always give the same number. But you cannot look at the number and work out what words went in.
 
@@ -153,7 +153,7 @@ That check on its own is not what keeps cheaters out, and it is worth being clea
 
 What keeps cheaters out is simpler. You cannot ask the shop for a sticker out of nowhere. You can only get one by handing in a sticker you already own, and that chain runs all the way back to somebody putting a real coin in the box.
 
-So every serial number the shop will ever pay out on was built up from real spots, one honest step at a time. To cheat, you would have to find some completely different pile of labels whose spots add up to one of those numbers. That is the backwards puzzle nobody knows how to solve.
+So every serial number the shop will ever pay out on was built up from real spots, one honest step at a time. To cheat, you would have to find some completely different pile of labels whose spots add up to one of those numbers. That is the backwards puzzle, and no fast way of solving it is known.
 
 ## What went wrong at the swap counter?
 
@@ -161,7 +161,7 @@ There is a second mistake in the story, and it has nothing to do with numbers. I
 
 In the old version of the shop, when you asked to swap a sticker for two more detailed ones, the clerk handed you the two new stickers **first**, and asked for your old one afterwards. For a brief moment, you were holding all three.
 
-![The gap where the customer holds the old sticker and the new ones at the same time]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-swap-counter-workflow.png)
+![Old swap counter: the clerk hands out the new stickers before taking the old one, leaving a gap where the customer holds all three]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-swap-counter-workflow.png)
 
 A normal customer would never notice. A sneaky one did.
 
@@ -188,13 +188,19 @@ Let us follow one coin from start to finish.
 
 At no point did the shop hold less money than it owed. Every coin in the box got there because somebody paid it in, and every coin that left did so against a sticker the judge had confirmed.
 
-## Summary
+## Conclusion
 
 Conditional tokens are stickers that turn into money once a question is answered. You buy a full set with one coin, sell off the answers you do not believe in, and keep the one you do. Because a full set is always worth exactly one coin, the shop can always pay out.
 
 The hard part is not the betting; it is giving every sticker a serial number in a way that ignores the order you built it in, while still stopping anyone from inventing a fake number. Plain addition handles the first job and fails the second, so the real system adds up spots on a curved line instead. Add in one rule about doing things in the right order at the counter, and the whole machine holds together.
 
-![Mindmap of the Prize Shop and how betting stickers work]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/2026-07-28-conditional-tokens-eli10.png)
+The diagram puts those pieces side by side: what the shop does with coins and stickers, the two rules for serial numbers, the idea that failed, the idea that works, and the counter rule.
+
+![Summary of the Prize Shop: a coin becomes a full set of stickers, the judge decides once, serial numbers must ignore order and resist fakes, adding numbers failed, adding curve spots works, and the clerk takes the old sticker first]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-eli10-conclusion-concept.png)
+
+The mindmap below gathers every idea of the article on one page.
+
+![Mindmap of the Prize Shop covering the question and its judge, swapping coins for stickers, cashing in, two questions at once, serial numbers, the failed adding idea, the curve fix and the counter mistake]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/2026-07-28-conditional-tokens-eli10.png)
 
 ## Frequently Asked Questions
 
@@ -252,6 +258,19 @@ Second, and more importantly, the shop worries about deliberate collisions rathe
 
 So the protection is not "the numbers are big" on its own. It is "the numbers are big **and** there is no shortcut for hunting through them".
 
+## Gaps
+
+The simple story leaves a few points open; the table lists what an adult reader may want to check in the technical sources.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The aside says the curve-spot researchers proved that finding two colliding piles would solve the discrete logarithm problem, without saying under which assumptions the proof holds. | The proof (Theorem 1) treats the inner hash function as a random oracle, counts each item fewer times than the size of the curve group, and assumes a curve chosen to avoid known discrete logarithm weaknesses. The Gnosis contracts use alt_bn128, a pairing-friendly curve whose discrete logarithm is now estimated at about 100 bits rather than 128, so "proved" holds only within those conditions. | Section 4.1 of the [Elliptic Curve Multiset Hash paper](https://arxiv.org/abs/1601.06502) (2016-01-25, accessed 2026-12-29), and the security-level row of the Gaps table in the [technical companion]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/). |
+| The story says the fix at the swap counter was "one line of reordering". | The audit and the shipped code show the reordering, but the size of the change is not stated in the sources the post cites. | The `splitPosition` fix in [gnosis/conditional-tokens-contracts](https://github.com/gnosis/conditional-tokens-contracts) and the [audit report](https://github.com/gnosis/conditional-tokens-contracts/blob/master/docs/audit/AuditReport-ConditionalTokens.md). |
+| The FAQ says prediction markets have been used for elections, project deadlines and disease outbreaks, with no source. | These are examples a reader may repeat. | A cited account of real prediction-market uses; none is given in the post. |
+| The FAQ describes judges made of large groups and challenge-with-deposit schemes, which the Gnosis contracts do not contain. | A reader could think the shop itself offers these protections. | The documentation of the oracle a given market uses; the [Gnosis Conditional Tokens documentation](https://docs.gnosis.io/conditionaltokens/) leaves the oracle choice open. |
+| The aside says the ECDLP is "the same hard problem behind the padlock icon in your browser" and most cryptocurrency signatures, which is general knowledge, and those systems use other curves than alt_bn128. | The same problem on a different curve does not carry the same security level. | Background on elliptic-curve cryptography, for example the site's [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/). |
+| The scalar example ("9 goals out of 10") simplifies the technical article's example, which uses a range of 0 to 1000 and a payout of (9, 1). | The order of the two answers and which one gets nine tenths depends on how the low and high slots are defined. | The scalar example in the [technical companion]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/). |
+
 ## References
 
 - [Gnosis Conditional Tokens documentation](https://docs.gnosis.io/conditionaltokens/)
@@ -259,5 +278,13 @@ So the protection is not "the numbers are big" on its own. It is "the numbers ar
 - [Audit Report for the Gnosis Conditional Tokens](https://github.com/gnosis/conditional-tokens-contracts/blob/master/docs/audit/AuditReport-ConditionalTokens.md)
 - [Elliptic Curve Multiset Hash, the paper behind the spots-on-a-curve idea](https://arxiv.org/abs/1601.06502)
 - [A Generalized Birthday Problem, the paper describing the search that broke plain addition](https://link.springer.com/chapter/10.1007/3-540-45708-9_19)
-- [The technical version of this article]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
+
+### Related articles
+
+- [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/) (the technical version of this article)
+- [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
+- [Overview of ECDSA - Elliptic Curve Digital Signature Algorithm]({{site.url_complet}}/2024/10/23/ecdsa-overview/)
+
+### Tools
+
 - [Claude Code](https://claude.com/product/claude-code)

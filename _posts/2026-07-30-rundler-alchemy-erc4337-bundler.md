@@ -2,12 +2,12 @@
 layout: post
 title: "Rundler — Inside Alchemy's ERC-4337 Bundler"
 date:   2026-07-30
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum programmation
 tags: blockchain ethereum erc-4337 erc-7562 erc-7769 account-abstraction bundler rundler rust mempool gas-estimation eip-7702
-description: How Rundler implements an ERC-4337 bundler in Rust — the Pool, Builder and RPC tasks, mempool simulation and reputation, the bundle sender state machine, gas estimation, signature aggregation and multi-entry-point support.
+description: "How Alchemy's Rundler implements an ERC-4337 bundler in Rust: Pool, Builder and RPC tasks, mempool simulation, bundle submission, gas estimation, aggregation."
 image: /assets/article/blockchain/ethereum/erc-4337/2026-07-30-rundler-alchemy-erc4337-bundler.png
 isMath: false
 ---
@@ -20,11 +20,23 @@ Rundler is Alchemy's answer, written in Rust and running in production behind th
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the ERC-4337 roles and follows one implementation of the bundler; it uses the mechanisms below without deriving them.
+
+- **User operations, EntryPoint and paymasters.** In ERC-4337 a user operation is a pseudo-transaction signed for a smart account. The bundler submits a batch of them to the EntryPoint contract through `handleOps`, and gas is paid from the account's EntryPoint deposit or by a paymaster contract.
+- **ERC-7562 validation rules and staking.** The rules restrict what an account, factory or paymaster may do during validation (banned opcodes, storage access, gas). Entities that stake with the EntryPoint get looser limits, and the bundler keeps a reputation score for factories, paymasters and aggregators; Rundler's simulation and reputation system enforce both.
+- **`debug_traceCall` and tracers.** A node debug method that executes a call against current state without sending a transaction and returns an execution trace shaped by a JavaScript tracer. It is the expensive step of Rundler's admission path, and not every node or provider exposes it.
+- **EIP-1559 fees.** A transaction pays a protocol base fee that moves from block to block plus a priority fee to the block producer, capped by `maxFeePerGas`. Rundler writes its admission and bundling thresholds as percentages of these fields.
+- **Transaction replacement.** A node accepts a new transaction with the same sender and nonce only if it raises the fee by a minimum margin, and otherwise answers "replacement underpriced". The Builder's resend and cancellation logic is built around that rule.
+- **L2 data-availability cost.** Rollups such as Arbitrum and the OP Stack chains post their transaction data to Ethereum and charge users for it, a cost that follows L1 gas prices. It is the dynamic part of `preVerificationGas`.
+- **AWS KMS signing.** A cloud key-management service in which the private key stays inside the service and the caller requests signatures over the network. Rundler can hold its bundler signer keys there.
+
 ## The problem a bundler solves
 
 The EntryPoint contract enforces a two-phase discipline: every operation in a batch is validated first, and only then are the calls executed. Reimbursement comes from ETH the account or paymaster has deposited with the EntryPoint. That arrangement makes the bundler's exposure bounded but not zero, because validation is simulated off-chain and executed on-chain, and the two can disagree.
 
-[ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) closes most of that gap by restricting what validation code may do — no banned opcodes, no reads of storage belonging to other accounts, limited gas — so that an off-chain simulation is a reliable prediction. Enforcing those rules is the bundler's job, and it is expensive: it requires a `debug_traceCall` over the validation phase of every incoming operation.
+[ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) closes most of that gap by restricting what validation code may do, so that an off-chain simulation is a reliable prediction: no banned opcodes, no reads of storage belonging to other accounts, limited gas. Enforcing those rules is the bundler's job, and it is expensive: it requires a `debug_traceCall` over the validation phase of every incoming operation.
 
 Everything in Rundler's design follows from that: keep the expensive check where it belongs, keep the mempool honest about what is still valid, and never submit a bundle whose failure the bundler will pay for.
 
@@ -55,9 +67,9 @@ The Pool runs **one mempool per enabled entry point**, driven by shared tracking
 
 ![The path a user operation takes from RPC through the Pool to a mined bundle]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/rundler-userop-lifecycle-workflow.png)
 
-**Prechecks** run first, and they are cheap. They cover the reasons an operation is obviously not minable — fees below what the bundler requires, gas limits above configured caps, the payer lacking funds, and a gas-limit efficiency test. The last one deserves a closer look: `verification_gas_limit_efficiency_reject_threshold` (default `0.5`) rejects operations whose simulated verification `gasUsed / gasLimit` ratio falls below the threshold. An operation that reserves 500 000 gas for verification and uses 50 000 is occupying bundle capacity it does not need, so the Pool refuses it.
+**Prechecks** run first, and they are cheap. They cover the reasons an operation is obviously not minable: fees below what the bundler requires, gas limits above configured caps, the payer lacking funds, and a gas-limit efficiency test. The last one deserves a closer look: `verification_gas_limit_efficiency_reject_threshold` (default `0.5`) rejects operations whose simulated verification `gasUsed / gasLimit` ratio falls below the threshold. An operation that reserves 500 000 gas for verification and uses 50 000 is occupying bundle capacity it does not need, so the Pool refuses it.
 
-Other precheck defaults give a sense of the envelope: `max_verification_gas` 5 000 000, `max_bundle_execution_gas` 10 000 000, `base_fee_accept_percent` 50, and `pre_verification_gas_accept_percent` 100 — the last enforced at 100 % unless the chain has dynamic PVG.
+Other precheck defaults give a sense of the envelope: `max_verification_gas` 5 000 000, `max_bundle_execution_gas` 10 000 000, `base_fee_accept_percent` 50, and `pre_verification_gas_accept_percent` 100, the last enforced at 100 % unless the chain has dynamic PVG.
 
 **Simulation** follows, via `debug_traceCall`, with a TypeScript-authored tracer compiled to JavaScript, embedded in the binary and passed to the node as a string parameter. The tracer collects the accesses and opcodes needed to check the ERC-7562 rules. Violations reject the operation.
 
@@ -67,7 +79,7 @@ Two escape hatches exist and both should be understood before they are used. `--
 
 ### Reputation, allowlists, blocklists
 
-The Pool implements ERC-4337 reputation scoring for global entities — factories, paymasters, aggregators — throttling and banning those whose operations repeatedly fail. Two configuration files override it outright: addresses in the **allowlist** are always `Ok` in the reputation manager, addresses in the **blocklist** are always `Banned`. Both accept a local path or an S3 URL, so a fleet can share one list.
+The Pool implements ERC-4337 reputation scoring for global entities (factories, paymasters, aggregators), throttling and banning those whose operations repeatedly fail. Two configuration files override it outright: addresses in the **allowlist** are always `Ok` in the reputation manager, addresses in the **blocklist** are always `Banned`. Both accept a local path or an S3 URL, so a fleet can share one list.
 
 Unstaked senders are additionally capped at `same_sender_mempool_count` operations (default `4`), and a replacement must raise the fee by `min_replacement_fee_increase_percentage` (default `10`).
 
@@ -81,7 +93,7 @@ The cache depth is configurable and it is a real limit, not a formality: **a reo
 
 Two features exist for multi-consumer deployments.
 
-**Sharding** partitions `best_operations` by `sender address mod num_shards`. Each caller passes a `shard_index` and receives a disjoint set. The operational requirement is exactly one caller per shard index — more than one causes bundle invalidations, none at all orphans those operations.
+**Sharding** partitions `best_operations` by `sender address mod num_shards`. Each caller passes a `shard_index` and receives a disjoint set. The operational requirement is exactly one caller per shard index: more than one causes bundle invalidations, none at all orphans those operations.
 
 **Filtering** tags operations with a filter ID as they enter the mempool, so a builder configured with the matching `filterId` receives only those. The coupling runs both ways: every defined mempool filter needs a matching builder, or the operations it captures are never bundled.
 
@@ -93,11 +105,11 @@ The Builder turns mempool contents into signed transactions and tracks them to a
 
 ### Workers, signers and the Assigner
 
-Rundler runs `--num_signers` workers. Each worker is paired **1:1 with a signer**, but — and this is the part that differs from a naive design — each worker services **every** configured entry point rather than being pinned to one.
+Rundler runs `--num_signers` workers. Each worker is paired **1:1 with a signer**, but, unlike a naive design, each worker services **every** configured entry point rather than being pinned to one.
 
 The **Assigner** decides what each worker does per cycle:
 
-- **Entry point selection** is throughput-first: pick the entry point with the most eligible operations. Starvation prevention overrides it — an entry point untouched for `num_signers × starvation_ratio` cycles is force-selected. With four signers and the default ratio of `0.50`, that is two idle cycles.
+- **Entry point selection** is throughput-first: pick the entry point with the most eligible operations. Starvation prevention overrides it: an entry point untouched for `num_signers × starvation_ratio` cycles is force-selected. With four signers and the default ratio of `0.50`, that is two idle cycles.
 - **Sender assignment** guarantees no two workers bundle operations from the same sender at once, by tracking sender-to-worker assignments and filtering out operations held by another worker. Assignments release when the bundle completes.
 - **Virtual entry points** let one entry point address carry several configurations, keyed by `filter_id`, that workers can build for independently.
 
@@ -107,12 +119,12 @@ The proposer receives assigned candidates and narrows them down.
 
 **Required fees** are set by the configured priority fee mode, which is where a deployment tunes its own profitability:
 
-- `priority_fee_increase_percent` — the operation's priority fee must exceed the bundle's by N %.
-- `base_fee_percent` — the operation's priority fee must be N % of the base fee.
+- `priority_fee_increase_percent`: the operation's priority fee must exceed the bundle's by N %.
+- `base_fee_percent`: the operation's priority fee must be N % of the base fee.
 
 **Gas limit**: the proposer sums each operation's maximum possible gas usage (`preVerificationGas` + `verificationGasLimit` + `callGasLimit`) and stops adding when the bundle would exceed the cap. An operation that overflows the cap is skipped along with everything after it, but stays in the pool. Bundle size is separately capped by `max_bundle_size` (default `128`).
 
-**Second simulation** is the important step. Every candidate is re-simulated and its validation rules re-checked; failures are removed from the bundle *and* from the pool. Then the assembled bundle is validated as a whole through `eth_call`, and any operation that fails is removed — repeatedly, until the entire bundle passes. Only then is a signature aggregated and a transaction built.
+**Second simulation** is the important step. Every candidate is re-simulated and its validation rules re-checked; failures are removed from the bundle *and* from the pool. Then the assembled bundle is validated as a whole through `eth_call`, and any operation that fails is removed, repeatedly, until the entire bundle passes. Only then is a signature aggregated and a transaction built.
 
 ### The sender state machine
 
@@ -124,22 +136,24 @@ Three triggers move a worker out of `Building`: a new block (automatic mode), th
 
 The cancellation states exist for one specific deadlock. Operations are available that pay more than the estimated gas price, but submitting returns **"replacement underpriced"**; raising the fee to satisfy the node then prices those operations out. The worker is stuck between a transaction it cannot replace and operations it cannot afford. Rundler records the block number the first time it sees this and keeps trying; once the gap exceeds `max_replacement_underpriced_blocks` (default `20`), it moves to `Cancelling`.
 
-The goal there is to clear the blocking transaction for as little as possible. A **hard** cancellation sends a deliberately empty transaction on-chain. A **soft** cancellation is an RPC interaction with no transaction at all — available with senders that support it. `max_cancellation_fee_increases` (default `15`) bounds how hard it tries before giving up and resetting.
+The goal there is to clear the blocking transaction for as little as possible. A **hard** cancellation sends a deliberately empty transaction on-chain. A **soft** cancellation is an RPC interaction with no transaction at all, available with senders that support it. `max_cancellation_fee_increases` (default `15`) bounds how hard it tries before giving up and resetting.
 
 ### Signing
 
 Four schemes, in configuration precedence order:
 
-1. `--signer.enable_kms_funding` — a KMS-locked master key funding a set of sub-keys.
-2. `--signer.private_keys` — raw keys on the command line.
-3. `--signer.mnemonic` — BIP-39 derivation.
-4. `--signer.aws_kms_key_ids` — KMS-locked keys.
+1. `--signer.enable_kms_funding`: a KMS-locked master key funding a set of sub-keys.
+2. `--signer.private_keys`: raw keys on the command line.
+3. `--signer.mnemonic`: BIP-39 derivation.
+4. `--signer.aws_kms_key_ids`: KMS-locked keys.
 
-**KMS locking** is the mechanism that makes a shared key pool safe. With `--signer.enable_kms_locking`, keys are leased through Redis before use, so two Rundler instances can be configured with the same key list without both grabbing the same key and colliding on transaction nonces. Redis is not optional here — it is the lock.
+**KMS locking** is the mechanism that makes a shared key pool safe. With `--signer.enable_kms_locking`, keys are leased through Redis before use, so two Rundler instances can be configured with the same key list without both grabbing the same key and colliding on transaction nonces. Redis is not optional here: it is the lock.
 
 **KMS funding** adds a background process that watches sub-key balances and tops any that fall below `fund_below` back up to `fund_to` from the funding key. Sub-keys come from grouped KMS keys, private keys, or a mnemonic, in that order.
 
 ### Submitting
+
+Three senders ship, and two of them are tied to one chain:
 
 | Sender | Path |
 |--------|------|
@@ -157,7 +171,7 @@ Four namespaces, each independently enable-able, plus a health check endpoint.
 
 The methods specified by [ERC-7769](https://eips.ethereum.org/EIPS/eip-7769): `eth_chainId`, `eth_supportedEntryPoints`, `eth_estimateUserOperationGas`, `eth_sendUserOperation`, `eth_getUserOperationByHash`, `eth_getUserOperationReceipt`.
 
-Two lookup methods take a **non-standard second positional parameter** scoping the `eth_getLogs` search for the `UserOperationEvent`. It accepts either a `{ fromBlock, toBlock }` object — hex quantities or block tags, with decimal JSON numbers rejected — or a block hash, which searches that block alone. When a maximum block range is enforced, both bounds become mandatory so the range can be validated, and an over-wide or inverted range is rejected with `-32602`. `eth_getUserOperationReceipt` additionally accepts `"PENDING"`, which on chains with preconfirmations returns a receipt before the operation lands on-chain.
+Two lookup methods take a **non-standard second positional parameter** scoping the `eth_getLogs` search for the `UserOperationEvent`. It accepts either a `{ fromBlock, toBlock }` object or a block hash, which searches that block alone. The object takes hex quantities or block tags and rejects decimal JSON numbers. When a maximum block range is enforced, both bounds become mandatory so the range can be validated, and an over-wide or inverted range is rejected with `-32602`. `eth_getUserOperationReceipt` additionally accepts `"PENDING"`, which on chains with preconfirmations returns a receipt before the operation lands on-chain.
 
 ### Per-request permission headers
 
@@ -174,7 +188,7 @@ Rundler accepts per-request policy as HTTP headers, parsed by transport-level mi
 | `X-Rundler-Sponsorship-Valid-Until` | `bundlerSponsorship.validUntil` |
 | `X-Rundler-Max-Block-Range` | (header only — event lookup scope) |
 
-The parsing rules are strict in a way that is worth copying. A malformed value **fails the request closed with `400 Bad Request`** rather than falling back to a default, because a policy header that silently reverts to permissive is a security bug. A duplicated header is ambiguous and rejected. The sponsorship pair is coupled — both or neither.
+The parsing rules are strict in a way that is worth copying. A malformed value **fails the request closed with `400 Bad Request`** rather than falling back to a default, because a policy header that silently reverts to permissive is a security bug. A duplicated header is ambiguous and rejected. The sponsorship pair is coupled: both or neither.
 
 `X-Rundler-Max-Block-Range` is the odd one out: it is lookup configuration, not a permission, and it never affects `eth_sendUserOperation`. On `eth_sendUserOperation`, headers take precedence over the deprecated positional `permissions` parameter when both are present.
 
@@ -189,9 +203,11 @@ What the permissions do:
 | `bundlerSponsorship` | the bundler pays all gas up to `maxCost` until `validUntil` |
 | `eip7702Disabled` | reject [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) senders |
 
-Every one of these removes a protection, which is why the documentation restricts them to trusted internal connections. `bundlerSponsorship` additionally requires the operation to have `maxFeePerGas`, `maxPriorityFeePerGas` and `preVerificationGas` all zero and no paymaster fields, and needs an out-of-band mechanism to refund the bundler.
+Every one of these removes a protection, which is why the documentation restricts them to trusted internal connections. `bundlerSponsorship` additionally requires the operation to have `maxFeePerGas`, `maxPriorityFeePerGas` and `preVerificationGas` all zero and no paymaster fields, and needs a separate off-chain arrangement to refund the bundler.
 
 ### `rundler_`
+
+The `rundler_` namespace holds Rundler's own methods, outside the ERC-7769 set:
 
 | Method | Purpose |
 |--------|---------|
@@ -204,13 +220,20 @@ Every one of these removes a protection, which is why the documentation restrict
 | `rundler_sendSponsoredDelegation` | submit a signed EIP-7702 authorization, bundler-paid |
 | `rundler_delegationStatus` | poll for that delegation's transaction hash |
 
-`rundler_getUserOperationStatus` is the one worth knowing about as an integrator, because it collapses several round trips. It returns one of `unknown`, `pending`, `pendingBundle`, `mined` or `preconfirmed`, along with the receipt when mined, the operation itself, `addedAtBlock`, the `validUntil` / `validAfter` bounds, and — when the status is `pendingBundle` — the bundle's `txHash`, `sentAtBlock` and `bundlerAddress`. An integrator can distinguish "sitting in the mempool" from "already in a submitted bundle" without guessing.
+`rundler_getUserOperationStatus` is the one worth knowing about as an integrator, because it collapses several round trips. One call returns:
+
+- a status, one of `unknown`, `pending`, `pendingBundle`, `mined` or `preconfirmed`;
+- the receipt when the operation is mined, and the operation itself;
+- the block it was added at and its validity bounds;
+- when the status is `pendingBundle`, the bundle's transaction hash, the block it was sent at and the bundler address.
+
+An integrator can distinguish "sitting in the mempool" from "already in a submitted bundle" without guessing.
 
 `rundler_sendSponsoredDelegation` is **disabled by default**, and its documentation states the reason plainly: each submission queues a delegation that must acquire one of the bundler's signers. Unauthenticated access lets an attacker flood it and starve normal bundle sends of signers.
 
 ### `debug_` and `admin_`
 
-`debug_` implements the ERC-7769 methods used by the ERC-4337 spec test suite, plus three non-standard additions — `debug_bundler_getStakeStatus`, `debug_bundler_clearMempool` and `debug_bundler_dumpPaymasterBalances`. It should be disabled on production endpoints. `admin_` carries `admin_clearState` and `admin_setTracking`.
+`debug_` implements the ERC-7769 methods used by the ERC-4337 spec test suite, plus three non-standard additions: `debug_bundler_getStakeStatus`, `debug_bundler_clearMempool` and `debug_bundler_dumpPaymasterBalances`. It should be disabled on production endpoints. `admin_` carries `admin_clearState` and `admin_setTracking`.
 
 ## Gas estimation
 
@@ -240,7 +263,7 @@ A binary search, arranged to minimise `eth_call` round trips:
 
 A subtlety sits underneath: **verification always moves an asset**. Without a paymaster the sender transfers ETH to the EntryPoint; with an [ERC-20](https://eips.ethereum.org/EIPS/eip-20) paymaster the sender transfers tokens to the paymaster, which transfers ETH to the EntryPoint. The two cases need different treatment.
 
-**Without a paymaster**, verification is estimated at **zero fees**, and the cost of one native transfer is added to the search result. This over-estimates by that transfer's cost when the account already has enough deposited at the EntryPoint to cover the prefund — an over-estimate Rundler accepts, since it does not change the on-chain cost.
+**Without a paymaster**, verification is estimated at **zero fees**, and the cost of one native transfer is added to the search result. This over-estimates by that transfer's cost when the account already has enough deposited at the EntryPoint to cover the prefund; Rundler accepts that over-estimate, since it does not change the on-chain cost.
 
 **With a paymaster**, the fee fields have to be non-zero or the token transfer never triggers and the estimate misses its gas. The fee must be large enough to trigger a transfer (a USDC fee below `1e-6` rounds to nothing at six decimals) and small enough that a fee-payer holding a modest token balance can still cover the maximum gas. Rundler holds the total fee cost constant by varying `maxFeePerGas` against the current binary-search guess, and exposes the target through `VERIFICATION_ESTIMATION_GAS_FEE`, default 10 000 gwei.
 
@@ -252,11 +275,11 @@ Also a binary search, but the bulk of it runs **in Solidity** to avoid network r
 
 ### State overrides
 
-`eth_estimateUserOperationGas` accepts a Geth-format state override set as an optional third positional parameter. The canonical use is the ERC-20 paymaster case above — override the fee-payer's token or ETH balance so estimation can proceed.
+`eth_estimateUserOperationGas` accepts a Geth-format state override set as an optional third positional parameter. The canonical use is the ERC-20 paymaster case above: override the fee-payer's token or ETH balance so estimation can proceed.
 
 ### EIP-7623
 
-Pectra's [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) raised the effective cost of calldata-heavy transactions by introducing a floor on `tx.gasUsed`. The EntryPoint has no visibility into that EVM-level calculation — it charges for the gas the operation uses plus `preVerificationGas` — so a user posting a large calldata payload can undercharge the bundler. Rundler compensates in PVG:
+Pectra's [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) raised the effective cost of calldata-heavy transactions by introducing a floor on `tx.gasUsed`. The EntryPoint has no visibility into that EVM-level calculation (it charges for the gas the operation uses plus `preVerificationGas`), so a user posting a large calldata payload can undercharge the bundler. Rundler compensates in PVG:
 
 ```
 let lowest_gas_used =
@@ -265,7 +288,7 @@ let lowest_gas_used =
     execution_gas_limit * 0.1
 
 if lowest_gas_used < uo_calldata_floor_gas_limit {
-    return old_pvg + (uo_calldata_floor_gas_limit — lowest_gas_used)
+    return old_pvg + (uo_calldata_floor_gas_limit - lowest_gas_used)
 } else {
     return old_pvg
 }
@@ -286,25 +309,25 @@ Rundler supports EntryPoint **v0.6.0, v0.7.0, v0.8.0 and v0.9.0** at their canon
 | v0.8.0 | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` |
 | v0.9.0 | `0x433709009B8330FDa32311DF1C2AFA402eD8D009` |
 
-Addresses can be overridden through the chain spec, but Rundler expects the contracts themselves to be unmodified — the override exists for chains lacking a deterministic deployment mechanism, not for forks.
+Addresses can be overridden through the chain spec, but Rundler expects the contracts themselves to be unmodified: the override exists for chains lacking a deterministic deployment mechanism, not for forks.
 
 Only **two ABIs** are needed: every version from v0.7 onward shares one. The type layer reflects that with a `UserOperation` trait for the common interface, a `UserOperationVariant` container implementing the trait by passthrough, and version-specific `v0_6::UserOperation` / `v0_7::UserOperation` types. The convention is that only code that differs between versions touches the concrete types; everything else takes the trait as a generic or handles the variant.
 
-Each task absorbs the multiplicity differently. The Pool runs a **separate mempool per entry point**. The Builder's shared worker pool selects an entry point per cycle. The RPC runs **one server** and routes by the entry point address in the request — and for methods that do not carry one, such as `eth_getUserOperationReceipt`, searches every enabled entry point's logs.
+Each task absorbs the multiplicity differently. The Pool runs a **separate mempool per entry point**. The Builder's shared worker pool selects an entry point per cycle. The RPC runs **one server** and routes by the entry point address in the request; for methods that do not carry one, such as `eth_getUserOperationReceipt`, it searches every enabled entry point's logs.
 
 ## Signature aggregation
 
 Rundler implements [ERC-7766](https://eips.ethereum.org/EIPS/eip-7766) but requires an **explicit registry** rather than accepting arbitrary aggregators. Three reasons are given, and they compound:
 
 - An aggregator has a lot of power over a bundle, and the bundler must trust it not to cause a denial of service.
-- The EntryPoint provides no way to meter an aggregator's gas on-chain, so the bundler has to charge for it through `preVerificationGas` — which requires knowing the aggregator's code.
+- The EntryPoint provides no way to meter an aggregator's gas on-chain, so the bundler has to charge for it through `preVerificationGas`, which requires knowing the aggregator's code.
 - Most useful aggregators need an off-chain component to aggregate efficiently anyway.
 
 Each implementation supplies an `AggregatorCosts` with four fields: `execution_fixed_gas` and `sig_fixed_length`, which *may* be amortised across a bundle, and `execution_variable_gas` and `sig_variable_length`, which every operation always pays. The documentation instructs implementers to determine these by simulation and hardcode them.
 
-The aggregator address is passed as an **extra field** on `eth_estimateUserOperationGas` and `eth_sendUserOperation` — a deliberate, documented deviation from both ERC-4337 and ERC-7766. It lets the Pool look up the aggregator and validate the signature without first running `validateUserOp`, improving latency. It is not part of the `PackedUserOperation` and never goes on-chain.
+The aggregator address is passed as an **extra field** on `eth_estimateUserOperationGas` and `eth_sendUserOperation`, a deliberate and documented deviation from both ERC-4337 and ERC-7766. It lets the Pool look up the aggregator and validate the signature without first running `validateUserOp`, improving latency. It is not part of the `PackedUserOperation` and never goes on-chain.
 
-One limitation currently undercuts the whole feature. PVG estimation, precheck fee checks, mempool DA fee checks and the builder's inclusion check all assume **a bundle of size 1**, so every operation is charged the aggregator's full fixed cost. Rundler's own documentation concludes this "renders a large class of aggregators as not useful", and notes that fixing it properly needs research rather than a patch. The two shipped implementations are BLS — described as mostly a proof of concept, not recommended for production — and World Chain's Priority Blockspace for Humans.
+One limitation currently undercuts the whole feature. PVG estimation, precheck fee checks, mempool DA fee checks and the builder's inclusion check all assume **a bundle of size 1**, so every operation is charged the aggregator's full fixed cost. Rundler's own documentation concludes this "renders a large class of aggregators as not useful", and notes that fixing it properly needs research rather than a patch. The two shipped implementations are BLS (described as mostly a proof of concept, not recommended for production) and World Chain's Priority Blockspace for Humans.
 
 A related item on the roadmap is builder ↔ aggregator affinity: routing operations sharing an aggregator to the same builder so more of them can be aggregated together, with a configurable trade-off between time-to-mine and aggregation size.
 
@@ -315,36 +338,46 @@ A design document in the repository addresses a failure mode specific to bundlin
 The design pursues three goals at once, and the tension between them is the interesting part:
 
 - **Liveness.** Failures attributable to a single operation remove it immediately. Ambiguous multi-operation failures move the candidates into *suspect isolation*, where each is retried alone. Repeated non-terminal failures are spaced with exponential backoff and eventually remove the operation. Setting `--pool.max_suspect_rpc_failures=0` deliberately disables that eventual removal.
-- **Fairness.** Suspects cannot consume normal bundle capacity, because they are submitted alone and isolation is capped at `max(1, num_signers / 2)` while normal work remains. When normal work runs out, the cap expands so idle builders drain the suspect queue. Two-way starvation protection needs at least two builders — with one builder and both classes continuously eligible, no allocation rule can guarantee progress for both.
-- **Provider resilience.** When a provider-health event is detected, removal pauses but *analysis continues*. The reasoning is adversarial: gating suspicion during an event would be exploitable, because a herd of poison operations large enough to trip the provider-event signal with its own failures would then be unsuspectable for exactly as long as it sustained the event. Keeping analysis live quarantines the herd even mid-event; the cost is that a genuine outage progressively suspects innocent operations, which is acceptable because suspicion is recoverable — one successful solo attempt clears a false suspect.
+- **Fairness.** Suspects cannot consume normal bundle capacity, because they are submitted alone and isolation is capped at `max(1, num_signers / 2)` while normal work remains. When normal work runs out, the cap expands so idle builders drain the suspect queue. Two-way starvation protection needs at least two builders: with one builder and both classes continuously eligible, no allocation rule can guarantee progress for both.
+- **Provider resilience.** When a provider-health event is detected, removal pauses but *analysis continues*. The reasoning is adversarial: gating suspicion during an event would be exploitable, because a herd of poison operations large enough to trip the provider-event signal with its own failures would then be unsuspectable for exactly as long as it sustained the event. Keeping analysis live quarantines the herd even mid-event; the cost is that a genuine outage progressively suspects innocent operations, which is acceptable because suspicion is recoverable: one successful solo attempt clears a false suspect.
 
 That third point is a good example of what separates a bundler design document from a protocol specification. The question is not "what is correct" but "what does an attacker do if we make the intuitive choice".
 
 ## Chain specification and running it
 
-Chain-specific parameters come from a layered resolution, highest precedence first: `CHAIN_*` environment variables, then the `--chain_spec` TOML file, then the hardcoded spec named by `--network`, then a `base` spec if one is declared, then defaults. `base` resolution is **one level only** — a base that itself names a base does not resolve further. Hardcoded specs ship in `bin/rundler/chain_specs/`.
+Chain-specific parameters come from a layered resolution, highest precedence first: `CHAIN_*` environment variables, then the `--chain_spec` TOML file, then the hardcoded spec named by `--network`, then a `base` spec if one is declared, then defaults. `base` resolution is **one level only**: a base that itself names a base does not resolve further. Hardcoded specs ship in `bin/rundler/chain_specs/`.
 
 Rundler is tested on Ethereum, on OP Stack chains, naming Optimism, Base, Zora and Frax explicitly, on Arbitrum One, and on Polygon PoS. The README files Arbitrum One under "Arbitrum Orbit", but Arbitrum One is the public Arbitrum L2; Orbit chains are the self-managed chains other teams build with the same Arbitrum technology ([Arbitrum docs](https://docs.arbitrum.io/launch-arbitrum-chain/a-gentle-introduction)). The general claim is that any OP Stack or Orbit chain should work.
 
 The repository runs the ERC-4337 `bundler-spec-tests` for both v0.6 and v0.7 through `make test-spec-integrated`, alongside unit tests. Docker is the recommended way to run it, though no pre-built image is published.
 
-Two licences apply: the library — everything outside `bin/` — is **LGPL-3.0**, and the binaries in `bin/` are **GPL-3.0**. Both are copyleft, which matters before vendoring any of it.
+Two licences apply: the library (everything outside `bin/`) is **LGPL-3.0**, and the binaries in `bin/` are **GPL-3.0**. Both are copyleft, which matters before vendoring any of it.
 
 The status banner in the README is meant literally: Rundler is under active development, interfaces have breaking changes, and it is offered for production use *at your own risk*, even though Alchemy runs it in their own cloud.
 
 ## Conclusion
 
-Most of what Rundler does is defensive. The mempool's prechecks, the efficiency threshold, the 60-second validity floor and the reputation system all exist to keep operations out that would waste bundle capacity. The proposer's second simulation and whole-bundle `eth_call` exist because the mempool's answer goes stale. The cancellation states exist because a stuck transaction is worse than a slow one. The poison-operation isolation exists because a bundler cannot always tell which operation broke a bundle.
+Most of what Rundler does is defensive: each mechanism answers one way the bundling pipeline can cost the bundler money.
 
-The gas estimation section is where the ERC-4337 design pushes the most work onto the bundler, and Rundler's approach there is consistent: search rather than guess, run the search on-chain where round trips dominate, and over-estimate deliberately when the alternative is an operation that fails. The EIP-7623 correction is the clearest instance — a protocol change the EntryPoint cannot see, absorbed by the one component that can measure it, with the resulting over-charge documented rather than hidden.
+- **Admission.** The mempool's prechecks, the efficiency threshold, the 60-second validity floor and the reputation system keep out operations that would waste bundle capacity.
+- **Bundling.** The proposer's second simulation and whole-bundle `eth_call` exist because the mempool's answer goes stale.
+- **Submission.** The cancellation states exist because a stuck transaction is worse than a slow one.
+- **Fault isolation.** Poison-operation isolation exists because a bundler cannot always tell which operation broke a bundle.
+- **Gas estimation.** ERC-4337 pushes the most work onto the bundler here, and Rundler's approach is consistent: search rather than guess, run the call-gas search in Solidity to avoid network round trips, and over-estimate deliberately when the alternative is an operation that fails.
+- **EIP-7623.** The calldata floor is a protocol change the EntryPoint cannot see. Rundler absorbs it in `preVerificationGas`, and its documentation states the resulting over-charge.
+- **Incomplete parts.** Bundle-size-1 estimation makes signature aggregation impractical today, and the documentation says so.
 
-The parts still marked incomplete are honest about it. Bundle-size-1 estimation makes signature aggregation impractical today, and the documentation says so rather than shipping the feature quietly.
+The diagram summarises these claims: the stages an operation passes through, the reason each guard exists, and the estimation work that precedes them.
+
+![Rundler summary: a user operation passes admission, bundling and submission guards before the bundle is mined, with poison isolation beside bundling, and gas estimation, the EIP-7623 correction and the bundle-size-1 limit beside the flow]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-07-30-rundler-alchemy-erc4337-bundler-conclusion.png)
 
 ![Mindmap summary of Rundler's architecture, tasks and features]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-07-30-rundler-alchemy-erc4337-bundler.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Rundler-specific vocabulary the article uses, from the bundler role to its failure-handling mechanisms.
 
 | Term | Definition |
 |------|------------|
@@ -353,7 +386,7 @@ The parts still marked incomplete are honest about it. Bundle-size-1 estimation 
 | **Builder** | Rundler's bundling task — a pool of workers that propose, sign, submit and track bundle transactions. |
 | **Assigner** | The Builder component that selects which entry point each worker builds for on each cycle and ensures no two workers bundle the same sender concurrently. |
 | **Precheck** | The cheap first-pass validation — fees, gas caps, payer funds, gas-limit efficiency — applied before the expensive `debug_traceCall` simulation. |
-| **Gas-limit efficiency** | The ratio of an operation's gas limit to its simulated gas used; operations below the configured threshold (default `0.5`) are rejected for reserving bundle capacity they will not use. |
+| **Gas-limit efficiency** | The ratio of an operation's simulated verification gas used to its verification gas limit; when the operator sets a threshold (the CLI default `0.0` turns the check off), operations below it are rejected for reserving bundle capacity they will not use. |
 | **preVerificationGas (PVG)** | The gas an operation pays for work the EntryPoint cannot meter — calldata cost, shared bundle overhead, and on some L2s a dynamic data-availability component. |
 | **Replacement underpriced** | The node error returned when a replacement transaction's fee is too low; the deadlock it creates with fee-sensitive operations is what Rundler's cancellation states resolve. |
 | **KMS key leasing** | Redis-backed locking of AWS KMS signing keys, so multiple Rundler instances sharing a key list never use the same key concurrently and collide on nonces. |
@@ -364,6 +397,8 @@ The parts still marked incomplete are honest about it. Bundle-size-1 estimation 
 Derived from the behaviours described above. Aimed at anyone operating a Rundler deployment or integrating against one.
 
 #### RPC exposure
+
+These checks cover what a caller of the RPC endpoint can switch off or spend.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -376,6 +411,8 @@ Derived from the behaviours described above. Aimed at anyone operating a Rundler
 
 #### Simulation integrity
 
+These checks cover the two simulations that stand between admission and a paid bundle.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | `--unsafe` is used only on trusted, non-public deployments. | Skipping the rule checks admits operations whose validation succeeds in simulation and fails on-chain. |
@@ -385,6 +422,8 @@ Derived from the behaviours described above. Aimed at anyone operating a Rundler
 
 #### Signing and funds
 
+These checks cover the signer keys and the funds behind them.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | KMS signing runs with `--signer.enable_kms_locking` and a reachable Redis. | Two instances lease the same key and collide on transaction nonces, stalling both. |
@@ -393,6 +432,8 @@ Derived from the behaviours described above. Aimed at anyone operating a Rundler
 | ☐ | `max_cancellation_fee_increases` is bounded to a cost the operator accepts. | A cancellation loop escalates fees on an empty transaction against a congested chain. |
 
 #### Operational correctness
+
+These checks cover configuration mistakes that lose or strand operations without an error.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -407,13 +448,13 @@ Derived from the behaviours described above. Aimed at anyone operating a Rundler
 
 **Q: Why does Rundler re-simulate operations in the Builder when the Pool already simulated them on admission?**
 
-Because the Pool's answer was correct at admission time and may not be correct now. Chain state moves between the moment an operation enters the mempool and the moment a bundle carrying it is built — balances change, nonces advance, paymaster deposits are drawn down, and a validation that read any of that can flip.
+Because the Pool's answer was correct at admission time and may not be correct now. Chain state moves between the moment an operation enters the mempool and the moment a bundle carrying it is built: balances change, nonces advance, paymaster deposits are drawn down, and a validation that read any of that can flip.
 
-Rundler therefore does it twice, at two granularities. Each candidate is re-simulated individually and its validation rules re-checked, with failures removed from both the bundle and the pool. Then the assembled bundle is validated as a whole through `eth_call`, and the process repeats until the whole bundle passes — because removing one operation can change the outcome for the others.
+Rundler therefore does it twice, at two granularities. Each candidate is re-simulated individually and its validation rules re-checked, with failures removed from both the bundle and the pool. Then the assembled bundle is validated as a whole through `eth_call`, and the process repeats until the whole bundle passes, because removing one operation can change the outcome for the others.
 
 **Q: What is the "replacement underpriced" deadlock, and how do the cancellation states resolve it?**
 
-It is a state where the bundler has operations paying more than the estimated gas price, but the node rejects its submission because a pending transaction from the same signer is priced too close. Raising the fee to satisfy the node's replacement rule then prices those very operations out — so the worker can neither replace the pending transaction nor build a bundle that pays.
+It is a state where the bundler has operations paying more than the estimated gas price, but the node rejects its submission because a pending transaction from the same signer is priced too close. Raising the fee to satisfy the node's replacement rule then prices those very operations out, so the worker can neither replace the pending transaction nor build a bundle that pays.
 
 Rundler records the block number when it first sees this and keeps retrying with reset fees. Once the gap exceeds `max_replacement_underpriced_blocks` (default `20`), it moves to `Cancelling`, whose only goal is to clear the blocking transaction as cheaply as possible: a hard cancellation sends a deliberately empty transaction, a soft cancellation is an RPC call with no transaction at all.
 
@@ -421,7 +462,7 @@ Rundler records the block number when it first sees this and keeps retrying with
 
 Because an ERC-20 paymaster's gas cost depends on a token transfer that only happens if the fee is large enough to be non-trivial. Estimating at zero fees would skip the transfer entirely and return a limit that is too low for the real operation.
 
-The fee has to sit in a window — large enough to trigger a transfer (a USDC fee below `1e-6` rounds to zero at six decimals) and small enough that a fee-payer with a modest balance can still cover the maximum gas. Rundler keeps the total fee cost constant by varying `maxFeePerGas` against the current binary-search guess, targeting `VERIFICATION_ESTIMATION_GAS_FEE` (default 10 000 gwei).
+The fee has to sit in a window: large enough to trigger a transfer (a USDC fee below `1e-6` rounds to zero at six decimals) and small enough that a fee-payer with a modest balance can still cover the maximum gas. Rundler keeps the total fee cost constant by varying `maxFeePerGas` against the current binary-search guess, targeting `VERIFICATION_ESTIMATION_GAS_FEE` (default 10 000 gwei).
 
 Without a paymaster none of this applies: verification is estimated at zero fees and the cost of one native transfer is added afterwards.
 
@@ -429,13 +470,13 @@ Without a paymaster none of this applies: verification is estimated at zero fees
 
 The bundle-size-1 assumption. An aggregator's costs split into fixed components (`execution_fixed_gas`, `sig_fixed_length`) that *could* be amortised across every operation in a bundle, and variable components that every operation pays regardless.
 
-Rundler currently assumes a bundle of size 1 during PVG estimation, precheck fee checks, mempool DA fee checks and the builder's inclusion check. Every operation is therefore charged the aggregator's full fixed cost as if it were alone — which is exactly the cost aggregation was supposed to share. Since the economics of most aggregators depend on that sharing, the feature works but rarely pays.
+Rundler currently assumes a bundle of size 1 during PVG estimation, precheck fee checks, mempool DA fee checks and the builder's inclusion check. Every operation is therefore charged the aggregator's full fixed cost as if it were alone, which is exactly the cost aggregation was supposed to share. Since the economics of most aggregators depend on that sharing, the feature works but rarely pays.
 
 **Q: A provider outage is causing bundle failures. Why does Rundler keep marking operations as suspect instead of pausing that analysis?**
 
-Because pausing it would be exploitable. If suspicion were gated on provider health, an attacker could assemble enough poison operations that their own failures trip the provider-event signal — and for exactly as long as they sustained that signal, they would be unsuspectable and would keep riding in normal bundles, blocking them.
+Because pausing it would be exploitable. If suspicion were gated on provider health, an attacker could assemble enough poison operations that their own failures trip the provider-event signal; for exactly as long as they sustained that signal, they would be unsuspectable and would keep riding in normal bundles, blocking them.
 
-Rundler splits the two instead: during a detected event, *removal* pauses — a suspect's counter freezes and makes no progress toward eviction — while *analysis* continues, so a poison herd is still quarantined into isolation. The cost is that a genuine outage progressively suspects innocent operations, which is tolerable because suspicion is recoverable: one successful solo attempt clears a false suspect.
+Rundler splits the two instead: during a detected event, *removal* pauses while *analysis* continues. A suspect's counter freezes and makes no progress toward eviction, yet a poison herd is still quarantined into isolation. The cost is that a genuine outage progressively suspects innocent operations, which is tolerable because suspicion is recoverable: one successful solo attempt clears a false suspect.
 
 **Q: An operation is accepted into the mempool but never mined, and the sender sees no error. What are the plausible causes?**
 
@@ -454,7 +495,23 @@ Several, and Rundler's own configuration surface names most of them:
 
 Two ABIs cover all four, because every version from v0.7 onward shares one, so only v0.6 needs separate handling. The type layer expresses this with a `UserOperation` trait for the shared interface, a `UserOperationVariant` container that implements the trait by passthrough, and concrete `v0_6::UserOperation` / `v0_7::UserOperation` types reserved for code that differs between versions.
 
-Routing happens by the entry point address carried in the request. For methods that do not carry one — `eth_getUserOperationReceipt` being the example — Rundler searches every enabled entry point's logs for the hash.
+Routing happens by the entry point address carried in the request. For methods that do not carry one, such as `eth_getUserOperationReceipt`, Rundler searches every enabled entry point's logs for the hash.
+
+## Gaps
+
+The article reads Rundler's repository documentation and Alchemy's gas-estimation post; the points below are what those sources, as the article uses them, leave open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The References name the [Rundler repository](https://github.com/alchemyplatform/rundler) but no commit or release, so the revision behind the defaults, the line counts and the four EntryPoint versions is not recorded. | Defaults such as `max_bundle_size` 128 or `max_replacement_underpriced_blocks` 20 can change between releases, and the README warns of breaking interface changes. | Pin the commit read in `docs/cli.md` and `docs/architecture/` of the [Rundler repository](https://github.com/alchemyplatform/rundler), and add an analyzed-source entry. |
+| The reorg cache depth is described as configurable without its default. In the Rundler code it is the chain-spec field `chain_history_size`, 64 blocks by default, and none of the bundled chain specs changes it; it is set in a chain-spec TOML file or through the `CHAIN_*` environment overrides, not by a Pool CLI flag. | Operations caught in a reorg deeper than the cache are lost without notice, so the depth decides how exposed a chain with frequent reorgs is. | `crates/types/src/chain.rs` and `docs/architecture/chain_spec.md` in the [Rundler repository at commit 0fdf1e07](https://github.com/alchemyplatform/rundler/tree/0fdf1e0759fcdef25c21660cbc2c71205d96b6f8), 2026-07-24, accessed 2026-12-29. |
+| The body says the [bundler-spec-tests](https://github.com/eth-infinitism/bundler-spec-tests) run for v0.6 and v0.7. Since January 2026 the Makefile target `test-spec-integrated` and the compliance workflow also run them for v0.8; no v0.9 spec-test target exists at the commit of 2026-07-24. | Conformance of v0.9 rests on the claim of support, not on the spec suite the article cites. | `Makefile`, `test/spec-tests/` and `.github/workflows/compliance.yaml` in the [Rundler repository at commit 0fdf1e07](https://github.com/alchemyplatform/rundler/tree/0fdf1e0759fcdef25c21660cbc2c71205d96b6f8), 2026-07-24, accessed 2026-12-29. |
+| The body's precheck paragraph gives `verification_gas_limit_efficiency_reject_threshold` a default of `0.5`. In `docs/cli.md` and the CLI code the default is `0.0`, which disables the check; `0.5` is the value used in the worked example of the EIP-7623 documentation. | An operator who relies on the stated default runs with no efficiency check at all. | `docs/cli.md`, `bin/rundler/src/cli/mod.rs` and `docs/architecture/eip7623.md` in the [Rundler repository at commit 0fdf1e07](https://github.com/alchemyplatform/rundler/tree/0fdf1e0759fcdef25c21660cbc2c71205d96b6f8), 2026-07-24, accessed 2026-12-29. |
+| The EntryPoint v0.8 and v0.9 addresses come from Rundler's documentation. They match the reference implementation: the v0.8.0 README gives `0x4337084d…ff108`, and the v0.9.0 release notes give `0x433709009B8330FDa32311DF1C2AFA402eD8D009`. They were not checked on a block explorer for each chain. | A wrong address in a table that readers copy is a silent integration error. | eth-infinitism, [account-abstraction release v0.9.0](https://github.com/eth-infinitism/account-abstraction/releases/tag/v0.9.0), 2025-11-16, accessed 2026-12-29; README at tag [v0.8.0](https://github.com/eth-infinitism/account-abstraction/blob/v0.8.0/README.md), accessed 2026-12-29. |
+| The crossover of about 5,682 bytes of calldata for the EIP-7623 over-charge comes from the documentation's worked example, whose inputs the article does not reproduce. | The crossover depends on the gas limits and efficiency threshold assumed, so it does not transfer to another operation unchanged. | Recompute the example from the formula in the EIP-7623 section with the inputs given in Rundler's gas-estimation documentation. |
+| Soft cancellation is "available with senders that support it", without saying which of `raw`, `flashbots` and `polygon_bloxroute` do. | An operator choosing a sender cannot tell whether a stuck transaction will cost an on-chain empty transaction. | Read the Builder sender code and `docs/architecture/` in the [Rundler repository](https://github.com/alchemyplatform/rundler). |
+| Alternative mempools are "preview-quality with known risks to the bundler", and the article does not list the risks. | A deployment enabling them cannot weigh what it accepts. | Read the alternative-mempool section of the Rundler documentation and the [ERC-4337 alternative mempools](https://eips.ethereum.org/EIPS/eip-4337#alternative-mempools) text. |
+| The prerequisites recall ERC-4337 roles, ERC-7562 staking, `debug_traceCall`, EIP-1559 fees, the replacement rule, L2 data-availability cost and AWS KMS from general knowledge, not from the article's sources. | These definitions frame the body and were not checked against a cited document in this article. | Verify them against [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337), [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562) and the node and provider documentation. |
 
 ## References
 
@@ -477,3 +534,4 @@ Routing happens by the entry point address carried in the request. For methods t
 - [How Alchemy Implements Smart Wallets and Account Abstraction]({{site.url_complet}}/2026/07/30/alchemy-smart-wallet-account-abstraction/)
 - [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/)
 - [SenderCreator in ERC-4337 — Deploying Accounts and Reading Counterfactual Addresses]({{site.url_complet}}/2026/07/23/sendercreator-entrypoint-erc4337-counterfactual-address/)
+- [Ethereum Upgrade Pectra - Overview]({{site.url_complet}}/2025/05/02/ethereum-pectra-upgrade/)

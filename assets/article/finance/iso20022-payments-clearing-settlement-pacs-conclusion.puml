@@ -1,0 +1,35 @@
+@startuml
+title Where pacs sits and what its messages do
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #E7ECF9
+  BorderColor #2E4EA0
+}
+skinparam package {
+  BackgroundColor #F4F6FC
+  BorderColor #2E4EA0
+}
+skinparam ArrowColor #2E4EA0
+
+[pain\ncustomer initiation] as PAIN
+[head.001\nBusiness Application Header] as BAH
+package "pacs: interbank payments" as P {
+  [Credit transfers\npacs.008 (MT103)\npacs.009 (MT202)] as CT
+  [Direct debits\npull funds] as DD
+  [Status reports\nconfirm outcomes] as ST
+  [Return and reversal\npayments that\ncannot stand] as EX
+}
+[camt\ncustomer reporting] as CAMT
+[Market infrastructures\nand correspondent banking] as MI
+[Centre of the\nMT-to-MX migration] as MIG
+
+CT -[hidden]right- DD
+DD -[hidden]right- ST
+ST -[hidden]right- EX
+PAIN --> P : instructs
+BAH --> P : wraps and routes
+P --> CAMT : reported in
+P --> MI : carries the\ninterbank traffic of
+MI -right-> MIG : makes pacs the
+@enduml

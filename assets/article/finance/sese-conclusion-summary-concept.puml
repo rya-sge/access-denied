@@ -1,0 +1,46 @@
+@startuml
+title sese in summary: the settlement engine at the end of the post-trade chain
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #F4FBF7
+  BorderColor #2E8B67
+}
+skinparam ArrowColor #2E8B67
+
+rectangle "secl\nclearing obligation" as SECL
+rectangle "colr\ncollateral delivery" as COLR
+
+package "Core lifecycle around sese.023" as CORE {
+  rectangle "Instruct\nsese.023 from each side" as INS
+  rectangle "Match at the CSD" as MATCH
+  rectangle "Allege the\nmissing side" as ALG
+  rectangle "Modify or cancel" as MOD
+  rectangle "Settle and confirm" as SET
+  rectangle "Reverse" as REV
+}
+
+package "Around the core" as AROUND {
+  rectangle "Securities financing\nrepo and stock lending" as FIN
+  rectangle "Transfers\npositions and whole portfolios" as TRF
+  rectangle "Buy-in advice\nsettlement discipline" as BUY
+}
+
+rectangle "semt\ndescribes the results" as SEMT
+
+SECL -down-> INS
+COLR -down-> INS
+INS -right-> MATCH
+INS -down-> ALG : one side missing,\nbefore matching
+MATCH -down-> MOD
+MATCH -right-> SET
+SET -down-> REV
+SET -right-> SEMT
+FIN -[hidden]right-> TRF
+TRF -[hidden]right-> BUY
+CORE -[hidden]down-> AROUND
+@enduml

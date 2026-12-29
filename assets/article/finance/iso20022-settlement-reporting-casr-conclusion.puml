@@ -1,0 +1,31 @@
+@startuml
+title casr: settlement figures get their own exchange
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #F3EBDD
+  BorderColor #9C7A3C
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #9C7A3C
+}
+skinparam ArrowColor #9C7A3C
+
+[Card transactions of a period\n(acquirer-to-issuer area, cain)] as CAIN
+[Fees around the transactions\n(fee collection area, cafc)] as CAFC
+[Settlement positions and totals] as POS
+
+package "casr: settlement reporting" as CASR {
+  [casr.001\nSettlementReportingInitiation\nstates the figures] as INIT
+  [casr.002\nSettlementReportingResponse\naccepts or rejects them] as RESP
+}
+
+[Same protected, authenticated\ncard-message envelope] as ENV
+
+CAIN --> POS : aggregated into
+POS --> INIT : reported explicitly,\nnot inferred from transactions
+INIT --> RESP : answered by
+ENV ..> CASR : carries both messages
+CAFC .. CASR : sits beside
+@enduml

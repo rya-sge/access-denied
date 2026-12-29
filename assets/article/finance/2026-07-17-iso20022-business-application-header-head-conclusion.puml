@@ -1,0 +1,30 @@
+@startuml
+title head: one optional envelope for any business message
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E9E9EC
+  BorderColor #3F3F4A
+}
+skinparam package {
+  BackgroundColor #F4F4F6
+  BorderColor #3F3F4A
+}
+skinparam ArrowColor #3F3F4A
+
+package "head.001 Business Application Header" as BAH {
+  rectangle "Routing (mandatory)\nFr, To, BizMsgIdr,\nMsgDefIdr, CreDt" as ROUT
+  rectangle "Context (optional)\nBizSvc, MktPrctc, Prty,\nBizPrcgDt, duplicate flags" as CTX
+  rectangle "Integrity and linking\nSgntr, Rltd" as INT
+}
+rectangle "Business message\n(payload, any area)" as PAY
+rectangle "Intermediary\nroutes on To,\nneed not parse the payload" as INTER
+rectangle "Receiver\nverifies Sgntr, reads MsgDefIdr,\nthen processes the payload" as RCV
+rectangle "head.002 Business File Header\nPyldDesc describes a file\nof many messages" as BFH
+
+BAH -right-> PAY : travels beside
+ROUT --> INTER : read alone
+INTER --> RCV : forwards header and payload
+INT --> RCV : checked first
+BFH .up.> BAH : same role, file scale
+@enduml

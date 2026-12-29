@@ -2,12 +2,12 @@
 layout: post
 title: "Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified"
 date:   2026-07-24
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography ZKP zama
 tags: zama fhe fhevm zero-knowledge zkpok mpc confidential-smart-contract
-description: How the Zama Confidential Blockchain Protocol uses zero-knowledge proofs of knowledge on encrypted inputs, which proof system TFHE-rs relies on, where the proof is verified, and why the calldata inputProof holds signatures rather than the proof.
+description: "How the Zama Protocol proves encrypted inputs in zero knowledge: the TFHE-rs proof system, who verifies it, and why inputProof holds signatures, not the proof."
 image: /assets/article/cryptographie/zero-knowledge-proof/zama/zero-knowledge-proofs-zama-protocol.png
 isMath: true
 ---
@@ -18,13 +18,25 @@ The Zama Confidential Blockchain Protocol is built on Fully Homomorphic Encrypti
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the following mechanisms, which it uses without deriving them.
+
+- **Fully homomorphic encryption (FHE).** An encryption scheme in which a party holding only ciphertexts can add, multiply or compare the hidden values and obtain an encrypted result. In the Zama Protocol, coprocessors run these operations for smart contracts that never see a plaintext.
+- **Zero-knowledge proof of knowledge.** A prover convinces a verifier that it knows a secret value (the witness) satisfying a public relation, without revealing it. Here the witness is the plaintext and the randomness used to encrypt it.
+- **Common reference string (CRS).** Public parameters produced once by a setup procedure and used by both prover and verifier. Who runs that setup is part of the trust model, which is why the article says which component produces it.
+- **Threshold multi-party computation.** A secret key is split into shares held by several nodes, and a threshold of them cooperate to decrypt or sign without ever rebuilding the key. The [MPC overview]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/) covers the general technique; the Zama KMS applies it to the global FHE key.
+- **Commitments and range proofs.** A commitment fixes a value while hiding it, and a range proof shows that a committed value lies in an interval. The proof system used here proves that the encryption noise and the message are small enough, which is a proof of this kind.
+- **EIP-712 typed-data signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) has a signer sign a structured record together with a domain that can name the chain id and the verifying contract, so the signature does not carry over to another context. The host chain checks the coprocessors' attestations in this format.
+- **Quantum threat to group-based cryptography.** Shor's algorithm solves discrete logarithms and factoring in polynomial time on a large quantum computer, while no comparable quantum attack is known on lattice problems such as LWE. The post-quantum section relies on that difference.
+
 ## The division of labour between FHE, MPC and ZK
 
 The [protocol litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper) states the split in three lines. FHE performs the computation on encrypted data and keeps it publicly verifiable, since anyone can recompute an operation and compare. MPC decentralises the global decryption key, so no single operator can read a ciphertext. Zero-knowledge covers the remaining hole: it "ensures the encrypted inputs provided by users were actually encrypted correctly".
 
 The litepaper adds a sentence about that choice which is worth reading twice: "Using ZK only for this specific purpose makes the ZK proofs lightweight and cheap to generate in a browser or mobile app." Scope was traded against cost. A protocol that proves entire state transitions in zero knowledge pushes heavy proving work onto whoever produces a transaction. Here the statement being proved is small and local, so a phone can produce it.
 
-![Division of cryptographic labour in the Zama Protocol]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zama-zk-trust-boundaries-concept.png)
+![Client, Gateway and coprocessors, host chain and KMS: the ZKPoK is verified at the input boundary only, while decryption results return as KMS signatures]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zama-zk-trust-boundaries-concept.png)
 
 ## Why an encrypted input needs a proof at all
 
@@ -115,7 +127,7 @@ Packing has a hard ceiling: the SDK rejects a list whose encrypted values exceed
 
 Verification is layered, and the layer that runs the actual zero-knowledge check is not the host chain.
 
-![Lifecycle of an encrypted input and its ZKPoK]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zama-encrypted-input-zkpok-workflow.png)
+![Lifecycle of an encrypted input: the SDK encrypts and proves, coprocessors verify the ZKPoK, the Gateway signs, and InputVerifier checks the signatures on the host chain]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zama-encrypted-input-zkpok-workflow.png)
 
 Client-side, the Relayer SDK encrypts under the global FHE public key and produces the proof against a Common Reference String. That CRS is not chosen by the client: the KMS generates it through its MPC protocols, alongside key generation and threshold decryption.
 
@@ -206,17 +218,27 @@ In a shielded-pool design, the user is the one who knows the state and proves th
 
 ## Conclusion
 
-Zero-knowledge occupies one boundary in the Zama Protocol: the handover of an encrypted value from a client to the network. The proof asserts knowledge of the plaintext, correct encryption under the global public key, and binding to the caller and target contract. It is verified off-chain by coprocessors, settled by Gateway consensus, and surfaced on the host chain as a set of EIP-712 signatures that `InputVerifier` checks before any ciphertext enters a computation. Everything past that point relies on other primitives: homomorphic evaluation for computation, threshold MPC for decryption, and signatures to carry cleartexts back on-chain.
+Zero-knowledge occupies one boundary in the Zama Protocol, the handover of an encrypted value from a client to the network, and the article's findings about it are these:
 
-The construction behind it is a compact public-key-encryption proof from TFHE-rs, derived from Libert's vector commitments with proofs of smallness, run over a packed list of at most 2048 bits and tied to a metadata string holding the contract, the user, the ACL address and the chain id.
+- **What is proved.** The proof asserts knowledge of the plaintext, correct encryption under the global public key, and binding to the caller, the target contract and the chain. It says nothing about balances or entitlement, which the contract enforces homomorphically.
+- **Where it is verified.** Coprocessors verify it off-chain, the Gateway settles their answers by consensus, and the host chain sees only a set of EIP-712 signatures that `InputVerifier` checks before any ciphertext enters a computation. The `inputProof` argument holds those signatures, not the proof.
+- **What takes over after it.** Everything past the input boundary relies on other primitives: homomorphic evaluation for computation, threshold MPC for decryption, and signatures to carry cleartexts back on-chain.
+- **The construction.** It is a compact public-key-encryption proof from TFHE-rs, derived from Libert's vector commitments with proofs of smallness, run over a packed list of at most 2048 bits and tied to a metadata string holding the contract, the user, the ACL address and the chain id.
+- **The cost profile.** The statement is small and local, so the proof is cheap enough for a browser, and the protocol prices it per input verification; packing all inputs of a call into one proof means one billed verification.
+- **The post-quantum gap.** The proof's group-based assumptions are the one place where the protocol still departs from lattices; a quantum adversary could break the input-boundary guarantee, not the confidentiality that FHE provides.
+- **The roadmap.** The announced work on lattice-based proofs, ZK-MPC and ZK-FHE would widen the role of zero-knowledge without moving it back to the centre of the design.
 
-That choice explains both the cost profile, a proof cheap enough for a browser and priced per input verification, and the current post-quantum gap, since group-based assumptions are the one place where the protocol still departs from lattices. The announced work on lattice-based proofs, ZK-MPC and ZK-FHE would widen the role of zero-knowledge without moving it back to the centre of the design.
+The diagram summarises the design choice, what it gives, what it costs, and the path an input proof takes to the host chain.
 
-![Zero-knowledge proofs in the Zama Protocol]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zero-knowledge-proofs-zama-protocol.png)
+![Zama zero-knowledge summary: proving only at the input boundary gives a cheap browser proof and one priced verification per call, costs a non post-quantum component, and ends in InputVerifier signature checks]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zama-zk-conclusion-summary-concept.png)
+
+![Mindmap of zero-knowledge in the Zama Protocol covering the single ZK role, the proof system, what the proof asserts, the verification path, neighbouring cryptography, and limits and roadmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/zama/zero-knowledge-proofs-zama-protocol.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol components and proof objects the article names, in the sense the article uses them.
 
 | Term | Definition |
 |------|------------|
@@ -238,6 +260,8 @@ The items below are the properties an integration has to meet for the input and 
 
 #### Encrypted inputs and proofs
 
+These checks cover how an integration builds, submits and converts encrypted inputs.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every externally supplied handle is converted with `FHE.fromExternal` before use, never trusted as an already-valid ciphertext. | An unverified handle enters a computation without any proof that its sender knew the plaintext. |
@@ -249,6 +273,8 @@ The items below are the properties an integration has to meet for the input and 
 
 #### Access control and disclosure
 
+These checks cover who may use, decrypt or publish a handle once it exists.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | `FHE.allow` grants are given only to parties trusted with the plaintext and with the right to reveal it. | ACL access carries no read-only mode: whoever may decrypt may also re-grant or publicly disclose the value, irreversibly. |
@@ -257,6 +283,8 @@ The items below are the properties an integration has to meet for the input and 
 | ☐ | Repeated disclosure of a running aggregate is assessed for leakage before being exposed. | Successive published totals reveal each individual delta by subtraction, even though every operation stayed encrypted. |
 
 #### Decryption results
+
+These checks cover how a contract accepts a cleartext returned by the KMS.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -297,6 +325,21 @@ No. `publicDecrypt` returns the cleartext, its ABI encoding, and a byte array of
 
 The check happens homomorphically inside the contract, on ciphertexts, and its outcome stays encrypted. Implementations built on ERC-7984 compute the transferable amount under encryption and move zero when the balance is insufficient, rather than reverting, since a revert would disclose the result of a comparison on private data. Combining this with the previous answers: the ZKPoK guards who may submit an input, the ACL guards who may read a result, and the encrypted arithmetic guards the rule itself.
 
+## Gaps
+
+The points below are not settled by the sources the article cites, or were added from general knowledge, and are worth checking before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article does not say how ZKV2 departs from Libert's paper, only that it is the default and faster. | The security argument of the paper covers ZKV1; a reader cannot tell whether ZKV2 keeps the same assumptions. | The ZKV2 description in [Zero-knowledge proofs in TFHE-rs](https://docs.zama.org/tfhe-rs/fhe-computation/advanced-features/zk-pok) and the `tfhe-zk-pok` crate source in the TFHE-rs repository (no URL opened for this pass). |
+| The group assumption behind the proof is named only as "assumptions in a group", not as a specific problem. | The post-quantum section rests on that assumption being one that Shor's algorithm breaks. | The security theorems of [Libert, Vector Commitments With Proofs of Smallness, ePrint 2023/800](https://eprint.iacr.org/2023/800), and the site's [Zama and Post-Quantum Cryptography]({{site.url_complet}}/2026/10/02/zama-post-quantum/) article, which reviews this component. |
+| The statement that a quantum adversary could forge a proof for a ciphertext it did not create is the article's inference, not a sentence of the litepaper. | It sets the "bounded blast radius" of the post-quantum gap. | Whether knowledge soundness or the CRS trapdoor is the property that falls, in ePrint 2023/800 and the [litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper). |
+| The 92-byte metadata layout and the 2048-bit packing limit come from Relayer SDK code that the article does not pin to a version. | Either value can change between SDK releases. | The input builder in the [Relayer SDK guides](https://docs.zama.org/protocol/relayer-sdk-guides) and the SDK release in use. |
+| The `InputVerifier` comments and calldata layout are cited from the [fhevm repository](https://github.com/zama-ai/fhevm) without a commit. | The layout of `inputProof` and the signer-threshold check may have changed since the article was written. | `InputVerifier.sol` in `@fhevm/host-contracts` at a pinned release. |
+| The fee range ($0.5$ to $0.005$ per verification, $0.008$ to $0.8$ per transfer) is the litepaper's figure, not a live price list. | Fees quoted in USD and settled in ZAMA can be revised. | The fee section of the [litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper) and any current fee schedule Zama publishes. |
+| The prerequisites (FHE, proofs of knowledge, CRS, threshold MPC, range proofs, EIP-712, Shor's algorithm) were added from general knowledge. | They frame how the body is read. | A standard cryptography textbook, and [EIP-712](https://eips.ethereum.org/EIPS/eip-712) for the typed-data format. |
+| `EIP-1153 — Transient storage opcodes` is listed in the References but not used in the body. | A reader cannot tell which claim it supports. | Whether a sentence on transient storage (for example the ACL's transient permissions) was dropped from the body. |
+
 ## References
 
 ### Protocol documentation
@@ -319,10 +362,7 @@ The check happens homomorphically inside the contract, on ciphertexts, and its o
 - [TFHE-rs](https://docs.zama.ai/tfhe-rs)
 - [OpenZeppelin Confidential Contracts](https://docs.openzeppelin.com/confidential-contracts/erc7984)
 - [EIP-1153 — Transient storage opcodes](https://eips.ethereum.org/EIPS/eip-1153)
-
-### Tools
-
-- [Claude Code](https://claude.com/product/claude-code)
+- [EIP-712 — Typed structured data hashing and signing](https://eips.ethereum.org/EIPS/eip-712) — 2017-09-12, accessed 2026-12-29
 
 ### Related articles
 
@@ -332,3 +372,8 @@ The check happens homomorphically inside the contract, on ciphertexts, and its o
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)
 - [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
+- [Zama and Post-Quantum Cryptography: Everything Is Lattice-Based Except One Pairing]({{site.url_complet}}/2026/10/02/zama-post-quantum/)
+
+### Tools
+
+- [Claude Code](https://claude.com/product/claude-code)

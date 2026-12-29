@@ -1,0 +1,43 @@
+@startuml
+title The Prize Shop in one picture
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 10
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "**1 coin in**\nthe shop locks it in the money box\nand prints a full set of stickers\n(splitting a position)" as SPLIT
+rectangle "**Full set back**\none coin out again\n(merging)" as MERGE
+rectangle "**A full set is always worth 1 coin**\nso the shop can always pay out" as BAL
+rectangle "**The judge speaks once**\nthe winning sticker becomes a coin\n(oracle, redeeming)" as JUDGE
+
+rectangle "**Serial numbers**\nevery sticker needs one" as SN
+rectangle "**Rule 1**\norder must not\nchange the number" as R1
+rectangle "**Rule 2**\nnobody can invent\na fake number" as R2
+
+rectangle "**Adding plain numbers**\npasses rule 1, fails rule 2\n(AdHash)" as ADD #FDEEEE
+rectangle "**Adding spots on a curve**\npasses both rules\n(elliptic curve multiset hash)" as CURVE #EAF6F0
+
+rectangle "**Counter rule**\ntake the old sticker first,\nprint the new ones after\n(checks-effects-interactions)" as ORDER #EAF6F0
+
+SPLIT --> BAL
+MERGE --> BAL
+BAL --> JUDGE
+SPLIT --> SN
+SN --> R1
+SN --> R2
+R1 --> ADD
+R2 --> ADD
+R1 --> CURVE
+R2 --> CURVE
+SPLIT --> ORDER
+
+legend right
+  Red: the idea that failed
+  Green: what the real shop does
+  Blue: how coins and stickers move
+endlegend
+@enduml

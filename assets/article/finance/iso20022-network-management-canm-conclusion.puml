@@ -1,0 +1,31 @@
+@startuml
+title What the two canm pairs keep in place
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #DEEEF0
+  BorderColor #1F7A8C
+}
+skinparam ArrowColor #1F7A8C
+left to right direction
+
+[ISO 8583\nnetwork-management class] as L
+[canm\ncontrol plane, no financial value] as C
+[Network management pair\ncanm.001 / canm.002] as NM
+[Key exchange pair\ncanm.003 / canm.004] as KE
+[Sign-on and sign-off\necho test keep-alive] as S
+[Load and rotate\ncryptographic keys] as K
+[Signed-on, live session] as SS
+[Current keys] as CK
+[Value-bearing card\ntransactions can run] as T
+
+L --> C : succeeded by
+C --> NM
+C --> KE
+NM --> S
+KE --> K
+S --> SS
+K --> CK
+SS --> T : precondition
+CK --> T : precondition
+@enduml

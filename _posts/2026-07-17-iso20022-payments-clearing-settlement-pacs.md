@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Payments Clearing and Settlement — The pacs Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 payments pacs credit-transfer rtgs cbpr
 series: iso20022
 series_order: 3
-description: How ISO 20022 models interbank payments through the pacs business area, the flagship of the MT-to-MX migration, covering the FIToFI credit transfer, direct debit, payment status, return, and reversal messages that move money between banks.
+description: "How ISO 20022 moves money between banks in the pacs area: credit transfers that replace MT103 and MT202, direct debits, status, returns and reversals."
 image: /assets/article/finance/iso20022-payments-clearing-settlement-pacs.png
 isMath: false
 ---
@@ -22,11 +22,21 @@ Of all the areas in ISO 20022, this is the one the industry has spent the most e
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the general structure of ISO 20022 and a few terms from interbank payments, recalled briefly here.
+
+- **ISO 20022 message identifiers.** A message is named by its business area and number, such as `pacs.008`, followed in the full identifier by a variant and a version. The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), explains the identifier and the business areas around `pacs`.
+- **SWIFT MT and ISO 20022 MX.** MT messages are the numbered, fixed-format text messages that banks exchange over the SWIFT network, such as the MT103 customer transfer. ISO 20022 messages are called MX in the same context, and the MT-to-MX migration replaces the first with the second.
+- **Clearing and settlement.** Clearing is the exchange and checking of payment instructions between banks; settlement is the final transfer of funds between their accounts, often at a central bank. The `pacs` area is named after both steps.
+- **Debtor, creditor and their agents.** In ISO 20022 the payer is the debtor and the payee the creditor, and each one's bank is its agent. The debtor agent sends the payment and the creditor agent receives it, possibly through intermediary agents.
+- **Correspondent banking.** A bank without direct access to a foreign payment system pays through an account it holds at a correspondent bank. A cross-border payment can therefore pass through a chain of banks, which is the setting of the cover payment described below.
+
 ## What pacs is for
 
 `pacs` is the **financial-institution-to-financial-institution (FI to FI)** layer of payments: the messages banks exchange between themselves to clear and settle a payment. It sits between two neighbouring areas. Payment **initiation** by a customer lives in `pain`, where a company instructs its bank to pay. Payment **reporting** back to customers lives in `camt`, which carries the statement and notification of what happened. In the middle, `pacs` is how the banks move the money.
 
-![Where pacs sits in the payment chain]({{site.url_complet}}/assets/article/finance/pacs-payment-chain-concept.png)
+![A debtor's pain.001 initiation reaches bank A, which sends a pacs.008 through a clearing system or RTGS to bank B, and bank B notifies the creditor with a camt.054]({{site.url_complet}}/assets/article/finance/pacs-payment-chain-concept.png)
 
 This central position is why `pacs` is the flagship of the MT-to-MX migration. Cross-border correspondent banking, through the CBPR+ guidelines, and domestic real-time gross settlement systems such as the Eurosystem's T2, the UK's CHAPS, and the US Fedwire, have moved or are moving their interbank traffic from MT messages to `pacs`. When people say a bank is "migrating to ISO 20022", they usually mean its `pacs` traffic.
 
@@ -68,7 +78,7 @@ That structured remittance data is one of the migration's main prizes: where an 
 
 The messages come together in a straightforward interbank credit transfer.
 
-![An interbank credit transfer with status and return]({{site.url_complet}}/assets/article/finance/pacs-credit-transfer-workflow.png)
+![Sequence between bank A, a clearing system or RTGS and bank B: a forwarded pacs.008, a pacs.002 status back to bank A, an optional pacs.004 return and an optional pacs.007 reversal]({{site.url_complet}}/assets/article/finance/pacs-credit-transfer-workflow.png)
 
 **The transfer.** The debtor's bank sends a `pacs.008` **FIToFICustomerCreditTransfer** toward the creditor's bank, routed through a clearing system or RTGS. The message names the parties, the amount, and the remittance detail, and the settlement moves the funds between the banks' accounts at the settlement agent.
 
@@ -82,11 +92,17 @@ The `pacs` business area is the interbank engine of payments. Its nine messages 
 
 It sits between customer initiation in `pain` and customer reporting in `camt`, and because it carries the interbank traffic that market infrastructures and correspondent banking run on, it is the centre of gravity of the whole MT-to-MX migration. Read next to `pain`, `camt`, and the Business Application Header that routes it, `pacs` is where an ISO 20022 payment settles.
 
-![Mindmap summarising the ISO 20022 pacs payments clearing and settlement area]({{site.url_complet}}/assets/article/finance/iso20022-payments-clearing-settlement-pacs.png)
+The diagram summarises those claims: the four groups of `pacs` messages, the areas on each side of it, and why it is the centre of the migration.
+
+![pacs sits between pain initiation and camt reporting, is wrapped and routed by the head.001 header, groups credit transfers, direct debits, status reports and returns or reversals, and carries the interbank traffic of market infrastructures and correspondent banking, which makes it the centre of the MT-to-MX migration]({{site.url_complet}}/assets/article/finance/iso20022-payments-clearing-settlement-pacs-conclusion.png)
+
+![Mindmap of the ISO 20022 pacs area covering its role, credit transfers, direct debits, status and exceptions, multilateral settlement and the neighbouring pain and camt areas]({{site.url_complet}}/assets/article/finance/iso20022-payments-clearing-settlement-pacs.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the payment terms the article uses, from the business area and its main messages to the infrastructures that run them.
 
 | Term | Definition |
 |------|------------|
@@ -135,6 +151,19 @@ A `pacs` message travels wrapped in a Business Application Header (`head.001`), 
 
 In the market infrastructures that run `pacs` traffic, the header is a required envelope, which is why interbank ISO 20022 payments are always a header plus a `pacs` payload.
 
+## Gaps
+
+The points below are not settled by the sources cited in this article and should be checked before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The "Replaces (MT)" column has no mapping source, and one row is wrong. MT192 and MT292, the MTn92 requests for cancellation, map to `camt.056`, not to `pacs.007`; no MT message is mapped to the `pacs.007` reversal. For `pacs.002`, MT199 was the free-format message banks used to reject payments, and the MT195/196/199 family had no published ISO 20022 equivalent in 2023, so "MT199 / status" describes practice, not a mapping. "MTn03" names no MT message type; before `pacs.004`, returns of funds were also handled with MT199. The MT103 and MT202 rows match Clearstream's table; the MT202COV and MT104 rows were not checked. | A migration project that follows the column would send a reversal where a cancellation request is expected. | Clearstream Banking, [Cross-border Payments and Reporting (CBPR+) Introduction note](https://www.clearstream.com/resource/blob/3231256/c7b135d8e7da6dfda223b8b02810b43d/c22033-intro-note-data.pdf), sections 2.1 to 2.3 (April 2023, accessed 2026-12-29); J.P. Morgan, [ISO 20022 FAQs](https://www.jpmorgan.com/insights/payments/fx-cross-border/iso-20022-faqs) (undated, accessed 2026-12-29), sections 3.2, 3.5 and 3.6; the CBPR+ usage guidelines on SWIFT MyStandards (registration needed, not opened). |
+| The article names no version of the messages, such as the `pacs.008` version whose group header and transaction blocks it describes. On 2026-12-29 the catalogue's current versions are `pacs.008.001.14`, `pacs.009.001.13`, `pacs.002.001.16` (with `.12` still listed), `pacs.004.001.15` and `pacs.007.001.14`. | CBPR+, T2, CHAPS and Fedwire each pin a version, and fields differ between versions. | Check the current versions in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1) and the version each infrastructure requires. |
+| The migration status of T2, CHAPS and Fedwire ("have moved or are moving") carries no date. | A reader cannot tell which systems already run on `pacs` and which still accept MT. | Read the [ECB TARGET Services page](https://www.ecb.europa.eu/paym/target/consolidation/html/index.en.html) for T2, and the Bank of England and Federal Reserve pages for CHAPS and Fedwire, which this article does not cite (no URL known here). |
+| The `pacs.029` and the `pacs.010` FinancialInstitutionDirectDebit are listed but not explained or tied to a use. The catalogue names `pacs.029.001.02` MultilateralSettlementV02, submitted by the Bank of England, not "MultilateralSettlementRequest" as the table, the body and the mindmap say. | A reader searching the catalogue for the article's name finds nothing. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `pacs` set (undated, accessed 2026-12-29); the message definition reports linked from it. |
+| The FAQ says the Business Application Header is a required envelope "in the market infrastructures that run `pacs` traffic", so that interbank payments are "always" a header plus a payload, and that it carries a signature. ISO 20022 makes the header optional and leaves the choice to each community; in May 2020 TARGET2, CHAPS, Fedwire, EURO1, CHIPS, Payments Canada and SWIFT FINplus were expected to use it. The signature element is optional ([0..1]). | Whether `head.001` is mandatory, and whether it is signed, depends on each infrastructure's rules, not on the standard. | ISO 20022 Technical Support Group, [ISO 20022 Business Application Header, Frequently Asked Questions](https://www.iso20022.org/sites/default/files/2020-10/BAH_FAQ_v11.pdf), questions 7 and 8 (2020-10-21, accessed 2026-12-29); ISO 20022 Registration Authority, [BusinessApplicationHeaderV04](https://www.iso20022.org/standardsrepository/type/BusinessApplicationHeaderV04) (undated, accessed 2026-12-29); the CBPR+ and T2 usage guidelines. |
+| The prerequisites recall MT and MX, clearing and settlement, the debtor and creditor agents and correspondent banking from general knowledge, not from a cited source. | These definitions frame the article, and a reader may rely on them. | Verify each against the [SWIFT ISO 20022 programme](https://www.swift.com/standards/iso-20022/iso-20022-programme) material and the [ISO 20022 payments messages](https://www.iso20022.org/payments) page. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -143,3 +172,7 @@ In the market infrastructures that run `pacs` traffic, the header is a required 
 - [ECB — TARGET Services (T2) and ISO 20022](https://www.ecb.europa.eu/paym/target/consolidation/html/index.en.html)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu]({{site.url_complet}}/2026/05/12/canton-network-architecture/)

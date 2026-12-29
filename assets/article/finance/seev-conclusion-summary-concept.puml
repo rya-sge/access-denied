@@ -1,0 +1,36 @@
+@startuml
+title seev in summary: events go down the custody chain, choices come back up
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #F6E9F2
+  BorderColor #A03C7A
+}
+skinparam package {
+  BackgroundColor #FBF3F8
+  BorderColor #A03C7A
+}
+skinparam ArrowColor #A03C7A
+
+rectangle "Issuer and its agent" as ISS
+rectangle "Custody chain\nCSD and custodians" as CH
+rectangle "Investor" as INV
+
+ISS -right-> CH : event announced\ndownward
+CH -right-> INV : event announced\ndownward
+INV -left-> CH : election or vote\ngathered upward
+CH -left-> ISS : election or vote\ngathered upward
+
+package "Processes that share the chain" as PR {
+  rectangle "Corporate actions\nseev.031 notification, election,\nmovement confirmation" as CA
+  rectangle "General meetings\nand proxy voting" as GM
+  rectangle "Shareholder identification\nissuer transparency" as SID
+  rectangle "Market claims\nentitlements on\nunsettled trades" as MC
+  rectangle "Buyer protection\nelective events\nin flight" as BP
+}
+
+rectangle "sese\nmoves the resulting\nsecurities and cash" as SESE
+
+CH -down-> PR : carries
+CA -down-> SESE : resulting movement
+@enduml

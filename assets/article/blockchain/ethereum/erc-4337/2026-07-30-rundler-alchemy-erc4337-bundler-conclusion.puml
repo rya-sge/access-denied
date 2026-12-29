@@ -1,0 +1,29 @@
+@startuml
+title Rundler: each guard protects the bundler's own funds
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Gas estimation\nbinary search, call gas searched in Solidity,\ndeliberate over-estimate" as GAS
+rectangle "EIP-7623 calldata floor\ncorrected in preVerificationGas,\nover-charge documented" as FLOOR
+rectangle "Open limit\nbundle-size-1 estimation makes\nsignature aggregation impractical" as LIM
+rectangle "User operation\neth_sendUserOperation" as UO
+rectangle "Admission (Pool)\nprechecks, efficiency threshold,\n60 s validity floor, reputation" as ADM
+rectangle "Bundling (Builder)\nsecond simulation and\nwhole-bundle eth_call" as BND
+rectangle "Poison isolation\nsuspects retried alone" as POI
+rectangle "Submission\nresend, then cancellation\nwhen replacement is underpriced" as SUB
+rectangle "Bundle mined,\nbundler reimbursed" as MINED
+
+GAS -right-> FLOOR
+GAS -down-> LIM
+GAS -left-> UO : sets the three gas limits
+UO -down-> ADM : keeps out operations\nthat waste capacity
+ADM -down-> BND : the mempool's\nanswer goes stale
+BND -right-> POI : failing bundle,\nculprit unknown
+BND -down-> SUB : a stuck transaction is\nworse than a slow one
+SUB -down-> MINED
+@enduml

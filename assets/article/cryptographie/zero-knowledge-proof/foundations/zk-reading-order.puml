@@ -12,8 +12,8 @@ skinparam activity {
 }
 
 start
-:sumcheck.pdf\nread the protocol and its soundness proof;
-:gkrnotes.pdf or l12-gkr.pdf\nsee sum-check drive a real construction;
+:Thaler, sum-check lecture notes\nread the protocol and its soundness proof;
+:Thaler's or Kalai's GKR lecture notes\nsee sum-check drive a real construction;
 note right
   after these two, the phrase
   "reduce to a random evaluation"
@@ -21,19 +21,19 @@ note right
 end note
 
 if (which branch first?) then (pairing-based)
-  :2013-279.pdf Pinocchio\nlearn QAPs and the divisibility test;
-  :2016-260.pdf Groth16\nsee the same idea compressed to 3 elements;
-  :2019-099.pdf Sonic\nuniversal and updatable SRS;
-  :2019-1047.pdf Marlin\nthe AHP + commitment recipe;
+  :Pinocchio, ePrint 2013/279\nlearn QAPs and the divisibility test;
+  :Groth16, ePrint 2016/260\nsee the same idea compressed to 3 elements;
+  :Sonic, ePrint 2019/099\nuniversal and updatable SRS;
+  :Marlin, ePrint 2019/1047\nthe AHP + commitment recipe;
 else (transparent)
-  :2017-1066.pdf Bulletproofs\nthe inner product argument;
-  :2018-046.pdf STARK\nAIR, then FRI;
-  :2019-550.pdf Spartan\nsum-check applied to R1CS;
+  :Bulletproofs, ePrint 2017/1066\nthe inner product argument;
+  :STARK, ePrint 2018/046\nAIR, then FRI;
+  :Spartan, ePrint 2019/550\nsum-check applied to R1CS;
 endif
 
-:2019-1021.pdf Halo\ndefer the linear check and recurse;
-:2021-370.pdf Nova\nfold instead of prove at every step;
-:349.pdf Zerocash\nsee a full system built on top;
-:Goldreich-Krawczyk.pdf\nlearn what cannot be done;
+:Halo, ePrint 2019/1021\ndefer the linear check and recurse;
+:Nova, ePrint 2021/370\nfold instead of prove at every step;
+:Zerocash, ePrint 2014/349\nsee a full system built on top;
+:Goldreich and Krawczyk, 1990\nlearn what cannot be done;
 stop
 @enduml

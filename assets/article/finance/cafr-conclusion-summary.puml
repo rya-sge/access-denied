@@ -1,0 +1,36 @@
+@startuml
+title What the cafr business area covers
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FBEAEA
+  BorderColor #B23A3A
+}
+skinparam package {
+  BackgroundColor #FDF4F4
+  BorderColor #B23A3A
+}
+skinparam ArrowColor #B23A3A
+left to right direction
+
+[Acquirer or issuer\n(reports confirmed fraud)] as DET
+[Agent\n(processor)] as REC
+
+package "Pair 1: reporting" {
+  [cafr.001 FraudReportingInitiation\ncafr.002 FraudReportingResponse] as REP
+}
+package "Pair 2: disposition, when known" {
+  [cafr.003 FraudDispositionInitiation\ncafr.004 FraudDispositionResponse] as DIS
+}
+
+[Scoring systems and\nscheme fraud databases] as DB
+[Shared card envelope\nHeader72, protected fields,\nmessage authentication] as ENV
+
+DET --> REP : files the report at once
+REP --> REC
+REC --> DIS : classification and action
+DIS --> DET
+REC --> DB : structured fraud data
+ENV ..> REP
+ENV ..> DIS
+@enduml

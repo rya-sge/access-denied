@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Cash Management — The camt Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 swift camt cash-management statement payments
 series: iso20022
 series_order: 4
-description: A guided tour of ISO 20022's camt (cash management) business area, from the camt.052/053/054 reporting trio that replaces SWIFT MT940/942/900/910 to payment cancellation, investigations, liquidity, and market-infrastructure query messages.
+description: "ISO 20022's camt area: the camt.052/053/054 statements that replace MT940/942/900/910, payment cancellation and investigations, liquidity and RTGS queries."
 image: /assets/article/finance/iso20022-cash-management-camt.png
 isMath: false
 ---
@@ -21,6 +21,17 @@ If you have ever downloaded a machine-readable bank statement, requested that a 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the following background on ISO 20022, on SWIFT messaging and on bank accounts.
+
+- **ISO 20022 business areas.** ISO 20022 groups its messages into business areas named by a four-letter prefix, and the payment lifecycle spans three of them: `pain` for payment initiation, `pacs` for interbank clearing and settlement, and `camt` for cash management. The series opens with [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), which places `camt` among the other areas.
+- **SWIFT MT and MX.** Banks have long exchanged fixed-format SWIFT messages named MT followed by a number, such as the MT940 statement; ISO 20022 messages are called MX. The article maps the main `camt` messages to the MT messages they replace.
+- **Account servicer, debtor agent and creditor agent.** The account servicer is the bank that holds a customer's account and reports on it. In a payment, the debtor agent is the payer's bank and the creditor agent is the payee's bank, which is how the cancellation diagram names banks A and B.
+- **Booking date and value date.** The booking date is the day an entry is posted to the account; the value date is the day from which the amount counts for the balance and for interest. A statement entry carries both.
+- **Real-time gross settlement (RTGS).** An RTGS system is usually run by a central bank and settles each payment one by one, in central-bank money, as soon as it is accepted. Its participants hold accounts in it, which the market-infrastructure messages query and administer.
+- **TARGET2-Securities (T2S).** T2S is the Eurosystem platform on which central securities depositories settle securities against central-bank cash. The article names it as the user of the intra-balance movement messages.
 
 ## What camt covers, and why it is so large
 
@@ -62,7 +73,7 @@ These are the ISO 20022 successors to the SWIFT MT statements that treasuries ha
 
 A `camt.053` is a structured document, not a flat list of lines. Its shape is worth knowing because `camt.052` and `camt.054` share it.
 
-![The nested structure of a camt.053 bank-to-customer statement]({{site.url_complet}}/assets/article/finance/camt-statement-anatomy-concept.png)
+![A camt.053 statement nesting group header, statements per account, typed balances, entries with amount and dates, and entry and transaction details]({{site.url_complet}}/assets/article/finance/camt-statement-anatomy-concept.png)
 
 The message nests its content in levels:
 
@@ -74,7 +85,7 @@ The message nests its content in levels:
 
 That nesting is what lets a single statement line carry enough machine-readable detail for a treasury system to reconcile it automatically, which the old fixed-format MT statement struggled to do.
 
-![How a customer requests and receives account information]({{site.url_complet}}/assets/article/finance/camt-account-reporting-workflow.png)
+![Sequence where a customer sends camt.060 and its bank returns camt.052 intraday reports, camt.054 notifications as postings occur and camt.053 at end of day]({{site.url_complet}}/assets/article/finance/camt-account-reporting-workflow.png)
 
 In practice a customer registers for reporting or sends a `camt.060` to request it, receives `camt.052` reports through the day and `camt.054` notifications as entries post, and receives the authoritative `camt.053` after the books close.
 
@@ -82,7 +93,7 @@ In practice a customer registers for reporting or sends a `camt.060` to request 
 
 Payments go wrong: they are sent twice, sent for the wrong amount, or sent to the wrong beneficiary. The exceptions and investigations family is how banks and their customers try to fix them after the fact. It is a two-sided, negotiated process, which is why it needs so many message types, together with the case-management messages that administer each investigation.
 
-![Cancelling a payment and escalating to an investigation]({{site.url_complet}}/assets/article/finance/camt-cancellation-investigation-workflow.png)
+![Sequence where the debtor's camt.055 leads bank A to send camt.056 to bank B, answered by camt.029, or by a camt.110 and camt.111 enquiry before the camt.029]({{site.url_complet}}/assets/article/finance/camt-cancellation-investigation-workflow.png)
 
 The entry points are the cancellation requests. A customer who wants to recall a payment it initiated sends its bank a **`camt.055` CustomerPaymentCancellationRequest**. A bank that needs another bank to return funds sends a **`camt.056` FIToFIPaymentCancellationRequest**, the interbank recall that replaces the legacy MT n92 request for cancellation. Where the payment should be changed rather than cancelled, **`camt.087` RequestToModifyPayment** applies. The outcome of any of these, whether the funds were returned or the request refused, comes back in a **`camt.029` ResolutionOfInvestigation**.
 
@@ -138,11 +149,17 @@ Ninety-nine messages is a lot, but they organise into families around a few shar
 
 Its flagship reporting messages are the ISO 20022 replacements for the MT940, MT942, and MT900/MT910 statements, which is why, of all the areas in this series, `camt` is the one a working treasury or operations team is most likely to meet first.
 
-![Mindmap summarising the ISO 20022 cash management area and its camt families]({{site.url_complet}}/assets/article/finance/iso20022-cash-management-camt.png)
+The diagram summarises the three shared ideas, the messages that carry each and, for the reporting trio, the MT messages they replace.
+
+![The camt area split into the reporting trio replacing MT940, MT942 and MT900/910, the camt.055 and camt.056 cancellation requests resolved by camt.029, directly or after a camt.110/111 enquiry, and the Get, Return, Modify, Delete and Create verbs of infrastructure administration]({{site.url_complet}}/assets/article/finance/2026-07-17-iso20022-cash-management-camt-conclusion.png)
+
+![Mindmap of the camt area covering account reporting, exceptions and investigations, liquidity, market-infrastructure management, intra-balance movement, fund cash forecasts, pay-in, billing, cheques and cash operations]({{site.url_complet}}/assets/article/finance/iso20022-cash-management-camt.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the messages and structures the article relies on, starting with the area itself and the reporting trio.
 
 | Term | Definition |
 |------|------------|
@@ -150,6 +167,8 @@ Its flagship reporting messages are the ISO 20022 replacements for the MT940, MT
 | **camt.053** | The Bank-to-Customer Statement, the definitive end-of-day account statement and the ISO 20022 successor to the SWIFT MT940. |
 | **camt.052** | The Bank-to-Customer Account Report, an intraday or interim report, successor to the MT941/MT942. |
 | **camt.054** | The Bank-to-Customer Debit/Credit Notification, advising individual postings, successor to the MT900/MT910. |
+| **MT / MX** | MT names the legacy fixed-format SWIFT messages, such as MT940; MX names their ISO 20022 counterparts, such as `camt.053`. |
+| **Booking date and value date** | The two dates on a statement entry: the day it was posted and the day from which it counts for the balance. |
 | **Entry (`Ntry`)** | A single movement on a statement, carrying amount, credit-or-debit indicator, status, booking date, and value date. |
 | **Balance (`Bal`)** | A typed balance on a statement, such as an opening booked (`OPBD`) or closing booked (`CLBD`) balance. |
 | **camt.056** | The FI-to-FI Payment Cancellation Request, the interbank recall of a payment, successor to the MT n92 request for cancellation. |
@@ -220,6 +239,20 @@ Because a flat line cannot carry enough structured detail to reconcile automatic
 
 That hierarchy lets a treasury system match an entry to the invoice or instruction it settles without a human reading a free-text narrative, which is the main practical gain of the ISO 20022 statement over the older fixed-format MT one.
 
+## Gaps
+
+The article organises `camt` from the catalogue's message names; the points below are what it leaves unsourced, open or inconsistent.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The count of ninety-nine definitions carries no catalogue release or date. On 2026-12-29 the catalogue lists 104 messages in the `camt` set (`camt.003` to `camt.021`, `camt.023` to `camt.087`, `camt.089` to `camt.093`, `camt.101` to `camt.111`, `camt.113` to `camt.116`), plus `camt.088` NetReport filed with the CLS messages of `fxtr`. The example version `camt.053.001.14` is the current one. | A reader comparing the count with the catalogue finds five more messages than the article says. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `camt` set (undated, accessed 2026-12-29). |
+| Some number ranges in the family table overlap. The catalogue's intra-balance movement messages are `camt.066` to `camt.068`, `camt.072` to `camt.075` and `camt.078` to `camt.085`; the range `camt.066` to `camt.085` also takes in the standing-order messages `camt.069` to `camt.071` and the billing messages `camt.076` and `camt.077`. Case management (`camt.026` to `camt.039`) contains `camt.029`. `camt.087` RequestToModifyPayment, named in the body, sits in no row, and neither do `camt.064`/`camt.065` (limit utilisation journal) or `camt.089` to `camt.093` (ASX cash obligation messages). | A reader who uses the ranges to classify a message gets two answers or none. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `camt` set (undated, accessed 2026-12-29). |
+| The MT-to-MX mappings (MT940 and MT950, MT941 and MT942, MT900 and MT910, MT n92) cite no mapping document. MT192/MT292 to `camt.056` matches Clearstream's CBPR+ note; the statement mappings were not checked. | A migration project needs the official mapping, including fields that do not map one to one. | Clearstream Banking, [Cross-border Payments and Reporting (CBPR+) Introduction note](https://www.clearstream.com/resource/blob/3231256/c7b135d8e7da6dfda223b8b02810b43d/c22033-intro-note-data.pdf), section 2.3 (April 2023, accessed 2026-12-29); SWIFT's mapping material behind the [ISO 20022 programme page](https://www.swift.com/standards/iso-20022/iso-20022-programme) for the statements (not opened). |
+| The investigation pair `camt.110` and `camt.111` is called "more recent" with no release year, and the article does not say whether it replaces the case-management messages. | An implementer needs to know which flow its counterparties support. | The release notes of the [ISO 20022 catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The use of intra-balance movements by T2S and of pay-in messages by a currency-settlement system is stated without a source, and the settlement system is not named. The catalogue gives the submitters: "4CBs and Swift" for the intra-balance messages and CLS for `camt.061` to `camt.063`. | The claim ties messages to specific infrastructures a reader may want to check. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `camt` set (undated, accessed 2026-12-29); the T2S and CLS documentation (no URL checked). |
+| The statement that the MT-to-MX migration made `camt.05x` "the modern default" gives no date or coexistence period. | Whether a reader's counterparties send `camt` or MT statements depends on the market and the date, which the article does not give. | The [SWIFT ISO 20022 programme page](https://www.swift.com/standards/iso-20022/iso-20022-programme). |
+| The prerequisites on SWIFT MT, account servicers and agents, booking and value dates, RTGS and T2S were added from general knowledge. Only the RTGS bullet was checked: it matches the CPMI glossary's transaction-by-transaction settlement, which does not itself require a central-bank operator. | Background stated without a source can be imprecise. | [CPMI glossary](https://www.bis.org/committees/cpmi/glossary) (BIS, entry updated 16 April 2012, accessed 2026-12-29); the [SWIFT ISO 20022 page](https://www.swift.com/standards/iso-20022) and the Eurosystem T2S documentation for the others (no URL checked). |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -228,3 +261,7 @@ That hierarchy lets a treasury system match an entry to the invoice or instructi
 - [SWIFT — ISO 20022 programme and MT to MX migration](https://www.swift.com/standards/iso-20022/iso-20022-programme)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)

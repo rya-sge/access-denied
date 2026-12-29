@@ -1,0 +1,29 @@
+@startuml
+title What RFC 6071 contributes, and its limit
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "RFC 6071\ninformational roadmap\ndefines nothing of its own" as R
+
+rectangle "Seven document groups\nArchitecture at the top\nESP, AH, three algorithm sets\nIKE at the bottom" as G
+rectangle "Version split\nIPsec-v2 (1998) / IPsec-v3 (2005)\nIKEv1 (four RFCs) / IKEv2 (RFC 5996)" as V
+rectangle "Shared vocabulary\nSA, SPI\nSPD, SAD, PAD" as W
+rectangle "Requirement levels\nMUST ... SHOULD NOT\nper IKEv1, IKEv2, IPsec-v2, IPsec-v3" as L
+
+rectangle "Where an RFC fits\nand what obsoletes it" as F
+rectangle "Which algorithms\nare current" as A
+rectangle "February 2011 snapshot:\nIKEv2 re-published since,\nalgorithm levels shifted" as S
+
+R --> G
+R --> V
+R --> W
+R --> L
+G --> F
+V --> F
+L --> A
+A --> S : check later RFCs
+@enduml

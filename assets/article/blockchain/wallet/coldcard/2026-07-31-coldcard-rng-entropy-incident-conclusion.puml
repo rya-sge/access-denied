@@ -1,0 +1,45 @@
+@startuml
+title COLDCARD RNG defect: the path as built, what passed it, what the fix adds
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor #FCFAFF
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+package "As built before 5.6.0" {
+  rectangle "generate_seed()\nngu.random.bytes(32)" as GEN
+  rectangle "rng_get() resolved to\nupstream's software fallback\n(clock-state seed)" as FB
+  rectangle "libngu Yasmarang\nMk4 and later: SE read\ntruncated to 32 bits of state" as NGU
+  rectangle "XOR of two PRNGs,\nthen SHA-256d" as XOR
+  rectangle "Seed of about 72 bits (Mk4, Mk5, Q)\nor about 40 bits (Mk3)\nagainst a 128-bit target" as SEED
+}
+
+package "Checks it passed" {
+  rectangle "Statistical tests\n(whitened output)" as STAT
+  rectangle "Code review\n(each file correct alone)" as REV
+  rectangle "len(set(seed)) > 4\n(any working PRNG passes)" as ASSERT
+}
+
+package "The fix" {
+  rectangle "Upstream rng.c\ncompiled to an empty object" as EMPTY
+  rectangle "Board rng.c exports\nrng_get() on the hardware RNG" as BOARD
+  rectangle "rng-code-check:\nnm fails the build" as NM
+}
+
+GEN -down-> FB
+GEN -down-> NGU
+FB -down-> XOR
+NGU -down-> XOR
+XOR -down-> SEED
+SEED -right-> STAT
+STAT -[hidden]down-> REV
+REV -[hidden]down-> ASSERT
+EMPTY -down-> BOARD
+BOARD -down-> NM
+@enduml

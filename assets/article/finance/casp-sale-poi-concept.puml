@@ -18,6 +18,6 @@ actor Cardholder as CH
 CH --> POI : presents card
 SALE --> POI : casp service / device requests
 POI --> SALE : casp responses and events
-POI --> ACQ : cain / canm to the acquirer
+POI --> ACQ : caaa / canm to the acquirer
 note bottom of POI : casp is the sale-to-POI leg only;\nthe POI talks to the acquirer separately
 @enduml

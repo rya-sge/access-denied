@@ -2,12 +2,12 @@
 layout: post
 title: "Designing for Coercion - Duress PINs, Decoy Wallets and Plausible Deniability"
 date:   2026-07-31
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security wallet
 tags: hardware wallet duress coldcard trezor security
-description: How hardware wallets handle an attacker who has both the device and the user - duress PINs, decoy wallets, delta mode, passive wipe triggers - and where each defence stops working.
+description: "How hardware wallets answer an attacker who holds both the device and its owner: duress PINs, decoy wallets, delta mode, passive wipes, and where each fails."
 image: /assets/article/blockchain/wallet/coldcard/2026-07-31-hardware-wallet-duress-mindmap.png
 isMath: false
 ---
@@ -28,6 +28,20 @@ observe, and the places where the designers concede that a defence does not hold
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+------
+
+## What you need to know first
+
+The article assumes a reader who knows Bitcoin wallets and PIN-protected devices; the points below are the mechanisms it relies on without explaining them.
+
+- **Secure element.** A separate tamper-resistant chip that stores secrets and releases them only over an authenticated interface. The COLDCARD has two of them next to its main processor, and the trick-PIN table discussed here lives in the second one; [an earlier article]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/) describes that architecture.
+- **Bus traffic on the board.** The processor talks to the secure elements over serial links on the circuit board: a single-wire bus to the first and an I2C bus, a two-wire link, to the second. Encryption hides the content of each exchange, but an attacker with probes on those wires still sees how many transactions take place and when.
+- **Split seed key and Fast Wipe.** The COLDCARD encrypts the seed with a key split between the processor and the two secure elements. Destroying the processor's share is enough to make the seed unrecoverable, which is how the wipe responses below work.
+- **Bootloader and application.** The device runs a small C bootloader that firmware upgrades do not replace, and a larger MicroPython wallet application that they do. That split decides which code is told about a duress response.
+- **Extended public key.** A BIP-32 extended public key lets a watch-only wallet derive every receiving address of an account, and so see its balance and history, without being able to spend. An attacker who holds one can check whether the wallet shown on the device is the one they researched.
+- **[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) passphrase.** An optional extra word mixed into the conversion of a seed phrase into the binary seed; each passphrase gives a different, valid wallet. [Bitcoin Keys 102]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/) covers that derivation.
+- **[BIP-85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki).** A standard that derives child seeds from a master key at numbered indices, so one backup of the master regenerates every child.
 
 ------
 
@@ -93,7 +107,7 @@ The flags divide into two groups, and the split is the interesting part.
 | Flag | Effect |
 |---|---|
 | `TC_WIPE` | Clear the processor's share of the seed key |
-| `TC_BRICK` | Roll the secure element's pairing secret to a value nobody records |
+| `TC_BRICK` | Overwrite the secure element's pairing secret with a value that is not kept anywhere |
 | `TC_FAKE_OUT` | Report the PIN as wrong while performing other effects |
 | `TC_WORD_WALLET` / `TC_XPRV_WALLET` | Open a decoy wallet from a seed stored in the secure element |
 
@@ -157,7 +171,7 @@ A decoy wallet only works if the attacker believes it is the whole story. Two de
 determine whether that holds.
 
 **Where the decoy seed comes from.** The COLDCARD derives duress wallets from the real seed using
-[BIP-85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki) at reserved indices,
+BIP-85 at reserved indices,
 1001 to 1003 for 24-word wallets and 2001 to 2003 for 12-word wallets. The practical consequence
 is that backing up the real seed also backs up every decoy, so funds placed in a decoy are not
 lost when the device is. Older firmware used a fixed derivation path, `m/2147431408'/0'/0'`, for
@@ -212,7 +226,7 @@ is: a defence that fires on a common keystroke will eventually fire by accident.
 
 ## A different approach: passphrase-derived hidden wallets
 
-Trezor solves the same problem with [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
+Trezor solves the same problem with BIP-39
 passphrases rather than with duress PINs. Any passphrase produces a valid wallet, so the device
 holds no notion of a "real" or "hidden" one, and there is no stored flag an attacker could find
 by examining the device.
@@ -268,23 +282,33 @@ the extent they do, is the attention paid to what an attacker can observe: const
 regardless of outcome, a wipe that produces no external signal, hidden flags stripped before the
 application layer can learn them, and a suppressed failure counter after a decoy login.
 
-The honest reading of the documentation is that these defences degrade in a specific order.
-Against an opportunistic thief, a decoy wallet works. Against someone who researched the target,
-only delta mode or destruction does. Against someone with probes on the board, the vendor's own
-advice is to stop trying to deceive and destroy the secret instead. And against an attacker
-willing to keep the user rather than the device, none of it applies.
+The honest reading of the documentation is that these defences degrade in a specific order:
+
+- **Against an opportunistic thief**, a decoy wallet works.
+- **Against someone who researched the target**, only delta mode or destruction does.
+- **Against someone with probes on the board**, the vendor's own advice is to stop trying to
+  deceive and destroy the secret instead.
+- **Against an attacker willing to keep the user rather than the device**, none of it applies.
 
 The mechanisms most likely to help are the ones that need no presence of mind: an absent memory
 card that wipes the seed automatically, or a single key pressed during a login that was going to
 happen anyway.
 
-![Designing for coercion mindmap]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-hardware-wallet-duress-mindmap.png)
+The diagram summarises that order: each attacker, from the least to the most capable, next to the
+response that still holds against it, with the observability measures and the passive triggers
+that the responses depend on.
+
+![Four attackers, from an opportunistic thief to one who keeps the user, each matched with the duress response that still holds: decoy wallet, delta mode or destruction, brick PIN, none; below, the two passive triggers and the four observability measures]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/hardware-wallet-duress-conclusion-concept.png)
+
+![Mindmap of coercion-resistant wallet design covering the threat model, the trick-PIN response palette, hiding the response, decoys and delta mode, passive triggers, the passphrase alternative and the limits]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-hardware-wallet-duress-mindmap.png)
 
 ------
 
 ## Annex
 
 ### Key Terms
+
+The table defines the duress vocabulary used above, from the general idea of a duress PIN to the individual COLDCARD responses.
 
 | Term | Definition |
 |------|------------|
@@ -294,7 +318,7 @@ happen anyway.
 | **Decoy (duress) wallet** | A functional wallet with its own funds, derived deterministically from the real seed so the main backup also covers it, presented to an attacker in place of the real one. |
 | **Delta mode** | A duress PIN differing from the real one only in its last four digits, which opens the real wallet but produces invalid signatures and wipes the seed on any attempt to expose key material. |
 | **Fast Wipe** | Destruction of the seed by clearing the processor's share of the decryption key, producing no traffic on either secure-element bus. |
-| **Brick PIN** | A duress PIN that permanently disables the device by rotating a shared secret to a value nobody records, completing in about 50 milliseconds. |
+| **Brick PIN** | A duress PIN that permanently disables the device by overwriting a shared secret with a value that is not kept anywhere, completing in about 50 milliseconds. |
 | **Look-blank** | A response that presents the device as having no seed while leaving all data intact. |
 | **MicroSD 2FA** | An enrolment scheme where a specific card must be present at login; its absence wipes the seed, making inaction the duress response. |
 | **Kill key** | A single keypress, configured in advance, that triggers a seed wipe during the login sequence with no visible indication. |
@@ -307,6 +331,8 @@ For anyone designing or reviewing duress features in a device that holds bearer 
 
 #### Indistinguishability
 
+These checks cover what an observer of the bus, the screen or the application code could use to tell a duress login from a normal one.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Candidate PINs are tested against every duress slot on every attempt, in constant time and constant traffic. | The number or timing of bus transactions reveals that a duress PIN matched. |
@@ -317,6 +343,8 @@ For anyone designing or reviewing duress features in a device that holds bearer 
 
 #### Trigger design
 
+These checks cover how a duress response is set off, and whether it can still be set off when the user is under pressure or not at the device.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Duress responses are user-configured values, not fixed gestures or documented magic numbers. | A published trigger is a trigger the attacker watches for. |
@@ -326,6 +354,8 @@ For anyone designing or reviewing duress features in a device that holds bearer 
 
 #### Decoy integrity
 
+These checks cover whether a decoy or degraded wallet survives an attacker who tests it.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Decoy seeds derive deterministically from the real seed. | A decoy needing its own backup will be unbacked, so its funds are lost with the device. |
@@ -334,6 +364,8 @@ For anyone designing or reviewing duress features in a device that holds bearer 
 | ☐ | Degraded modes produce invalid signatures rather than restricted menus. | A restricted interface is noticed; an invalid signature is not, until broadcast. |
 
 #### Honest limits
+
+These checks cover what the user is told about the defences and what remains after one of them has fired.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -381,6 +413,22 @@ A configured kill key is second, since it needs one keystroke during a login tha
 
 ------
 
+## Gaps
+
+The points below are not settled by the documents and code the article cites, or were added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The design documents are linked on the `master` branch, while the code was read at commit `3238f6f` (release v5.6.0). | A later edit to the documents can change a quoted passage or a slot count without the article noticing. | Compare [`docs/pin-entry.md`](https://github.com/Coldcard/firmware/blob/master/docs/pin-entry.md) and [`docs/limitations.md`](https://github.com/Coldcard/firmware/blob/master/docs/limitations.md) with the same files at [commit `3238f6f`](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb). |
+| The Trezor comparison covers BIP-39 passphrases only, while Trezor devices also have a wipe code, a second PIN that erases the device: "enter it at any PIN prompt and your Trezor erases all private data, including your wallet, and resets to factory defaults". Confirmed in the firmware (`core/src/apps/management/change_wipe_code.py`, trezor-firmware commit `00dfcb9` of 2026-12-14). | The statement that Trezor uses passphrases "rather than" duress PINs is inaccurate: Trezor has a destructive duress code, though no PIN that opens a decoy wallet, so the response-richness comparison understates it. | [Trezor, Set up a wipe code to erase your Trezor](https://trezor.io/learn/security-privacy/personal-security-standards/create-wipe-code-to-erase-device) (undated, accessed 2026-12-29); [`change_wipe_code.py` at `00dfcb9`](https://github.com/trezor/trezor-firmware/blob/00dfcb9/core/src/apps/management/change_wipe_code.py). |
+| "A misconfigured duress PIN generally fails safe" has no cited source; only the delta-PIN restore rule is documented. | A reader may set up trick PINs on the strength of a claim the vendor does not make. | The restore rules in [`docs/limitations.md`](https://github.com/Coldcard/firmware/blob/master/docs/limitations.md) and `shared/trick_pins.py` in the [firmware tree](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb). |
+| The article states that delta-mode signatures do not verify but does not say how the firmware makes them invalid. | Whether an attacker could spot the invalid signature before broadcasting it depends on that mechanism. | The delta-mode branch of the signing code in the [firmware tree](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb) and the delta-mode section of [`docs/security-model.md`](https://github.com/Coldcard/firmware/blob/master/docs/security-model.md). |
+| The 50 millisecond brick time, and the claim that it is too fast to interrupt, are the vendor's statements; no measurement is cited. | The recommendation to brick rather than deceive when probes are attached rests on that timing. | [`docs/pin-entry.md`](https://github.com/Coldcard/firmware/blob/master/docs/pin-entry.md), "Dark Duress Thoughts"; no independent hardware test is known to the article. |
+| The MicroSD 2FA binding (a key derived from the master secret and a hash of the card's serial number) is described from the documentation, not from the code. | Whether another card can impersonate the enrolled one depends on how the serial number is read and hashed. | [`docs/microsd-2fa.md`](https://github.com/Coldcard/firmware/blob/master/docs/microsd-2fa.md) and the enrolment code in the [firmware tree](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb). |
+| The background in "What you need to know first" (I2C bus visibility, extended public keys, BIP-39 passphrases, BIP-85, the bootloader and application split, the three-way seed key split) comes from general knowledge and the site's COLDCARD article, not from the cited documents. | A wrong prerequisite misleads the reader before the body starts. | [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki), [BIP-85](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki), [`docs/secure-elements.md`](https://github.com/Coldcard/firmware/blob/master/docs/secure-elements.md). |
+
+------
+
 ## References
 
 ### Analyzed source
@@ -402,8 +450,9 @@ A configured kill key is second, since it needs one keystroke during a login tha
 - [BIP-85 — Deterministic Entropy From BIP32 Keychains](https://github.com/bitcoin/bips/blob/master/bip-0085.mediawiki)
 - [XKCD 538 — Security](https://xkcd.com/538/)
 
-### Related articles on this site
+### Related articles
 
 - [COLDCARD Firmware - Architecture and Security Model]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/)
-- [Trezor Crypto Wallet - Cryptography and Security]({{site.url_complet}}/2024/10/15/trezor-wallet-security/)
-- [Hardware Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Trezor Crypto Wallet – Cryptography and Security]({{site.url_complet}}/2024/10/15/trezor-wallet-security/)
+- [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)

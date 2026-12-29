@@ -1,0 +1,40 @@
+@startuml
+title reda: one lifecycle over many reference-data families
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #E8F0E9
+  BorderColor #4E7A5C
+}
+skinparam package {
+  BackgroundColor #F3F8F4
+  BorderColor #4E7A5C
+}
+skinparam ArrowColor #4E7A5C
+
+[Maintainer:\ncreate, maintain or delete a record] as M
+
+package "reda families (63 messages)" {
+  [Core: securities,\nparties, accounts] as CORE
+  [Support: collateral eligibility,\nCSD and account links, SSIs] as SUP
+  [Specific: prices, calendars,\nnetting cut-offs, RTP enrolment] as SPEC
+}
+
+[Activity advices, queries and reports,\nwith audit trails] as DIST
+
+package "Transactions of other areas: only as correct as their reference data" {
+  [Settlement instruction] as S
+  [Collateral movement] as COL
+  [Payment] as P
+}
+
+M -down-> CORE
+M -down-> SUP
+M -down-> SPEC
+CORE -down-> DIST
+SUP -down-> DIST
+SPEC -down-> DIST
+DIST -down-> S
+DIST -down-> COL
+DIST -down-> P
+@enduml

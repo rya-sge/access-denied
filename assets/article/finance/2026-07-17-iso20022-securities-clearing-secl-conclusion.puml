@@ -1,0 +1,38 @@
+@startuml
+title secl: the clearing arc, its handovers and the buy-in exchange
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #F6FBF8
+  BorderColor #2E8B67
+}
+skinparam ArrowColor #2E8B67
+
+[Matched trade:\nnovation by the CCP] as NOV
+
+package "secl reports, CCP to member" {
+  [Trade legs\n(secl.001 to 003)] as LEG
+  [Net position\n(secl.004)] as NET
+  [Margin and default fund\n(secl.005, secl.006)] as RISK
+  [Settlement obligation\n(secl.010)] as OBL
+}
+
+[Collateral delivery\n(colr)] as COLR
+[Settlement\n(sese)] as SESE
+
+package "Round trip after a fail" {
+  [Buy-in notification,\nresponse, confirmation\n(secl.007 to 009)] as BUY
+}
+
+NOV -down-> LEG
+LEG -down-> NET
+NET -down-> RISK
+RISK -down-> OBL
+RISK -right-> COLR : deficit covered
+OBL -right-> SESE : handover
+SESE -down-> BUY : settlement fail
+@enduml

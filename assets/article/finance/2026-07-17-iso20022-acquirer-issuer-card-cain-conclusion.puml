@@ -1,0 +1,32 @@
+@startuml
+title cain: the acquirer-to-issuer card lifecycle in ISO 20022
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #F1ECF9
+  BorderColor #6E4FA8
+}
+skinparam ArrowColor #6E4FA8
+
+rectangle "ISO 8583 acquirer-to-issuer\nmessages (numbered bitmap fields)" as old
+rectangle "cain: nineteen ISO 20022 messages,\nalmost all initiation/response pairs" as cain
+rectangle "Authorisation\ncain.001 / 002\nreserves funds" as auth
+rectangle "Clearing (financial)\ncain.003 / 004\nmoves the money" as fin
+rectangle "Reversal\ncain.005 / 006\nundoes an authorised\nor cleared transaction" as rev
+rectangle "Retrieval\ncain.021 / 022" as ret
+rectangle "Retrieval fulfilment\ncain.014 / 015" as ful
+rectangle "Chargeback\ncain.027 / 028" as cb
+rectangle "Verification, addendum,\ncard management pairs,\nstandalone amendment cain.020" as sup
+rectangle "Card family header (Header72)\nencrypted PAN, PIN, track data\nauthenticated messages" as sec
+
+old --> cain : successor
+cain --> auth
+auth --> fin
+auth --> rev : if needed
+fin --> rev : if needed
+fin --> ret : cardholder dispute
+ret --> ful : record supplied
+ful --> cb : dispute stands
+cain --> sup
+cain --> sec : every message
+@enduml

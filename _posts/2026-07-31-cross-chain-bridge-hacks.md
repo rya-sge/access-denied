@@ -2,7 +2,7 @@
 layout: post
 title: "Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes"
 date:   2026-07-31
-last_modified_at: 2026-11-16
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi
@@ -20,6 +20,18 @@ This article works through ten of them. They are grouped by what failed rather t
 
 [TOC]
 
+## What you need to know first
+
+The incidents below rely on a few mechanisms from Ethereum, Solana and node operations that the article uses without deriving them.
+
+- **Function selectors.** An EVM call names the function it targets by the first four bytes of the keccak-256 hash of the function's signature, such as `transfer(address,uint256)`. Two different signatures can share those four bytes, which is the collision behind Poly Network 2021; [Solidity ABI Encoding – Overview]({{site.url_complet}}/2025/07/29/solidity-abi-encoding-overview/) covers how calls are encoded.
+- **Accounts supplied by the caller on Solana.** A Solana program receives every account it reads as an input of the transaction, and it is the program's job to check that each one is the account it expects. Sysvars, such as the instructions sysvar, are runtime accounts with fixed addresses; [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/) explains the account model.
+- **M-of-N signing sets.** Most bridges here release funds when M signatures from N known signers are present, whether the signers are called validators, keepers, guardians or MPC nodes. The contract counts valid signatures and cannot see who controls each key.
+- **The public mempool and MEV bots.** An Ethereum transaction waits in a public pool before it is included in a block, and automated bots read that pool to copy or front-run profitable transactions with a higher fee. That is how the Ronin 2024 misconfiguration was found within the hour.
+- **RPC nodes.** Off-chain software, a bridge verifier included, reads chain state by querying a node over JSON-RPC and acts on whatever that node answers. [Reading Ethereum State Without Trusting the RPC]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/) shows what checking such an answer takes.
+- **Finality.** A transaction is final once the origin chain's consensus can no longer revert it; before that point a reorganisation can remove it. An attestor that signs before finality can authorise a release whose origin-side commitment later disappears.
+- **Freezable stablecoins, sanctions and mixers.** The issuers of USDC and USDT can freeze the tokens held at an address, and an address sanctioned by OFAC is shunned by regulated venues. This is why the laundering described below starts by swapping stablecoins to ETH and continues through a mixer such as Tornado Cash, whose design is covered in [Tornado Cash Circuits - Overview]({{site.url_complet}}/2025/11/19/tornado-cash-overview/).
+
 ## How a Cross-Chain Bridge Works
 
 A bridge moves value in three steps. A user commits an asset on the origin chain, either by locking it in escrow or by burning it. An off-chain layer observes that commitment and attests to it. A contract on the target chain verifies the attestation and releases the corresponding asset to the recipient.
@@ -31,7 +43,7 @@ Designs differ mainly in the middle step:
 - **Light client.** The target chain verifies origin chain block headers directly, in contract code. Harmony's Horizon repository contains such a design, and the BSC Token Hub uses a Tendermint light client with proof verification in a precompile.
 - **Configurable verifier networks.** The application chooses which independent verifiers must attest, and how many. LayerZero V2 works this way, and Kelp DAO configured it with exactly one.
 
-![Lock/unlock bridge architecture and its trust anchor]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-lock-unlock-concept.png)
+![Lock/unlock bridge: a user locks assets in escrow, an off-chain signer set or relay chain attests, and a target-chain gateway releases them on enough signatures]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-lock-unlock-concept.png)
 
 Whatever the middle step looks like, the target chain contract performs the same operation: it decides whether an incoming message is authentic, using only what the message carries. It has no independent view of the origin chain. Everything below follows from that.
 
@@ -208,7 +220,7 @@ function _getTotalWeight() internal view override returns (uint256) {
 
 The new implementation stores the value instead, so nothing at runtime compensated for the missing initializer. The consequence propagates directly into the withdrawal path.
 
-![Ronin 2024 exploit workflow]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-ronin-2024-uninitialized-weight-workflow.png)
+![Ronin 2024 activity flow: initializeV3 skipped leaves total operator weight at zero, so a withdrawal with zero weight passes the threshold check and the gateway sends the funds]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-ronin-2024-uninitialized-weight-workflow.png)
 
 An attacker contract called `submitWithdrawal` on `MainchainGatewayV3`. That reaches `_submitWithdrawal`, which calls `_computeMinVoteWeight` to obtain the minimum weight and the locked flag. `_computeMinVoteWeight` calls `_getTotalWeight`, which returned zero, so `_minimumVoteWeight` also returned zero and `minimumWeight` was set to zero. With both the submitted `weight` and `minimumWeight` equal to zero, the threshold check passed, `passed` was set to true, and `handleAssetOut` executed `send()`. Any signature satisfied cross-chain verification, including none at all.
 
@@ -222,7 +234,7 @@ The operator turned out to be a whitehat. The contract was paused at 10:15:23 UT
 
 ### Kelp DAO and LayerZero 2026: attacking what the verifier reads
 
-**Architecture.** Kelp's rsETH moves between chains as a LayerZero V2 Omnichain Fungible Token (OFT). On Ethereum the token sits behind an `OFTAdapter`, which locks rsETH when it leaves and unlocks it when a verified inbound message says it was burned on another chain, so the adapter holds the backing for every bridged copy and is the single pot a forged message can empty. The endpoint, the DVNs and the OFT variants are described in [LayerZero V2 architecture](https://rya-sge.github.io/access-denied/2026/11/16/layerzero-v2-architecture/). LayerZero does not impose a security configuration; each application chooses which Decentralized Verifier Networks must attest to its inbound messages, and how many. LayerZero's published guidance is to require at least two independent DVNs, and it says three to five is better.
+**Architecture.** Kelp's rsETH moves between chains as a LayerZero V2 Omnichain Fungible Token (OFT). On Ethereum the token sits behind an `OFTAdapter`, which locks rsETH when it leaves and unlocks it when a verified inbound message says it was burned on another chain, so the adapter holds the backing for every bridged copy and is the single pot a forged message can empty. The endpoint, the DVNs and the OFT variants are described in [LayerZero V2 architecture]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/). LayerZero does not impose a security configuration; each application chooses which Decentralized Verifier Networks must attest to its inbound messages, and how many. LayerZero's published guidance is to require at least two independent DVNs, and it says three to five is better.
 
 Kelp's rsETH pathway was configured **1-of-1**, with the LayerZero Labs DVN as the sole verifier. One party decided whether an incoming message was genuine, and there was no second attestation that could disagree with it.
 
@@ -232,7 +244,7 @@ According to [LayerZero Labs' incident report](https://layerzero.network/blog/la
 
 That still was not enough, because the DVN read from internal and external RPC nodes in combination. So the attackers ran a denial of service attack against the external provider. The DDoS ran from 10:20 to 11:40 Pacific time, and the failover it triggered put the DVN exclusively on the two poisoned internal nodes.
 
-![Kelp DAO 2026 RPC poisoning workflow]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-kelp-dao-rpc-poisoning-workflow.png)
+![Kelp DAO 2026 activity flow: a developer is phished, two internal RPC nodes are poisoned, a DDoS forces failover onto them, and the sole DVN attests to a burn that never happened]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-kelp-dao-rpc-poisoning-workflow.png)
 
 **The forged message.** According to [Aave's post-mortem](https://x.com/aave/status/2060901386611499378), at 17:35 UTC on 18 April 2026 the Ethereum endpoint accepted inbound nonce 308 and released 116,500 rsETH, approximately $292M, from the `RSETH_OFTAdapter`. Unichain's outbound nonce was still 307. The source-side burn the message described had never happened.
 
@@ -252,7 +264,7 @@ The redundancy point deserves emphasis, because it is the part most likely to be
 
 **Roughly half were code bugs, and half were not.** Poly Network 2021, Wormhole, Nomad and BSC Token Hub turned on defects a reviewer could find by reading the source. Ronin 2022, Horizon, Multichain, Poly Network 2023 and Kelp DAO did not. Ronin 2024 sits in between: the defect was visible in the deployment transaction rather than the contract. A bridge review scoped to the repository addresses about half the historical loss.
 
-**The trust anchor is the attack surface, not the verifier.** Where the code was correct, a verifier that checks signatures against a signing set delegates its entire security to that set. Auditing the Solidity would have found nothing in Ronin 2022, Poly Network 2023, Horizon or Kelp DAO.
+**The trust anchor is the attack surface.** Where the code was correct, a verifier that checks signatures against a signing set delegates its entire security to that set. Auditing the Solidity would have found nothing in Ronin 2022, Poly Network 2023, Horizon or Kelp DAO.
 
 **Nominal decentralisation is not real decentralisation.** A 5-of-9 threshold, a 3-of-4 keeper scheme, a 2-of-4 multisig, a network of MPC nodes and a 1-of-1 verifier all present as distributed trust. Shared IT infrastructure, a forgotten allowlist entry, a shared build pipeline, one person's confiscated hardware wallet, and a single configuration choice each collapsed one into a single failure domain. The question to ask of a threshold is not how many signers there are, but how many independent failure domains they occupy.
 
@@ -282,7 +294,7 @@ For comparison, Chainlink CCIP builds two of the loss-limitation controls into t
 
 A limiter bounds the rate of loss rather than the loss, since an attacker who can forge one message can forge several smaller ones, but it turns a single $292M release into a sequence that a monitor has time to notice. CCIP also has a curse switch in its RMN contract: once a remote chain, or the whole system, is cursed, the Router, the OnRamp, the OffRamp and every token pool revert, and in-flight messages become executable again only after the curse is lifted.
 
-Neither control decides whether a message is authentic. CCIP 2.0 handles that part with Cross-Chain Verifiers (CCVs): the OffRamp requires the union of the verifiers named by the receiver, the token pool and the lane, a pool can require extra verifiers above an amount threshold, and a pool that names none falls back to the default Chainlink committee rather than to nothing. An issuer can therefore require a second, independent verifier on large transfers, which is the control a second required DVN would have provided at Kelp. [Chainlink CCIP architecture](https://rya-sge.github.io/access-denied/2026/11/16/chainlink-ccip-architecture/) describes these components in detail.
+Neither control decides whether a message is authentic. CCIP 2.0 handles that part with Cross-Chain Verifiers (CCVs): the OffRamp requires the union of the verifiers named by the receiver, the token pool and the lane, a pool can require extra verifiers above an amount threshold, and a pool that names none falls back to the default Chainlink committee rather than to nothing. An issuer can therefore require a second, independent verifier on large transfers, which is the control a second required DVN would have provided at Kelp. [Chainlink CCIP architecture]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/) describes these components in detail.
 
 Harmony reduced its cloud attack surface, decoupled access to bridge nodes, and rotated the multisig signers on its unaffected Bitcoin bridge before draining it and taking it offline.
 
@@ -294,11 +306,17 @@ Ten incidents across five years cover five distinct failure domains: verificatio
 
 For anyone reviewing a bridge, the practical consequence is that scope determines usefulness. The key custody model, the number of genuinely independent failure domains behind a threshold, the provenance of the binaries the signers run, the procedure used to upgrade the gateway, and the RPC infrastructure the attestation layer depends on all sit inside the trust boundary. The mitigations that recur across these post-mortems are largely independent of the attack: value caps, daily limits, a delay before assets can be claimed, and continuous reconciliation between chains limit the loss whether the attacker forged a proof, stole a key, backdoored a build, found the threshold already set to zero, or poisoned what the verifier could see.
 
-![Cross-chain bridge hacks mindmap]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-hacks-mindmap.png)
+The diagram summarises that argument: one failure domain is visible in the contract source, four sit outside it, all five end with assets leaving the escrow, and the same four controls bound the loss in each case.
+
+![Summary diagram: verification logic is found by reading the source, while key custody, the build, the upgrade procedure and the RPC data sit outside it; all five end in a release that value caps, limits, a delay and reconciliation bound]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-hacks-conclusion.png)
+
+![Mindmap of the ten bridge hacks grouped by failure class: verification logic, trust anchor, supply chain, deployment and origin-chain view, with shared causes and defences]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-hacks-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the bridge and contract vocabulary the incident sections use, from the general architecture terms to the specific fields and functions that failed.
 
 | Term | Definition |
 |------|------------|
@@ -325,6 +343,8 @@ The items below are derived from the failure modes observed in the ten incidents
 
 #### Trust anchor and key custody
 
+These checks concern who holds the signing keys and how independent the holders are, the failure behind Ronin 2022, Harmony Horizon, Multichain and Poly Network 2023.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Signers in a threshold set occupy genuinely independent failure domains (distinct organisations, networks, and devices). | A single compromised corporate network yields a majority, as with the four Sky Mavis validators in 2022. |
@@ -335,6 +355,8 @@ The items below are derived from the failure modes observed in the ten incidents
 
 #### Verifier configuration
 
+These checks concern how many attestors a message needs and what they read before signing, the failure behind Kelp DAO.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The number of required independent attestors is greater than one, and the configuration is pinned rather than inherited from a platform default. | A single verifier's compromised view authorises a release with nothing able to contradict it, as with Kelp DAO's 1-of-1 DVN. |
@@ -343,6 +365,8 @@ The items below are derived from the failure modes observed in the ten incidents
 | ☐ | Attestors wait for finality appropriate to the origin chain before signing. | A reorganisation removes the commitment while the release stands. |
 
 #### Software supply chain
+
+These checks concern how the signers' software is built and distributed, the failure behind Poly Network 2023.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -353,6 +377,8 @@ The items below are derived from the failure modes observed in the ten incidents
 | ☐ | Source repository access is under fine-grained control with an audit trail. | An implant is committed or injected without attribution or detection. |
 
 #### Upgrades and deployment
+
+These checks concern what an upgrade must initialise and when a fix may become public, the failures behind Ronin 2024, Nomad and Wormhole.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -365,6 +391,8 @@ The items below are derived from the failure modes observed in the ten incidents
 
 #### Verification logic
 
+These checks concern the code that decides whether a message is authentic, the failures behind Poly Network 2021, Wormhole and BSC Token Hub.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The withdrawal threshold is validated as strictly positive at the point of use, not only at configuration time. | `0 >= 0` satisfies the comparison and authorises an unsigned withdrawal. |
@@ -376,6 +404,8 @@ The items below are derived from the failure modes observed in the ten incidents
 | ☐ | Every cross-chain message is bound to a chain identifier and a unique, single-use transaction identifier. | A proof valid on one chain or already consumed is replayed on another chain or a second time. |
 
 #### Monitoring and loss limitation
+
+These checks do not prevent a forged release; they bound its size and shorten the time before someone can stop it.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -403,7 +433,7 @@ The trust assumption the contracts encode. A bridge gateway verifies that a with
 
 In both incidents the attackers obtained the signing keys, in one case through social engineering and in the other through a Trojan in the build pipeline, and then produced messages that verified perfectly. The exploit happened entirely outside the chain; the contract simply executed the instruction it was given.
 
-**Q: Why did compromising Sky Mavis alone not suffice, and what closed the gap?**
+**Q: Why did compromising Sky Mavis alone not suffice, and where did the fifth signature come from?**
 
 Sky Mavis operated four of the nine validators, one short of the five needed. The gap was closed by a permission granted in November 2021, when the Axie DAO allowlisted Sky Mavis to sign transactions on its behalf through a gas-free RPC node to handle a traffic surge. The arrangement stopped in December 2021 but the allowlist entry was never removed, so an attacker with access to Sky Mavis systems could still obtain the Axie DAO validator's signature. A revocation step that was never performed converted a 4-of-9 foothold into a 5-of-9 majority.
 
@@ -448,6 +478,23 @@ Recovery was decided outside the protocol in every single case, and the deciding
 Poly Network in 2021 and Ronin in 2024 were returned because the people who took the funds chose to give them back, in the second case for a $500K bounty coordinated with the SEAL 911 volunteer group. Ronin 2022 users were made whole from a funding round and the company balance sheet, because the attacker was Lazarus Group and no negotiation was available. Kelp DAO was restored by an industry recovery effort that gathered commitments of around $300M, combined with liquidating the attacker's own leveraged positions. Horizon, Multichain and Poly Network 2023 have no published recovery.
 
 No on-chain mechanism produced any of these outcomes. A threat model that assumes the protocol handles its own worst case is assuming something no incident here supports, which is the argument for bounding the loss before it happens.
+
+## Gaps
+
+The points below are left open by the sources this article uses, or rest on background the article brings in without a citation.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Loss figures differ between sources for BSC Token Hub ($560M to $600M), Nomad ($156M or $190M) and Wormhole ($320M or $324M), and the article does not always say which valuation basis each uses. | A comparison of incidents by size changes with the basis (value at the theft, at the announcement, or in a later court filing). | The figures and their dates in [Immunefi's BSC analysis](https://medium.com/immunefi/hack-analysis-binance-bridge-october-2022-2876d39247c1), [Mandiant's Nomad analysis](https://cloud.google.com/blog/topics/threat-intelligence/dissecting-nomad-bridge-hack) and [Kudelski's Wormhole analysis](https://kudelskisecurity.com/research/quick-analysis-of-the-wormhole-attack). |
+| The Conclusion says verification-logic defects account for "rather less than half the value". On the summary table's own figures it is the reverse: the four Class 1 incidents add up to $1.64B to $1.71B (Poly Network 2021 $600M, Wormhole $320M, Nomad $156M to $190M, BSC Token Hub $560M to $600M) against $1.07B for five of the other six (Ronin 2022 $540M, Kelp DAO $292M, Multichain $125M, Horizon $100M, Ronin 2024 $12M), about 60 % of the total. The sixth, Poly Network 2023, has only the notional $34B figure. | The claim holds only if that notional figure, which the article calls misleading, is counted, or if the basis is what the attackers moved out: Poly Network 2021 was almost all returned, and of the 2,000,000 BNB minted at BSC only $70M to $80M had left the chain by BSC's own count, about $100M by DeBank's. On that basis Class 1 falls to roughly $0.6B. | The Defiant, [Binance Smart Chain Back Online After $560M Bridge Hack](https://thedefiant.io/news/defi/bsc-paused-560m-hack), 6 October 2022, updated 7 October, accessed 2026-07-31; recompute the split from the summary table and state the basis used (value taken, returned, or never moved). |
+| Harmony Horizon's threshold is 2-of-4 in Harmony's summary and 2-of-5 in the commentary Elliptic quotes. | The threshold is the article's measure of how much the attacker needed. | [Harmony's incident summary](https://talk.harmony.one/t/summary-of-the-horizon-bridge-incident/20990) against the bridge contract's signer configuration at the time. |
+| No exploit primitive has been published for Multichain, and the article's Multichain sources carry no link. | The case is classified as a custody failure on the strength of news reports, not a technical post-mortem. | The Chainalysis analysis of July 2023 and the DL News reports of 14 July 2023 and 17 July 2024 (titles in the references, URLs not recorded). |
+| Poly Network 2023: neither the official analysis nor the remediation post states how much was realised or where the funds went. | The article cannot say what the incident cost beyond the notional figure. | [The Poly Network Exploit Analysis](https://polynetwork.medium.com/the-poly-network-exploit-analysis-b0a77aff6078) and on-chain tracing of the three attacker addresses listed in the Class 3 section. |
+| The attribution of the Kelp DAO intrusion to TraderTraitor (UNC4899) is reported second-hand; no Mandiant or CrowdStrike publication is cited. | Attribution shapes the laundering pattern to expect and the recovery options. | The attribution statement in [LayerZero Labs' incident report](https://layerzero.network/blog/layerzero-labs-kelpdao-incident-report) and any primary report by the two firms. |
+| LayerZero's default-DVN migration is described as of 10 July 2026, with about 0.5 % of pathways still to update. | The state of the defaults after that date is not known to the article. | A later update than [Ongoing Security Updates 7/10](https://layerzero.network/blog/ongoing-security-updates-july-10). |
+| Several references carry no URL (TRM Labs on Wormhole and Ronin, Elliptic on Wormhole and Horizon, Halborn on Ronin 2024, The Defiant on BSC). | Claims resting on them, such as Halborn's note that the Ronin 2024 bot front-ran manual attempts, cannot be checked from the article. | Find and record the URL of each, with its publication date. |
+| The CCIP comparison cites the `smartcontractkit/chainlink-ccip` contracts at 2.0.0 without a pinned commit. | Rate-limiter and verifier behaviour can change between releases. | [smartcontractkit/chainlink-ccip](https://github.com/smartcontractkit/chainlink-ccip) at the 2.0.0 tag: `RateLimiter.sol`, `RMN.sol` and `OffRamp.sol`. |
+| The "What you need to know first" bullets (selectors, Solana accounts and sysvars, the mempool and MEV bots, RPC nodes, finality, stablecoin freezes and sanctions) are general background with no cited source. | A mistake there would mislead a reader before the incidents start. | Check each bullet against the linked site articles and the chains' own documentation. |
 
 ## References
 
@@ -516,10 +563,10 @@ No on-chain mechanism produced any of these outcomes. A threat model that assume
 
 ### Related articles
 
-- [Cross-Chain Bridge Threat Model](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-threat-model/)
-- [Zero-Knowledge Proof Failures in Cross-Chain Bridges](https://rya-sge.github.io/access-denied/2026/06/19/zkp-cross-chain-bridge-hacks/)
-- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson](https://rya-sge.github.io/access-denied/2026/11/16/layerzero-v2-architecture/)
-- [Chainlink CCIP — from DONs to Cross-Chain Verifiers](https://rya-sge.github.io/access-denied/2026/11/16/chainlink-ccip-architecture/)
+- [Cross-Chain Bridge Threat Model]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
+- [Zero-Knowledge Proof Failures in Cross-Chain Bridges]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/)
+- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)
+- [Chainlink CCIP — from DONs to Cross-Chain Verifiers]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/)
 - [Crypto Hacks of 2022 - Ronin, Wormhole, Nomad and the Year of Bridge Hacks]({{site.url_complet}}/2026/10/07/crypto-hacks-2022/)
 - [Crypto Hacks of September 2026 - Bitget, Liquid Network and 50 Smaller Incidents]({{site.url_complet}}/2026/10/06/crypto-hacks-september-2026/)
 - [Three Launchpad Bugs from the Bio Protocol EVM Audits - Units, Donations and Partial Claims]({{site.url_complet}}/2026/09/22/bio-launchpad-evm-audit-findings/)

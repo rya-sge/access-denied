@@ -2,13 +2,13 @@
 layout: post
 title: "When the Hardware RNG Was Not Called - Anatomy of an Entropy Defect"
 date:   2026-07-31
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography security blockchain wallet
 tags: rng entropy firmware coldcard security prng
 series: firmware-security
-description: A wallet firmware generated seeds with far less entropy than intended because a linker resolved rng_get() to a software PRNG. How the defect worked, why XOR whitening hid it, and what catches this class of bug.
+description: "COLDCARD firmware linked rng_get() to a software PRNG, so seeds had far less entropy than intended: how it happened, why whitening hid it, and the fix."
 image: /assets/article/blockchain/wallet/coldcard/2026-07-31-rng-entropy-incident-mindmap.png
 isMath: false
 ---
@@ -31,6 +31,20 @@ this class of bug.
 > The vendor published the affected entropy figures and the fix. The reconstruction of the call chain below is drawn from the source at the commits cited in the references; the correspondence between that reconstruction and the published figures is noted where it appears, but has not been confirmed by the vendor.
 
 [TOC]
+
+------
+
+## What you need to know first
+
+The article follows one defect from the change log to the link step; it relies on the following background without deriving it.
+
+- **Entropy in bits.** A secret carries *n* bits of entropy when an attacker who knows how it was generated still has to try on the order of 2 to the power *n* candidates. The design target for a COLDCARD seed is 128 bits.
+- **Seed generation.** A wallet draws random bytes once, encodes them as BIP-39 words and derives every key from them, so anyone who can reproduce those bytes can reproduce every key and address.
+- **Object files and symbol resolution.** C sources are compiled into object files that define and reference named symbols, and the linker matches each reference to a definition. A reference with exactly one candidate definition is resolved without any warning.
+- **MicroPython board ports.** MicroPython is a Python implementation for microcontrollers. Each board port turns features on or off with preprocessor flags such as `MICROPY_HW_ENABLE_RNG` in its configuration header, and its makefile decides which source files are compiled.
+- **Submodules.** COLDCARD builds on its own fork of MicroPython and on the `libngu` library, published under the GitHub account `switck`, both pulled in as Git submodules pinned to a commit, so their code is part of the firmware while it lives in other repositories.
+- **`nm` and symbol tables.** `nm` lists the symbols an object file defines or references; a `T` marks a global function defined in the code section. The fix's build check reads this output.
+- **Statistical randomness tests.** Suites such as NIST SP 800-22 and Dieharder test whether output looks uniformly distributed. A well-designed PRNG passes them, so they cannot show where the bits came from.
 
 ------
 
@@ -84,7 +98,7 @@ hedge: if the hardware generator fails or is biased, the software one still cont
 the software one is predictable, the hardware one still dominates. The construction is only as
 good as the assumption that **at least one** input is unpredictable.
 
-![Intended pipeline vs. what was linked]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/rng-entropy-pipeline-concept.png)
+![Intended pipeline next to the built one: ngu.random.bytes() should XOR the STM32 hardware RNG with a software PRNG, but before 5.6.0 it XORed two software PRNGs]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/rng-entropy-pipeline-concept.png)
 
 ------
 
@@ -120,7 +134,7 @@ The board's own `rng.c` defined `random_buffer()`, `random32()`, and the MicroPy
 So when `libngu` was compiled with `#define CHIP_TRNG_32() rng_get()`, there was exactly one
 definition of that symbol available to the linker, and it was the software fallback.
 
-![How the call resolved]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/rng-symbol-resolution-workflow.png)
+![Resolution steps: the board disables upstream RNG, upstream rng.c compiles its PRNG branch and defines rng_get(), the board file does not, so the linker takes the PRNG]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/rng-symbol-resolution-workflow.png)
 
 The result is that `ngu.random.bytes()` XORed two software pseudo-random generators together.
 Nothing threw an error. The call succeeded, returned 32 well-distributed bytes, and passed the
@@ -306,29 +320,28 @@ to newer hardware.
 
 ## Conclusion
 
-The mechanism here is a two-line problem: a symbol was defined in one object file and expected
-from another, and the linker chose the definition that existed. Its consequences were large
-because of what the symbol was, and it went unnoticed because the failure mode of a random number
-generator is indistinguishable from correct operation without knowing where the bits came from.
+The mechanism is a link-time problem: a symbol was defined in one object file and expected from another, and the linker chose the definition that existed. It went unnoticed because a failing random number generator looks like a working one unless the origin of the bits is known.
 
-The defensive lesson is about the boundary between reviewed code and built code. Every file in
-this path was correct, and the build was not. Practices aimed at source, whether reading the
-crypto, testing the output, or asserting on the result, all pass in this situation. What catches
-it is looking at what the linker produced and asserting the property directly, which is what the
-fix now does on every compile.
+- **Mechanism.** With the board's RNG flag set to zero, upstream MicroPython's fallback generator held the only global `rng_get()`, so `libngu` XORed two software generators instead of the hardware RNG and a software one.
+- **Remaining entropy.** On Mk4, Mk5 and Q the secure-element read was hashed and truncated to 32 bits of generator state, to which boot-time clock state adds; Mk3 had clock state only. This reconstruction matches the published ~72 and ~40 bits, and the vendor has not confirmed it.
+- **Why it was silent.** XOR combination, SHA-256d whitening and the `len(set(seed)) > 4` assertion all pass with a working PRNG, and every file involved is correct in isolation.
+- **The fix.** Upstream MicroPython's RNG source now compiles to an empty object, the board file exports a hardware-backed `rng_get()`, and an `nm` check fails the build if either property breaks. The check closes the class of defect, not only this instance.
+- **Detection.** Practices aimed at source (reading the cryptography, testing the output, asserting on the result) all pass. What catches it is inspecting what the linker produced; a written entropy budget would also have exposed the truncation from 320 to 32 bits on its own.
+- **Affected users.** A seed generated on affected firmware is replaced by a new one generated on patched firmware, with funds moved. Imported seeds are unaffected, backup and Key Teleport passwords came from the same generator, and Mk3 owners are left with a BIP-39 passphrase or newer hardware.
 
-Writing down an entropy budget would also have helped, independently of the linker issue. Once
-"320 bits of secure-element entropy, hashed, truncated to 32 bits of generator state" is written
-on a page rather than spread across two files, it invites the question that the incident answered
-the hard way.
+The diagram summarises these claims: the call path as built, the checks it passed, and the three parts of the fix.
 
-![RNG entropy incident mindmap]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-rng-entropy-incident-mindmap.png)
+![RNG incident summary: generate_seed() reaches a software rng_get(), the XOR of two PRNGs is hashed into a seed of about 72 or 40 bits, three checks pass it, and the fix adds an empty rng.o, a board rng_get() and an nm build check]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-coldcard-rng-entropy-incident-conclusion.png)
+
+![Mindmap of the COLDCARD RNG incident covering the symptom, the mechanism, the call chain, why XOR did not help, the fix and the lessons]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-rng-entropy-incident-mindmap.png)
 
 ------
 
 ## Annex
 
 ### Key Terms
+
+The table defines the randomness and build terms the article relies on.
 
 | Term | Definition |
 |------|------------|
@@ -351,6 +364,8 @@ Derived from this incident, for any device generating long-lived secrets.
 
 #### Sourcing entropy
 
+These rows cover where each generator's input comes from and how much of it survives.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every entropy source used for long-lived keys is traced to the object file that defines it, not the source file that appears to. | A fallback or stub implementation is linked in and never noticed. |
@@ -361,6 +376,8 @@ Derived from this incident, for any device generating long-lived secrets.
 
 #### Testing and detection
 
+These rows cover what a test can and cannot prove about a generator.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Tests distinguish a TRNG from a PRNG (e.g. sequences must differ across a power cycle), not merely test output distribution. | A seeded PRNG passes every statistical suite. |
@@ -370,6 +387,8 @@ Derived from this incident, for any device generating long-lived secrets.
 
 #### Combining sources
 
+These rows cover the XOR hedge and the seeds of the generators it combines.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | When XOR-combining sources, at least one is verified to be unpredictable at build or test time. | The construction hedges nothing while appearing to add safety. |
@@ -377,6 +396,8 @@ Derived from this incident, for any device generating long-lived secrets.
 | ☐ | Device-unique identifiers are not counted as entropy. | Values printed on the device or exposed over USB are treated as secret. |
 
 #### Incident response
+
+These rows cover the advisory and what users are told to rotate.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -456,6 +477,24 @@ contributes entropy that never passed through the affected path.
 
 ------
 
+## Gaps
+
+The article reconstructs the defect from the source and checks it against the vendor's figures; the points below are what that reconstruction leaves open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The match between the reconstruction and the published figures rests on the 32-bit difference between ~72 and ~40 bits; the roughly 40 bits of clock state are not derived from the ranges of SysTick, the RTC time and the RTC subsecond register. | A search for affected seeds costs what that clock state allows, and the article's cross-check would also fit another mechanism with the same difference. | Read the fallback seeding in `ports/stm32/rng.c` at the [pinned MicroPython commit](https://github.com/Coldcard/micropython/tree/4107246f8a080807b62c3b4838e71e812ea68b6f) and bound each register at boot. |
+| The power-cycle test is described as one that distinguishes a hardware generator from "a PRNG seeded identically after reset", while the reconstruction says both generators were seeded at boot from clock state and, on Mk4 and later, from secure-element output. | The pinned fallback code confirms that the MicroPython generator is not seeded identically: on its first call it takes the unique ID XORed with the SysTick value, the RTC time register and the RTC subsecond register, and its comment says these seeds "will be somewhat different each time". On Mk4 and later the libngu generator is also reseeded from fresh secure-element output at every boot. Sequences therefore differ across a power cycle, and the test the article recommends (and its checklist, Key Terms and FAQ repeat) would most likely have passed the defective build. What separates the two cases is a test that holds the boot-time clock state fixed, the `nm` symbol check, or the written entropy budget. | `pyb_rng_yasmarang()` in [`ports/stm32/rng.c`](https://github.com/Coldcard/micropython/blob/4107246f8a080807b62c3b4838e71e812ea68b6f/ports/stm32/rng.c), lines 64 to 85 at the pinned MicroPython commit (accessed 2026-12-29); `rng_seeding()` in `shared/mk4.py` of the [5.6.0 firmware tree](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb) (2026-07-31). |
+| The article does not say whether ECDSA signing nonces come from `ngu.random`. | They do not: `ngu.secp256k1.sign()` calls libsecp256k1's `secp256k1_ecdsa_sign_recoverable` with `secp256k1_nonce_function_default`, which is RFC 6979 deterministic nonce generation, and its third argument is a counter passed as extra nonce data so that `psbt.py` can grind for a low-R signature (0 means no extra data). Signatures made on affected firmware therefore do not expose keys through weak nonces. The only use of the generator in that module besides key generation is context randomisation, a side-channel blinding measure. | `s_sign()` and `ctx_randomize()` in [`ngu/k1.c`](https://github.com/switck/libngu/blob/537519a829259622ea6b0334fbafd6cae852852f/ngu/k1.c) at the pinned libngu commit, and the `secp256k1_nonce_function_default` comment in [`include/secp256k1.h`](https://github.com/bitcoin-core/secp256k1/blob/e3a885d42a7800c1ccebad94ad1e2b82c4df5c65/include/secp256k1.h) at the revision libngu pins, both accessed 2026-12-29. |
+| The list of other secrets drawn from the same generator names the backup passwords and the Key Teleport password, but not paper-wallet keys. | `shared/paper.py` creates a paper wallet's private key with `ngu.secp256k1.keypair()` called without a key, and libngu fills that key with `my_random_bytes()`, the function behind `ngu.random.bytes()`. A paper wallet made on affected firmware is a long-lived key from the weak generator, unlike the short-lived secrets the article lists. | `shared/paper.py` of the [5.6.0 firmware tree](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb) and `s_keypair_make_new()` in [`ngu/k1.c`](https://github.com/switck/libngu/blob/537519a829259622ea6b0334fbafd6cae852852f/ngu/k1.c), accessed 2026-12-29; whether the vendor's advisory covers paper wallets was not checked. |
+| The Mk3 explanation relies on the absence of `mk4.py`; the Mk3 firmware line from 4.0.1 on was not read. | Mk3 builds may differ in board configuration, so the ~40-bit explanation for them is an inference. | Read the Mk3 board configuration and seeding code in the [Coldcard/firmware](https://github.com/Coldcard/firmware) history at version 4.0.1. |
+| The first affected Mk4, Mk5 and Q release is not given, only "earlier firmware". | Users need it to know which of their seeds to replace. | Find the commit that introduced the `MICROPY_HW_ENABLE_RNG` setting in the board files of the [Coldcard/firmware](https://github.com/Coldcard/firmware) history, and check the [Coinkite advisory](https://blog.coinkite.com/coldcard-mk3-seed-generation-warning/). |
+| The claim that the output "would pass Dieharder or NIST SP 800-22 comfortably" is reasoned, not measured. | It supports the article's argument that output testing cannot catch this class of defect. | Run the [NIST SP 800-22](https://csrc.nist.gov/publications/detail/sp/800-22/rev-1a/final) suite on output from the fallback configuration in the simulator or on a device. |
+| The BIP-39 passphrase stopgap for Mk3 is attributed to the vendor, and the article does not say which source states it. | The advice is what Mk3 owners act on, so its source matters. | Read the [Coinkite advisory](https://blog.coinkite.com/coldcard-mk3-seed-generation-warning/) and the 5.6.0 entry of the [change log](https://github.com/Coldcard/firmware/blob/master/releases/ChangeLog.md). |
+| The prerequisites recall entropy in bits, BIP-39 seed generation, symbol resolution, MicroPython board ports, submodules, `nm` and statistical test suites from general knowledge. | These definitions frame the body and were not checked against the article's cited sources. | Verify them against [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki), [NIST SP 800-22](https://csrc.nist.gov/publications/detail/sp/800-22/rev-1a/final) and the MicroPython port documentation. |
+
+------
+
 ## References
 
 ### Analyzed source
@@ -476,8 +515,9 @@ contributes entropy that never passed through the affected path.
 - [NIST SP 800-22 — Statistical Test Suite for Random and Pseudorandom Number Generators](https://csrc.nist.gov/publications/detail/sp/800-22/rev-1a/final)
 - [BIP-39 — Mnemonic Code for Generating Deterministic Keys](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki)
 
-### Related articles on this site
+### Related articles
 
 - [COLDCARD Firmware - Architecture and Security Model]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/)
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
 - [Designing for Coercion - Duress PINs, Decoy Wallets and Plausible Deniability]({{site.url_complet}}/2026/07/31/hardware-wallet-duress-coercion-design/)
+- [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)

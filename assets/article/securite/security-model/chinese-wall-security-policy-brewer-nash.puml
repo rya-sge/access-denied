@@ -18,14 +18,14 @@ mindmapDiagram {
 *** Insider dealing defence
 ** Data model
 *** Objects (one corporation)
-*** Company dataset (x)
+*** Company dataset (y)
 *** Conflict of interest class (x)
 *** Axiom A1: dataset => class
 ** Access rules
 *** Simple security (A2)\nhistory-based read
 *** Possession matrix N
 *** First access unconstrained
-*** *-property (A6)\nblocks indirect flow
+*** ~*-property (A6)\nblocks indirect flow
 ** Theorems
 *** T1: only same dataset or\ndifferent class
 *** T2: one dataset per class

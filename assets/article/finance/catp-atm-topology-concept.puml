@@ -31,5 +31,5 @@ ATM --> HOST : catp request / completion advice
 HOST --> ATM : catp response / acknowledgement
 HOST --> ACQ : authorisation (other rails)
 ACQ --> ISS : issuer authorisation
-note bottom of HOST : catm (ATM management) handles\nconfiguration and key download
+note bottom of HOST : caam (ATM management) handles\nconfiguration and key download
 @enduml

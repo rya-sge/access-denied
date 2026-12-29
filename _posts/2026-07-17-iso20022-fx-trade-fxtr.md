@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Foreign Exchange Trade — The fxtr Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 foreign-exchange fx fxtr confirmation settlement
 series: iso20022
 series_order: 10
-description: How ISO 20022 models the foreign exchange post-trade process through the fxtr business area, covering trade capture, confirmation and matching, status notification, and net settlement reporting between counterparties and their matching and settlement services.
+description: How ISO 20022 models the FX post-trade process in its fxtr business area, from trade capture and confirmation to matching status and the camt.088 net report.
 image: /assets/article/finance/iso20022-fx-trade-fxtr.png
 isMath: false
 ---
@@ -22,11 +22,21 @@ A foreign exchange trade is agreed in seconds, but the work of confirming it, ma
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the general structure of ISO 20022 and a few terms from FX markets, recalled briefly here.
+
+- **ISO 20022 message identifiers.** A message is named by its business area and number, such as `fxtr.014`, followed in the full identifier by a variant and a version. The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), explains the identifier and the business areas; this article cites the area and number only.
+- **XML tag names.** ISO 20022 XML abbreviates each element name, so `TradAmts` stands for traded amounts and `AgrdRate` for the agreed rate. The names in parentheses in this article are those tags.
+- **Spot, forward, swap and NDF.** A spot trade settles on a near standard date, a forward on a later date agreed at the trade, and an FX swap combines two exchanges in opposite directions on two dates. A non-deliverable forward (NDF) settles only the difference between the agreed rate and a later fixing, paid in one currency.
+- **Netting.** Netting replaces many payments between the same parties by one net amount per currency. The `camt.088` report described below carries those net amounts.
+- **Payment versus payment (PvP).** In a PvP settlement, one currency leg is paid only if the other leg is paid too, so neither party delivers without receiving. CLS settles FX trades this way.
+
 ## What fxtr covers
 
 The `fxtr` area is about the FX trade *after* it is executed. It does not match orders or make prices; it takes a done deal, whether a spot, a forward, a swap or a non-deliverable forward, and carries it through the confirmation and settlement chain. The parties are the two counterparties to the trade, the matching and confirmation services that sit between them, and the settlement systems, most importantly CLS, that settle the two currency legs.
 
-![FX post-trade flow and where the fxtr messages fit]({{site.url_complet}}/assets/article/finance/fxtr-posttrade-concept.png)
+![Two counterparties send fxtr.014 instructions to a matching and confirmation service, which returns fxtr.017 and fxtr.037 status, passes matched trades to settlement, and a camt.088 net report comes back]({{site.url_complet}}/assets/article/finance/fxtr-posttrade-concept.png)
 
 The reason this needs a standard is settlement risk. In FX, each side must pay the currency it sold and receive the currency it bought, and a party that pays out before it receives is exposed to its counterparty failing in between. Two controls make settlement safe: confirmation agrees the trade's terms precisely, and matching checks that both sides recorded the same deal. `fxtr` is the message vocabulary for both.
 
@@ -68,7 +78,7 @@ Those four blocks are the heart of any FX confirmation: who traded with whom, wh
 
 The three groups map onto three stages a trade passes through.
 
-![FX trade capture, confirmation, and status]({{site.url_complet}}/assets/article/finance/fxtr-capture-confirm-workflow.png)
+![Sequence between a party and the FX matching service: capture report request, report and acknowledgement, then the trade instruction with optional amendment or cancellation, status notifications and the confirmation status advice with its acknowledgement]({{site.url_complet}}/assets/article/finance/fxtr-capture-confirm-workflow.png)
 
 **Capture.** Before or alongside confirmation, a party may want the service's record of a trade. The `fxtr.032` **TradeCaptureReportRequest** asks for it, the `fxtr.031` **TradeCaptureReport** returns the captured trade detail, and the `fxtr.033` **TradeCaptureReportAcknowledgement** confirms receipt. This is the reporting view of what the service holds, used by middle-office and reconciliation systems.
 
@@ -82,11 +92,17 @@ The three groups map onto three stages a trade passes through.
 
 The `fxtr` business area applies ISO 20022 to the foreign exchange post-trade process. Its fifteen messages carry a trade through capture, confirmation, and status, with amendment and cancellation at each step, and the accompanying `camt.088` reports the net amounts for settlement. The design centres on the two controls that make FX settlement safe: confirmation, so both parties agree the exact terms, and matching, so both recorded the same deal. Read next to the settlement systems it feeds, `fxtr` is the standard vocabulary for turning an executed FX trade into a matched, confirmed, and settleable one.
 
-![Mindmap summarising the ISO 20022 fxtr foreign exchange trade area]({{site.url_complet}}/assets/article/finance/iso20022-fx-trade-fxtr.png)
+The diagram summarises that path: the three message groups, the matching and confirmation controls they report on, and the net report that leads to settlement.
+
+![An executed FX trade passes through capture, instruction and status, and confirmation; the matching and confirmation controls lead to a trade safe to settle, whose net amounts per currency camt.088 reports to a settlement system such as CLS]({{site.url_complet}}/assets/article/finance/iso20022-fx-trade-fxtr-conclusion.png)
+
+![Mindmap of the ISO 20022 fxtr area covering its scope, the instruction and status messages, trade capture, confirmation, and the camt.088 net report]({{site.url_complet}}/assets/article/finance/iso20022-fx-trade-fxtr.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the FX and message terms the article uses, from the business area itself to the settlement risk it is built to reduce.
 
 | Term | Definition |
 |------|------------|
@@ -136,6 +152,20 @@ A party uses the groups as follows:
 
 The groups are not strictly sequential in every implementation, but capture, instruction and status, and confirmation together take a trade from executed to settleable.
 
+## Gaps
+
+The points below are not settled by the sources cited in this article and should be checked before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article names no version of the messages it describes, such as the version of `fxtr.014` whose blocks it lists. | Block names and optional fields change between versions, so a reader mapping a live feed may meet a different structure. | Check the current version and the `TradInf`, `TradgSdId`, `CtrPtySdId`, `TradAmts` and `AgrdRate` blocks in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The count of fifteen `fxtr` messages and their split into three groups are not tied to a dated catalogue release. On 2026-12-29 the catalogue's `fxtr` set holds exactly the fifteen messages of the table plus `camt.088.001.04` NetReport, so the table matches that day's catalogue. | A message added to or withdrawn later would make the table and the mindmap incomplete. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `fxtr` set (undated, accessed 2026-12-29). |
+| The roles of `camt.088` and of CLS (net amounts funded into CLS, each trade settled gross with netted pay-ins) are stated without a CLS document. CLS's own page confirms payment-versus-payment settlement and multilateral netting; it does not describe gross settlement of each instruction or the pay-in schedule. | The settlement claims in the body and the FAQ rest on how CLS computes and reports pay-ins. | CLS Group, [CLSSettlement](https://www.cls-group.com/products/settlement/clssettlement/) (undated, accessed 2026-12-29); the CLS pay-in rules and the `camt.088` message definition (not opened). |
+| The article does not name any matching or confirmation service that uses `fxtr`, nor how widely the messages are used. The catalogue names the submitters: CLS for the instruction and status group and `camt.088`, and CFETS for the capture and confirmation groups `fxtr.031` to `fxtr.038`. The two groups were written for different services, which the article's single "matching service" hides. | A reader cannot tell whether a given platform exchanges these messages or a proprietary format. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `fxtr` set (undated, accessed 2026-12-29); the market-practice documents of CLS and CFETS for adoption (not opened). |
+| How a status notification reports a match, a mismatch or an alleged trade is not described: the status codes are not given. | Reconciliation logic depends on the exact status values carried by `fxtr.008`, `fxtr.017` and `fxtr.030`. | Read the status code lists in the message definition reports linked from the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The prerequisites recall spot, forward, swap and NDF, netting and payment versus payment from general knowledge. The PvP bullet matches the CPMI glossary and CLS's description of its own settlement; the XML-tag, spot, forward, swap, NDF and netting bullets have no cited source. | These definitions frame the whole article, and a reader may rely on them. | [CPMI glossary](https://www.bis.org/committees/cpmi/glossary), "payment versus payment" (BIS, entry updated 16 April 2012, accessed 2026-12-29); CLS Group, [CLSSettlement](https://www.cls-group.com/products/settlement/clssettlement/) (undated, accessed 2026-12-29); a market reference for the others. |
+| The Conclusion says the messages carry a trade "with amendment and cancellation at each step". The catalogue gives amendment and cancellation messages to the instruction group (`fxtr.015`, `fxtr.016`) and the confirmation group (`fxtr.035`, `fxtr.036`), but none to the capture group (`fxtr.031` to `fxtr.033`). | A reader may look for a capture amendment that does not exist. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `fxtr` set (undated, accessed 2026-12-29). |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -144,3 +174,7 @@ The groups are not strictly sequential in every implementation, but capture, ins
 - [CLS — settlement of foreign exchange](https://www.cls-group.com/)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)

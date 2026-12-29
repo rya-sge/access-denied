@@ -1,0 +1,32 @@
+@startuml
+title casp: the sale system drives the POI, the POI reaches the acquirer
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FCEBE3
+  BorderColor #C85C3C
+}
+skinparam package {
+  BackgroundColor #FFF7F3
+  BorderColor #C85C3C
+}
+skinparam ArrowColor #C85C3C
+
+[Sale system\n(cash register)] as SALE
+
+package "casp: 17 messages" {
+  [Request-and-response pairs:\nsession, service, device,\nreport, reconciliation] as PAIRS
+  [Control messages:\nabort, event, rejection] as CTRL
+}
+
+[POI\n(payment terminal)] as POI
+[Acquirer] as ACQ
+[Any conformant terminal:\nno terminal-specific integration] as PORT
+
+SALE -down-> PAIRS
+SALE -down-> CTRL
+PAIRS -down-> POI
+CTRL -down-> POI
+POI -right-> ACQ : own rails,\noutside casp
+POI -down-> PORT : portability
+@enduml

@@ -2,7 +2,7 @@
 layout: post
 title: "Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register"
 date:   2026-07-31
-last_modified_at: 2026-11-16
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi
@@ -16,13 +16,27 @@ A bridge that has already been drained tells you where its threat model was wron
 
 This article turns those incidents into a reusable threat model, following the OWASP structure of four questions: what are we working on, what can go wrong, what are we going to do about it, and did we do a good job. Every threat in the register below is either observed in one of the four incidents or is a near neighbour of one that was.
 
-The incidents themselves are described in the companion article, [Cross-Chain Bridge Hacks](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-hacks/), which covers those four alongside six others, grouped by failure class. This one is the analytical counterpart and does not repeat the narratives.
+The incidents themselves are described in the companion article, [Cross-Chain Bridge Hacks]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/), which covers those four alongside six others, grouped by failure class. This one is the analytical counterpart and does not repeat the narratives.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
+## What you need to know first
+
+The model uses a few bridge and Ethereum mechanisms without deriving them; the companion article shows each of them failing in a real incident.
+
+- **Lock/unlock and burn/mint bridges.** A lock/unlock bridge holds the original asset in escrow on the origin chain and releases an equivalent amount on the target chain; a burn/mint bridge destroys tokens on one side and creates them on the other. In both, the target-chain contract acts on a message it cannot check against the origin chain by itself.
+- **Signing sets and relay chains.** Most bridges authorise a release with M valid signatures from N known signers, or with a header signed by an intermediate relay chain plus a Merkle proof against the state root in that header. The gateway counts signatures; it cannot see who controls each key.
+- **Configurable verifier networks.** On a messaging protocol such as LayerZero V2, each application chooses which independent verifiers (DVNs) must attest to its messages and how many. [How LayerZero V2 Works]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/) describes that configuration.
+- **Upgradeable proxies and initializers.** A proxy keeps the contract's storage and forwards calls to an implementation that an admin, often through a `ProxyAdmin` contract, can replace. Constructors do not run behind a proxy, so new storage variables are set by initializer functions the upgrade must call; [Programming proxy contracts with OpenZeppelin]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) summarises the pattern.
+- **The public mempool.** A transaction sent to Ethereum's public mempool can be read by anyone before it is mined, and automated bots watch it to copy or front-run profitable calls.
+- **RPC nodes and failover.** Off-chain software reads chain state by querying nodes over JSON-RPC and acts on whatever they answer. When a node stops responding, client software usually switches to another one, which keeps the service available but changes whose answers it trusts.
+- **Fee-on-transfer and rebasing tokens.** Some tokens deliver less than the transferred amount because they take a fee, and some change every holder's balance over time. A contract that records the requested amount instead of the measured balance change ends up holding a different amount from the one it recorded.
+
 ## Threat Model Header
+
+The header records what the model covers, the evidence it rests on and the events that should trigger a revision.
 
 | Field | Value |
 |---|---|
@@ -41,6 +55,8 @@ The incidents themselves are described in the companion article, [Cross-Chain Br
 
 ### External dependencies
 
+The bridge relies on components it does not control; each row says why one of them matters to security.
+
 | ID | Dependency | Security relevance |
 |---|---|---|
 | D1 | Origin and target chain liveness and finality | An attestation to a reorganised block authorises a release that the origin chain no longer backs |
@@ -55,7 +71,7 @@ The incidents themselves are described in the companion article, [Cross-Chain Br
 
 A user locks assets in an escrow contract on the origin chain. The off-chain attestation layer observes the lock event and produces an authorisation, either as a set of threshold signatures or as a signed relay chain header plus a Merkle proof. A relayer, usually permissionless, submits that authorisation to the gateway contract on the target chain, which verifies it and releases the corresponding assets.
 
-![Cross-chain bridge data flow and trust boundaries]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-threat-model-dfd.png)
+![Data flow diagram of a bridge: user, escrow, attestation layer with its RPC sources, relayer and target gateway, crossed by the five trust boundaries TB1 to TB5]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-threat-model-dfd.png)
 
 Five boundaries matter, and each one was crossed hostilely in at least one of the four incidents.
 
@@ -73,6 +89,8 @@ TB1 was originally scored here as theoretical. Kelp DAO removed that comfort. An
 
 ### Trust levels
 
+The trust levels list every principal that can act on the bridge, from an anonymous caller to the application that picks its verifiers, with the privilege each one holds.
+
 | ID | Principal | Privilege |
 |---|---|---|
 | L1 | Anonymous account | Can call the public lock function and submit proofs |
@@ -89,6 +107,8 @@ TB1 was originally scored here as theoretical. Kelp DAO removed that comfort. An
 L5 and L6 are the levels that bridge designs most often leave undocumented, and they are the ones that produced two of the four incidents. L10 is newer and easier still to overlook: on a configurable messaging protocol the application, not the protocol, decides how much verification its own messages receive. A threat model that stops at L4 misses all three.
 
 ### Assets
+
+The assets are what an attacker is after; the last column links each one to the trust levels that can reach it.
 
 | ID | Asset | Why an attacker wants it | Trust levels with access |
 |---|---|---|---|
@@ -170,11 +190,13 @@ Applied to each component, with the incident that demonstrates the threat noted 
 
 The root goal is the release of escrowed assets to an attacker-controlled address. The branches are the distinct routes to it, with the incident that used each one marked.
 
-![Cross-chain bridge attack tree]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-attack-tree.png)
+![Attack tree for releasing escrowed assets: obtain signatures, corrupt the attestor's view, make the threshold trivial, bypass proof verification, or attack the escrow]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-attack-tree.png)
 
 The tree makes the central point visible. Only two of the five branches, bypassing proof verification and attacking the escrow directly, need a defect in the contract code. One more turns on deployment and configuration. The remaining two end at the same gateway call, executed exactly as written, and no amount of Solidity review closes them.
 
 ### Abuse cases
+
+Each row pairs a legitimate use of the bridge with the way an attacker turns the same function against it, and tags the STRIDE categories involved.
 
 | Use case | Abuse case | STRIDE |
 |---|---|---|
@@ -216,13 +238,13 @@ Risk is scored qualitatively. Likelihood reflects whether the attack is remotely
 
 ### Prioritised mitigation list
 
-The register above orders threats by risk. Grouped by what has to be built, the work falls into four tiers.
+The register above orders threats by risk. Grouped by what has to be built, the work falls into five tiers.
 
-- **Tier 1, loss limitation.** Per-transaction value caps with manual approval above the limit, per-token daily volume limits, and a withdrawal delay with a challenge window. These address T-04, T-10 and T-11 and, unusually, they do not depend on knowing which attack is coming. All three teams converged on them independently.
-- **Tier 2, attestation integrity.** At least two independent required verifiers, a pinned configuration, several independent origin-chain data sources per attestor, and a refusal to attest when those sources stop agreeing. These address T-16, T-17 and T-18. Nothing in the other tiers touches them, which is why a bridge with exemplary key custody and reproducible builds still lost $292M in 2026.
-- **Tier 3, key and identity custody.** Hardware custody, isolation of signer hosts from corporate identity, expiring delegations, and entitlement review. These address T-01, T-02 and T-09.
-- **Tier 4, supply chain.** Reproducible builds compiled independently by each party with hash comparison, on isolated and audited build hosts. This addresses T-03, and nothing else does.
-- **Tier 5, contract and upgrade hygiene.** Post-upgrade invariant assertions, pausing during upgrades, timelocked admin, strict proof validation, and replay binding. These address T-05 through T-08 and T-11.
+- **Tier 1, loss limitation.** Per-transaction value caps with manual approval above the limit, per-token daily volume limits, and a withdrawal delay with a challenge window. These address T-04 (attestation to a false origin state), T-10 (undetected loss) and T-11 (misconfiguration visible in the mempool) and, unusually, they do not depend on knowing which attack is coming. All three teams converged on them independently.
+- **Tier 2, attestation integrity.** At least two independent required verifiers, a pinned configuration, several independent origin-chain data sources per attestor, and a refusal to attest when those sources stop agreeing. These address T-16 (poisoned data sources), T-17 (a single required verifier) and T-18 (failover onto attacker sources). Nothing in the other tiers touches them, which is why a bridge with exemplary key custody and reproducible builds still lost $292M in 2026.
+- **Tier 3, key and identity custody.** Hardware custody, isolation of signer hosts from corporate identity, expiring delegations, and entitlement review. These address T-01 (stolen signer keys), T-02 (unrevoked delegations) and T-09 (captured signer-set governance).
+- **Tier 4, supply chain.** Reproducible builds compiled independently by each party with hash comparison, on isolated and audited build hosts. This addresses T-03, the backdoored node binary, which no other tier covers.
+- **Tier 5, contract and upgrade hygiene.** Post-upgrade invariant assertions, pausing during upgrades, timelocked admin, strict proof validation, and replay binding. These address T-05 through T-08, from the zero threshold to replay, and T-11, the misconfiguration visible in the mempool.
 
 Tier 1 is listed first deliberately. It is the only tier that bounds the loss when the others fail, and in all four incidents the others had already failed.
 
@@ -256,11 +278,17 @@ The register places ten threats at critical risk, and nine of the ten sit outsid
 
 The practical consequence for anyone applying this model is that scope determines whether it is useful. A review bounded by the contract repository will find T-05, T-07, T-08 and T-12, and will miss T-01 through T-04 and T-16 through T-18, which between them caused every one of the four losses. The Tier 1 controls are worth building first, not because they are the most sophisticated, but because they are the only ones that bound the loss when a threat the model did not anticipate turns out to be real.
 
-![Cross-chain bridge threat model mindmap]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-threat-model-mindmap.png)
+The diagram summarises where the register's threats fall relative to a contract review, and the Tier 1 controls that bound the loss whichever of them succeeds.
+
+![Summary diagram: a contract review finds T-05, T-07, T-08 and T-12, while nine of the ten critical threats sit outside the repository; all end in an escrow release bounded by value caps, daily limits and a withdrawal delay]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-threat-model-conclusion.png)
+
+![Mindmap of the bridge threat model covering scope, assets, trust boundaries, the ten critical threats, countermeasures and validation]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-07-31-cross-chain-bridge-threat-model-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the threat-modelling vocabulary the article uses; the bridge mechanisms themselves are recalled in the opening prerequisites.
 
 | Term | Definition |
 |------|------------|
@@ -277,9 +305,11 @@ The practical consequence for anyone applying this model is that scope determine
 
 ### Security Implementation Checklist
 
-Organised by trust boundary, so it can be run directly against the diagram. It complements the control checklist in the [companion article](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-hacks/), which is organised by control family rather than by boundary.
+Organised by trust boundary, so it can be run directly against the diagram. It complements the control checklist in the [companion article]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/), which is organised by control family rather than by boundary.
 
 #### TB1 — Origin chain to attestation layer
+
+These checks concern how attestors read the origin chain and what they do when a source fails, the boundary crossed at Kelp DAO.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -292,6 +322,8 @@ Organised by trust boundary, so it can be run directly against the diagram. It c
 | ☐ | Every lock emits a unique identifier bound to the origin chain. | Releases cannot be reconciled one-to-one against locks. |
 
 #### TB2 — Attestation layer to target chain
+
+These checks concern what the target gateway accepts as an authorisation, the boundary every one of the four attacks had to reach.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -306,15 +338,19 @@ Organised by trust boundary, so it can be run directly against the diagram. It c
 
 #### TB3 — Corporate IT to signer host
 
+These checks concern where signing keys live and who can reach them, the boundary crossed at Ronin in 2022.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Signing keys live in hardware or an HSM and are never readable from a file on the host. | A host compromise becomes an immediate key compromise. |
 | ☐ | Signer hosts are isolated from corporate identity and general-purpose workstations. | A phishing foothold reaches the validator infrastructure by lateral movement. |
 | ☐ | Every delegation of signing authority carries an expiry and is revoked when its purpose ends. | A dormant grant supplies the marginal signature that reaches the threshold. |
-| ☐ | Use of a delegated or dormant signing path raises an alert. | The delegation is exercised by an attacker with no one watching. |
+| ☐ | Use of a delegated or dormant signing path raises an alert. | An attacker exercises the delegation and no alert fires. |
 | ☐ | Signers in the threshold occupy distinct organisations, networks and administrative domains. | The nominal threshold collapses to one failure domain. |
 
 #### TB4 — Build environment to running binary
+
+These checks concern how the node software is built and what it may connect to, the boundary crossed at Poly Network in 2023.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -326,6 +362,8 @@ Organised by trust boundary, so it can be run directly against the diagram. It c
 
 #### TB5 — Upgrade admin to live implementation
 
+These checks concern how the gateway is upgraded and who may pause or unpause it, the boundary crossed at Ronin in 2024.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every storage variable read by a new implementation is written by an initializer the upgrade executes. | An uninitialised threshold defaults to zero and all authorisation passes. |
@@ -335,6 +373,8 @@ Organised by trust boundary, so it can be run directly against the diagram. It c
 | ☐ | The guardian can pause but not unpause; unpausing requires full governance. | Pause authority becomes a censorship or trap mechanism. |
 
 #### Cross-boundary — detection and loss limitation
+
+These checks do not stop a forged release; they bound its size and shorten the time before it can be stopped.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -360,11 +400,11 @@ Counting signers measures how many keys must sign. Counting failure domains meas
 
 Ronin's 2022 set had nine validators and a threshold of five, which looks like five independent compromises. In practice, one phishing campaign against one company yielded four keys, and one un-revoked permission yielded the fifth, so the real count was closer to two. Poly Network had four keepers requiring three signatures, but a single build pipeline produced the software for all of them, giving a real count of one.
 
-This is why T-01 and T-03 carry critical impact despite involving a threshold scheme. The threshold does not multiply attacker cost if the signers share an administrative domain, a network, or a toolchain.
+This is why T-01 (stolen signer keys) and T-03 (the backdoored binary) carry critical impact despite involving a threshold scheme. The threshold does not multiply attacker cost if the signers share an administrative domain, a network, or a toolchain.
 
 Kelp DAO is the limiting case. Its pathway required one verifier, so the nominal count and the real count were both one, and the failure domain was whatever that verifier depended on.
 
-**Q: T-16 was rated Medium in the first version of this register. What changed?**
+**Q: T-16, poisoned data sources, was rated Medium in the first version of this register. What changed?**
 
 Evidence. The threat was written as a plausible neighbour of the observed incidents, scored Low likelihood because no bridge had visibly lost money that way, and its countermeasure was the obvious one: read from several independent RPC sources and require agreement.
 
@@ -372,13 +412,13 @@ The Kelp DAO incident of 18 April 2026 executed that exact threat for 116,500 rs
 
 So T-16 moves to Critical, its countermeasure now specifies failing closed, and T-18 splits out the availability attack that made the integrity attack possible.
 
-**Q: How do LayerZero's changes after Kelp DAO, and Chainlink CCIP's design, map onto T-17 and Tier 1?**
+**Q: How do LayerZero's changes after Kelp DAO, and Chainlink CCIP's design, map onto T-17, the single required verifier, and onto Tier 1?**
 
 LayerZero's response addresses the inherited-default half of T-17. According to its [May 2026 update](https://layerzero.network/blog/an-overdue-apology) and [incident report](https://layerzero.network/blog/layerzero-labs-kelpdao-incident-report), the LayerZero Labs DVN no longer signs as the sole required attestor on any channel, and default pathways are moving to 5-of-5 where five DVNs are available and never below 3-of-3. The on-chain protocol is unchanged and still enforces whatever each application configures, so a pinned configuration that requires one DVN run by someone else remains possible. The register's countermeasure, an owner who reviews the choice, still applies.
 
-[Chainlink CCIP](https://rya-sge.github.io/access-denied/2026/11/16/chainlink-ccip-architecture/) puts parts of Tier 1 into the protocol. Each token pool enforces a token-bucket rate limit per remote chain and per direction, which is the per-token volume limit of Tier 1 without an application having to add it, and the RMN contract's curse makes the Router, the ramps and every pool revert for a cursed chain, which is the tested pause of T-10.
+[Chainlink CCIP]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/) puts parts of Tier 1 into the protocol. Each token pool enforces a token-bucket rate limit per remote chain and per direction, which is the per-token volume limit of Tier 1 without an application having to add it, and the RMN contract's curse makes the Router, the ramps and every pool revert for a cursed chain, which is the tested pause of T-10.
 
-CCIP 2.0's Cross-Chain Verifiers cover T-17: the receiver, the token pool and the lane can each require verifiers, a pool can raise the requirement above an amount threshold, and a pool that names none falls back to the default committee rather than to zero. In [LayerZero V2](https://rya-sge.github.io/access-denied/2026/11/16/layerzero-v2-architecture/) the equivalent of the rate limit is an optional add-on to the OFT. None of these controls touches T-16 or T-18 inside a single verifier, since a verifier with a poisoned view of the origin chain still signs.
+CCIP 2.0's Cross-Chain Verifiers cover T-17: the receiver, the token pool and the lane can each require verifiers, a pool can raise the requirement above an amount threshold, and a pool that names none falls back to the default committee rather than to zero. In [LayerZero V2]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/) the equivalent of the rate limit is an optional add-on to the OFT. None of these controls touches T-16 or T-18 inside a single verifier, since a verifier with a poisoned view of the origin chain still signs.
 
 **Q: An auditor reviews the bridge contracts thoroughly and finds nothing. Which threats in the register remain open?**
 
@@ -419,6 +459,21 @@ Because the countermeasures for availability and for integrity point in opposite
 
 Given that the observed losses came from integrity failures and not from liveness failures, the model accepts a higher availability risk in exchange for a tighter integrity posture, and controls it through operator diversity and a documented recovery procedure rather than through a mechanism that weakens the threshold. That is a deliberate risk decision, and like every accepted risk it should be recorded with a named owner rather than left implicit.
 
+## Gaps
+
+The model leaves the following points open, either because its evidence base does not settle them or because the article states them without a source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Likelihood and impact are scored qualitatively, with no stated scale or calibration. | Two reviewers applying the register can rank the same bridge differently. | Pick a scoring method from the [OWASP Threat Modeling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html) and rescore T-01 to T-18 with it. |
+| The Conclusion says the threats a contract review misses "caused every one of the four losses". That holds for three of them. Ronin 2024 came from T-05: the upgrade ran `initializeV4` but skipped `initializeV3`, so `_totalOperatorWeight` stayed at zero and the minimum vote weight with it, which the same paragraph lists as found by a contract review. Halborn's analysis draws that lesson: an audit before deployment, or a dead-code check, would have flagged the never-called initializer. | The claim that a contract review would have prevented none of the four losses does not hold for Ronin 2024. | Three Sigma, [Ronin Bridge Attack: $12M Loss](https://threesigma.xyz/blog/exploit/ronin-network-12m-exploit-analysis), 7 August 2024, accessed 2026-07-31; Halborn, "Explained: The Ronin Network Hack (August 2024)", 8 August 2024, URL not recorded, accessed 2026-07-31. |
+| Tier 1 says "all three teams converged" on value caps, daily limits and a withdrawal delay, without naming the teams; the article covers four incidents. The post-mortems do not support it. Only Poly Network's reinforcement plan names all three controls (asset value limits with manual approval, a lock-up period, daily limits). Sky Mavis promised human approval for withdrawals of the size stolen, which is a value cap only. LayerZero's updates change verifier requirements and name no cap, limit or delay. | A reader cannot tell which post-mortems back the claim, and as written it overstates how widely the Tier 1 controls were adopted. | The remediation sections of the [Ronin post-mortem](https://roninchain.com/blog/posts/back-to-building-ronin-security-breach-6513cc78a5edc1001b03c364) and the [Poly Bridge reinforcement plan](https://polynetwork.medium.com/poly-bridge-cross-chain-security-reinforcement-solution-86b8c9abecbc), and LayerZero's [May 2026 update](https://layerzero.network/blog/an-overdue-apology). |
+| The model is built from four bridges that all delegate verification to an attestation layer; light-client and validity-proof bridges are only sketched in the FAQ. | Circuit soundness, trusted setup and statement mismatch are absent from the register. | The companion article on [Zero-Knowledge Proof Failures in Cross-Chain Bridges]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/) for incidents to turn into register entries. |
+| Owners are left unassigned in the register because the model is generic. | A real application cannot accept T-13 or any other risk without a named owner. | Assign owners when applying the model to a specific bridge. |
+| Poly Network 2023 has no published account of what was realised or where the funds went. | Attacker-economics reasoning, and the liquidity argument against notional value, rest on that gap. | [The Poly Network Exploit Analysis](https://polynetwork.medium.com/the-poly-network-exploit-analysis-b0a77aff6078) and on-chain tracing of the attacker addresses. |
+| The Aave rsETH post-mortem is cited as an X post, and the CCIP contracts at 2.0.0 without a pinned commit. | Both can change or disappear; the CCIP rate-limiter and verifier behaviour can differ between releases. | [Aave's post-mortem](https://x.com/aave/status/2060901386611499378) and [smartcontractkit/chainlink-ccip](https://github.com/smartcontractkit/chainlink-ccip) at the 2.0.0 tag. |
+| The "What you need to know first" bullets (bridge styles, signing sets, configurable verifiers, proxies, the mempool, RPC failover, fee-on-transfer tokens) are general background with no cited source. | A mistake there would mislead the reader before the model starts. | Check each bullet against the linked site articles and the protocols' own documentation. |
+
 ## References
 
 ### Incident sources
@@ -443,10 +498,10 @@ Given that the observed losses came from integrity failures and not from livenes
 
 ### Related articles
 
-- [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes](https://rya-sge.github.io/access-denied/2026/07/31/cross-chain-bridge-hacks/)
-- [Zero-Knowledge Proof Failures in Cross-Chain Bridges](https://rya-sge.github.io/access-denied/2026/06/19/zkp-cross-chain-bridge-hacks/)
-- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson](https://rya-sge.github.io/access-denied/2026/11/16/layerzero-v2-architecture/)
-- [Chainlink CCIP — from DONs to Cross-Chain Verifiers](https://rya-sge.github.io/access-denied/2026/11/16/chainlink-ccip-architecture/)
+- [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
+- [Zero-Knowledge Proof Failures in Cross-Chain Bridges]({{site.url_complet}}/2026/06/19/zkp-cross-chain-bridge-hacks/)
+- [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)
+- [Chainlink CCIP — from DONs to Cross-Chain Verifiers]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/)
 - [Across Protocol - How an Intent Bridge Settles Through UMA]({{site.url_complet}}/2026/11/23/across-protocol-intent-bridge/)
 - [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)
 - [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)

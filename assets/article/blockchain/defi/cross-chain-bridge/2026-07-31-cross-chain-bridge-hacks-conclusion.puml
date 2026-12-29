@@ -1,0 +1,41 @@
+@startuml
+title Five failure domains, one review scope, and the controls that bound the loss
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor #FDEEEE
+skinparam componentBorderColor #B54A4A
+skinparam packageBackgroundColor #FFFFFF
+skinparam packageBorderColor #B54A4A
+skinparam arrowColor #B54A4A
+left to right direction
+
+package "Found by reading the contract source" {
+  [Verification logic\n(4 of the 10 incidents)] as V
+}
+
+package "Outside the repository, still inside the trust boundary" {
+  [Key custody and the people around it] as K
+  [Software supply chain\n(binaries the signers run)] as S
+  [Deployment and upgrade procedure] as D
+  [Data the attestation layer reads\n(RPC infrastructure)] as R
+}
+
+[Assets leave the escrow\non the target chain] as F
+
+package "Mitigations that do not depend on the attack" {
+  [Value caps] as C1
+  [Daily limits] as C2
+  [Delay before assets can be claimed] as C3
+  [Continuous reconciliation between chains] as C4
+}
+
+V --> F : forged proof
+K --> F : stolen key
+S --> F : backdoored build
+D --> F : threshold left at zero
+R --> F : poisoned view
+F --> C1 : loss bounded by
+F --> C2
+F --> C3
+F --> C4
+@enduml

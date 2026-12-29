@@ -2,13 +2,13 @@
 layout: post
 title: "Firmware Supply Chain - Reproducible Builds and Code Signing"
 date:   2026-07-31
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security blockchain
 tags: firmware security reproducible-build code-signing coldcard
 series: firmware-security
-description: A signed firmware binary proves who built it, not what it was built from. How reproducible builds, deterministic toolchains and on-device signature checks close that gap, using the COLDCARD firmware as a worked example.
+description: A signed firmware binary proves who built it, not what it was built from. How reproducible builds and on-device checks close that gap, shown on COLDCARD.
 image: /assets/article/blockchain/wallet/coldcard/2026-07-31-firmware-reproducible-builds-mindmap.png
 isMath: false
 ---
@@ -26,6 +26,19 @@ then follows the chain onto the device to see which links a rebuild cannot cover
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+------
+
+## What you need to know first
+
+The article assumes a few build-system and embedded-security mechanisms; each bullet says what it is and where the article relies on it.
+
+- **Secure boot.** A device's first-stage code, the bootloader, holds a public key and checks the signature of the next stage before running it. Everything the article says about the device side builds on that check.
+- **Secure element.** A separate chip that stores secrets and releases or updates them only when the main processor proves something, such as knowledge of the PIN. The COLDCARD uses one to hold the world checksum; [COLDCARD Firmware - Architecture and Security Model]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/) describes its role.
+- **One-time-programmable memory.** On the STM32 microcontroller, OTP bytes can be written once and never erased, which makes them suitable for monotonic state such as a version high-water mark; [STM32 Memory Protection in Practice]({{site.url_complet}}/2026/07/31/stm32-memory-protection-firmware-security/) covers the chip's protection features.
+- **Container image tags and digests.** A container image can be named by a tag, such as `alpine:3.16.0`, which the registry can later point at different content, or by a digest, the hash of the image content, which cannot change. The difference matters in the section on residual trust.
+- **Git submodules.** A submodule records one exact commit of another repository inside the parent repository; `git submodule status` prints a prefix character when the checked-out commit differs from the recorded one. The `submods-match` check relies on that prefix.
+- **Makefile prerequisites.** A make target runs only after every target listed as its prerequisite has succeeded, so a failing prerequisite stops the build. That is how `repro` enforces a clean tree.
 
 ------
 
@@ -74,7 +87,7 @@ in a way that is worth reading as a checklist.
 
 ## The build, made deterministic
 
-![What each link in the chain proves]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/repro-trust-chain-concept.png)
+![Trust chain: the git tag feeds make repro, the published DFU is split and checked by signit, the hexdump diff ties them, then the device checks the header signature, world checksum, OTP timestamps and bootloader self-hash]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/repro-trust-chain-concept.png)
 
 ### Pinned inputs
 
@@ -129,7 +142,7 @@ with the source.
 
 ### Running it
 
-![make repro workflow]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/repro-build-workflow.png)
+![Activity flow of make repro: check submodules and a clean tree, build the container, clone locally, fetch the published DFU if needed, build and sign with key 0, then compare]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/repro-build-workflow.png)
 
 ```bash
 git clone https://github.com/Coldcard/firmware.git
@@ -259,13 +272,19 @@ What remains outside the mechanism should be stated rather than implied. The boo
 measured in place instead of rebuilt, the hash list is signed by the same party that ships the
 binaries, and hardware authenticity is a separate problem with separate controls.
 
-![Firmware supply chain mindmap]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-firmware-reproducible-builds-mindmap.png)
+The diagram summarises the argument: four bookkeeping rules make the byte-for-byte diff possible, the diff turns the vendor's claim into a check anyone can run, and three parts of the chain stay outside it.
+
+![Summary diagram: pinning the toolchain, refusing dirty trees, removing clock reads and excluding only unmatched bytes enable a byte-for-byte diff; the bootloader, the hash list and hardware stay outside]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-firmware-reproducible-builds-conclusion.png)
+
+![Mindmap of the firmware supply chain covering the signature gap, determinism, the containerised build, the comparison, device-side checks and residual trust]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-firmware-reproducible-builds-mindmap.png)
 
 ------
 
 ## Annex
 
 ### Key Terms
+
+The table defines the build and device terms the article uses, from the general idea of a reproducible build to COLDCARD's own header, keys and checks.
 
 | Term | Definition |
 |------|------------|
@@ -288,6 +307,8 @@ For a firmware project intending to be independently verifiable.
 
 #### Determinism of the build
 
+These checks remove the hidden inputs listed in "What breaks determinism".
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The toolchain is pinned to a specific container image or digest, not to a floating tag. | A compiler update changes the output and every verification fails, training users to ignore mismatches. |
@@ -298,6 +319,8 @@ For a firmware project intending to be independently verifiable.
 
 #### Comparison procedure
 
+These checks keep the comparison from hiding a difference or comparing the wrong file.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Only bytes that provably cannot match (the signature itself) are excluded from the diff. | A generous exclusion mask hides real differences. |
@@ -306,6 +329,8 @@ For a firmware project intending to be independently verifiable.
 | ☐ | The published artefact is fetched by exact filename from a signed manifest. | A substituted "published" binary would be compared against itself. |
 
 #### Device-side verification
+
+These checks cover what a rebuild cannot: whether the device runs, and keeps running, a signed and current image.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -328,7 +353,7 @@ offset range rather than one derived from the file. The published image's signat
 verified in its own right, which is what links the vendor's key to the content that was just
 shown to match.
 
-**Q: Why pin the compiler? The source is the same either way.**
+**Q: Why pin the compiler when the source does not change?**
 
 Different compiler versions make different optimisation choices, lay out code differently, and
 emit different debug metadata, all from identical source. Without pinning, a mismatch tells you
@@ -376,6 +401,23 @@ controls are worth treating as separate questions rather than as details.
 
 ------
 
+## Gaps
+
+The points below are left open by the sources the article reads, or rest on background it brings in without a citation.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The `TRIM_SIG` pattern quoted in "Comparing the result" replaces the hexdump lines at offsets `0x3f80` to `0x3ff0`, which is 128 bytes, the full firmware header (`FW_HEADER_OFFSET` is `0x4000` minus the 128-byte header size), while the text, the build workflow diagram and the mindmap ("64 sig bytes elided") say only the 64 signature bytes are elided. | If the whole header is masked, the timestamp, version and other header fields are not covered by the diff and rest on `signit check` alone, which weakens "exclude only the bytes that cannot match". | Checked at commit `3238f6fd` (2026-07-31, accessed 2026-12-29): `check-repro` in [`stm32/shared.mk`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/shared.mk) masks the lines `^00003f[89abcdef]0`, and [`stm32/sigheader.h`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/sigheader.h) sets `FW_HEADER_SIZE 128` and `FW_HEADER_OFFSET (0x4000-FW_HEADER_SIZE)`, with `signature[64]` as the header's last field. The masked range is the whole header. |
+| The links to the build files point at the `master` branch, not at the analyzed commit `3238f6fd`. | Line-level claims (the `repro` prerequisites, the `make_filetime.py` test, the header fields) can stop matching as the branch moves. | Re-point each link to the [tree at the analyzed commit](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb). |
+| The article recommends pinning the build image by digest but does not say what `dockerfile.build` does. Checked: its `FROM` line is `FROM alpine:3.16.0`, the tag alone, with no digest. | A tag can be re-pointed by the registry, so the rebuild may not use the toolchain the release used. | The `FROM` line of [`stm32/dockerfile.build`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/dockerfile.build) at commit `3238f6fd` (2026-07-31, accessed 2026-12-29). |
+| How a verifier obtains and authenticates the PGP key that signs `signatures.txt` is not described. | The hash list protects the download only if the key was fetched over a channel the vendor alone does not control. | [Coinkite's supply-chain post](https://blog.coinkite.com/supply-chain-trust-minimized/) and the release instructions in [`docs/notes-on-repro.md`](https://github.com/Coldcard/firmware/blob/master/docs/notes-on-repro.md). |
+| The bootloader self-hash is to be compared "against a hash computed from the source tree", but the article does not say whether the bootloader build is itself reproducible or where that expected hash comes from. | Without a trustworthy expected value, the callgate measurement proves only that the bootloader did not change since some earlier answer. | The bootloader build notes in the [Coldcard/firmware repository](https://github.com/Coldcard/firmware) and the callgate code at the analyzed commit. |
+| The world-checksum coverage (roughly 1.59 MB over firmware, bootloader, OTP, option bytes, system ROM and serial) is stated without a source file. | The claim that it detects any modification of the running device depends on the exact regions hashed. | The world-checksum function in the bootloader source, and the [COLDCARD firmware article]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/) that describes it. |
+| The walkthrough builds one model with `MK-Makefile`; the Q model is mentioned only by its makefile name. | The trim range, the DFU layout or the key table may differ on the Q. | `Q1-Makefile` and the Q entries in `releases/signatures.txt` in the [Coldcard/firmware repository](https://github.com/Coldcard/firmware). |
+| The "What you need to know first" bullets (secure boot, secure element, OTP memory, image tags and digests, submodule status prefixes, make prerequisites) are general background with no cited source. | A mistake there would mislead the reader before the COLDCARD specifics start. | Check each bullet against the linked articles, the [Reproducible Builds project](https://reproducible-builds.org/) documentation and the git and Docker manuals. |
+
+------
+
 ## References
 
 ### Analyzed source
@@ -398,7 +440,7 @@ controls are worth treating as separate questions rather than as details.
 - [`SOURCE_DATE_EPOCH` specification](https://reproducible-builds.org/docs/source-date-epoch/)
 - [Coinkite: supply chain trust minimisation](https://blog.coinkite.com/supply-chain-trust-minimized/)
 
-### Related articles on this site
+### Related articles
 
 - [COLDCARD Firmware - Architecture and Security Model]({{site.url_complet}}/2026/07/31/coldcard-firmware-security/)
 - [STM32 Memory Protection in Practice]({{site.url_complet}}/2026/07/31/stm32-memory-protection-firmware-security/)

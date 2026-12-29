@@ -1,0 +1,42 @@
+@startuml
+title camt: ninety-nine messages, three shared ideas
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #E4F1F5
+  BorderColor #2C7A8C
+}
+skinparam package {
+  BackgroundColor #F2F8FA
+  BorderColor #2C7A8C
+}
+skinparam ArrowColor #2C7A8C
+
+package "Account reporting: nested statements" {
+  rectangle "camt.052 intraday report\nthrough the day\nreplaces MT941 / MT942" as R052
+  rectangle "camt.054 debit / credit notification\nas entries post\nreplaces MT900 / MT910" as R054
+  rectangle "camt.053 statement\nafter the books close\nreplaces MT940 / MT950" as R053
+}
+
+package "Exceptions: request and resolution" {
+  rectangle "camt.055 customer\ncancellation request" as CUS
+  rectangle "camt.056 interbank\ncancellation request (recall)" as CAN
+  rectangle "camt.110 / camt.111\nenquiry, when needed" as INV
+  rectangle "camt.029\nresolution of investigation" as RES
+}
+
+package "Infrastructure administration: verbs on objects" {
+  rectangle "Get\ne.g. camt.003 GetAccount" as GET
+  rectangle "Return\ne.g. camt.004 ReturnAccount" as RET
+  rectangle "Modify / Delete / Create\naccounts, limits, members,\nreservations, standing orders" as MOD
+}
+
+R052 -[hidden]down-> R054
+R054 -[hidden]down-> R053
+CUS -down-> CAN : bank recalls\nfrom the other bank
+CAN -down-> RES : direct answer
+CAN -down-> INV : escalate
+INV -down-> RES
+GET -down-> RET : query
+RET -down-> MOD : then change
+@enduml

@@ -1,0 +1,49 @@
+@startuml
+title COLDCARD: what guards the seed, what proves the firmware, what stays open
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam package {
+  BackgroundColor #FFFFFF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+
+package "Releasing the seed" {
+  rectangle "MicroPython wallet\n(replaceable code)" as PY
+  rectangle "Callgate\nnarrow, range-checked" as CG
+  rectangle "Bootloader behind the firewall\nSE1 stretching (about 4 s per login),\nbricks after 13 failures" as BL
+  rectangle "Seed key from three shares\nSE1 (Microchip), SE2 (Maxim),\nreplaceable MCU key" as KEY
+  rectangle "Fast Wipe\none local flash write,\nno bus traffic" as FW
+}
+
+package "Proving what runs" {
+  rectangle "Reproducible build\nbinary tied to source" as REPRO
+  rectangle "Signed header\nsix trusted keys,\nkey 0 always warns" as SIG
+  rectangle "OTP timestamps\nrefuse older images" as OTP
+  rectangle "World checksum in SE1\ndrives the green light" as WC
+  rectangle "Checksum written before erase:\nrecovery only finishes that install" as UPG
+}
+
+package "Documented limits" {
+  rectangle "Bus traffic analysis\nreveals a duress login" as TA
+  rectangle "Temporary seeds\nbypass the secure elements" as TS
+  rectangle "Finite MCU key\nand trick PIN slots" as SLOTS
+  rectangle "5.6.0: software PRNG linked\nin place of the hardware RNG" as RNG
+}
+
+PY -down-> CG
+CG -down-> BL
+BL -down-> KEY : correct PIN
+KEY -right-> FW : MCU share destroyed
+REPRO -down-> SIG
+SIG -down-> OTP
+OTP -down-> WC
+WC -down-> UPG
+TA -[hidden]down-> TS
+TS -[hidden]down-> SLOTS
+SLOTS -[hidden]down-> RNG
+@enduml

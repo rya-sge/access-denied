@@ -1,0 +1,32 @@
+@startuml
+title Four questions place a paper in the family tree
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+left to right direction
+
+rectangle "A paper\nin the library" as P
+
+rectangle "Front end (F4 to F6)\nR1CS, QAP or AIR" as FE
+rectangle "Engine (F1 to F3)\nSchwartz-Zippel, low-degree extension,\nsum-check" as EN
+rectangle "Back end (F7 to F12)\npairings, discrete-log commitments\nor hash-based commitments" as BE
+rectangle "Setup spectrum\nper-circuit, universal, updatable\nor transparent" as SE
+rectangle "Composition (F13 to F15)\nFiat-Shamir, guarantees, recursion" as CO
+
+rectangle "Place in the family tree;\nthe rest of the paper is the details\nof one route" as R
+
+P --> FE : 1. which arithmetisation?
+P --> EN : 2. which information-theoretic\nprotocol underneath?
+P --> BE : 3. which commitment scheme?
+P --> SE : 4. what does the setup require?
+BE --> SE : determines
+P --> CO : how the pieces are bolted\ntogether, what is guaranteed
+FE --> R
+EN --> R
+BE --> R
+SE --> R
+@enduml

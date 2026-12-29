@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Acceptor-to-Acquirer Card Transactions — The caaa Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 cards caaa pos acquirer acceptance
 series: iso20022
 series_order: 15
-description: How ISO 20022 models the merchant-terminal-to-acquirer leg of a card payment through the caaa business area, covering authorisation, completion, cancellation, reconciliation, currency conversion, and batch transfer.
+description: "How the ISO 20022 caaa message set carries a card payment from the merchant terminal to the acquirer: authorisation, completion, cancellation, reconciliation."
 image: /assets/article/finance/iso20022-acceptor-to-acquirer-caaa.png
 isMath: false
 ---
@@ -22,11 +22,22 @@ When you pay by card in a shop, the terminal has to ask someone whether the paym
 
 [TOC]
 
+## What you need to know first
+
+The article assumes you know what a card payment and an ISO 20022 message are; the points below are the mechanisms it uses without developing them.
+
+- **Four-corner card model.** A card payment involves four parties: the cardholder, the merchant (the acceptor), the merchant's acquirer and the cardholder's issuer, with the card scheme's network between the two banks. Each leg between them is a separate message exchange, and `caaa` is the merchant-to-acquirer one.
+- **ISO 20022 message identifiers.** A message is named `area.number.variant.version`, so `caaa.001` is message 1 of the `caaa` business area and the full identifier adds the variant and version. The [overview of the standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/) explains the scheme and the business areas.
+- **ISO 8583.** The older card-message standard, built from numbered message types and data fields, that terminals, acquirers and issuers have long exchanged. The article positions `caaa` as its ISO 20022 successor on the acquiring side.
+- **Authorisation, capture and settlement.** Authorisation asks the issuer to approve and reserve an amount; capture records the amount charged, which can differ; settlement moves the money between the banks later. The completion, batch and reconciliation messages belong to the last two steps.
+- **nexo standards.** An industry body that publishes card-acceptance protocols, among them an acquirer protocol and a retailer protocol, built on ISO 20022 message definitions. The article traces `caaa` back to the nexo acquirer protocol.
+- **Protected data and MACs.** Card messages cross networks that cannot be trusted with card data, so the card areas carry sensitive fields in encrypted form and add a message authentication code computed with keys loaded out of band. The article calls this the card family's protected envelope.
+
 ## What caaa covers
 
 `caaa` carries the leg between the **acceptor**, the merchant's point of interaction (POI) or terminal, and the **acquirer** that authorises and settles the merchant's card transactions. In the four-corner card model, this is the merchant-side link: the acceptor asks the acquirer to approve a payment, and the acquirer forwards to the issuer over its own rails.
 
-![Where caaa sits: acceptor to acquirer]({{site.url_complet}}/assets/article/finance/caaa-poi-acquirer-concept.png)
+![The cardholder presents a card to the POI, which sends caaa authorisation and completion to the acquirer, which reaches the issuer over cain; casp drives the POI from the till]({{site.url_complet}}/assets/article/finance/caaa-poi-acquirer-concept.png)
 
 It is the ISO 20022 successor, on the acquiring side, to the ISO 8583 messages that terminals have long used, and it grew out of the nexo acquirer protocol. It sits between two other card areas: the sale system drives the POI through `casp`, and the acquirer reaches the issuer through `cain`. `caaa` is the middle leg, from terminal to acquirer.
 
@@ -54,7 +65,7 @@ The **authorisation** pair is the real-time approval a cardholder waits for. The
 
 The core messages trace an ordinary card payment at a merchant.
 
-![A card acceptance transaction]({{site.url_complet}}/assets/article/finance/caaa-transaction-workflow.png)
+![Sequence between POI and acquirer: caaa.001 and 002 authorisation, caaa.003 and 004 completion, optional caaa.005 and 006 cancellation, then caaa.009 and 010 reconciliation at end of day]({{site.url_complet}}/assets/article/finance/caaa-transaction-workflow.png)
 
 **Authorisation.** The acceptor asks the acquirer to approve the payment with a `caaa.001` **AcceptorAuthorisationRequest**, and the acquirer approves or declines in a `caaa.002` **AcceptorAuthorisationResponse**. This reserves the funds; the cardholder sees "approved".
 
@@ -68,11 +79,17 @@ The `caaa` business area standardises the merchant-terminal-to-acquirer conversa
 
 Read alongside the ATM protocol `catp` that mirrors it for cash machines, `caaa` is where a shop terminal requests approval of a card payment, which the acquirer obtains from the issuer over `cain`.
 
-![Mindmap summarising the ISO 20022 caaa acceptor-to-acquirer area]({{site.url_complet}}/assets/article/finance/iso20022-acceptor-to-acquirer-caaa.png)
+The diagram summarises where `caaa` sits in the chain from till to issuer and what its message groups do; the mindmap after it lists the same groups.
+
+![caaa is the POI-to-acquirer leg between casp at the till and cain to the issuer, and its 27 paired messages authorise, complete, cancel, reconcile and batch, convert currency and run diagnostics]({{site.url_complet}}/assets/article/finance/2026-07-17-iso20022-acceptor-to-acquirer-caaa-conclusion.png)
+
+![Mindmap of the ISO 20022 caaa area covering its role, authorisation, completion, cancellation, reconciliation and batch, currency conversion and the other message pairs]({{site.url_complet}}/assets/article/finance/iso20022-acceptor-to-acquirer-caaa.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the parties, the message groups and the acronyms the article uses.
 
 | Term | Definition |
 |------|------------|
@@ -117,10 +134,29 @@ Dynamic currency conversion is the option, offered at the point of sale, to let 
 
 They are counterparts for different acceptance devices. `catp` is the ATM protocol, carrying withdrawals, deposits, and related operations between a cash machine and its host. `caaa` is the point-of-sale protocol, carrying purchases, completions, and reconciliations between a merchant terminal and its acquirer. Both are card-acceptance transaction areas on the same protected envelope, but one serves ATMs and the other serves merchant terminals, reflecting the different operations each device performs.
 
+## Gaps
+
+The points below are left open by the article's sources or rest on background added without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article names no message version. On 2026-12-29 the catalogue listed the twenty-seven messages at versions from `caaa.026.001.03` to `caaa.001.001.15`, all submitted by nexo. | Groups and message content can change between versions, and an integrator needs the exact identifier. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), undated, accessed 2026-12-29. |
+| The grouping and purpose of `caaa.005` to `caaa.027` are given in one line each, without the message names. The catalogue names them: `caaa.005` / `caaa.006` AcceptorCancellationRequest / Response and `caaa.007` / `caaa.008` AcceptorCancellationAdvice / AdviceResponse, both for a completed transaction not yet cleared; `caaa.011` / `caaa.012` AcceptorBatchTransfer / Response; `caaa.016` to `caaa.019` AcceptorCurrencyConversionRequest, Response, Advice and AdviceResponse; `caaa.020` / `caaa.021` TransactionAdvice / Response; `caaa.022` / `caaa.023` AcceptorNonFinancialRequest / Response; `caaa.024` / `caaa.025` AcceptorTransactionLogReportRequest / Response; `caaa.026` AcceptorToAcquirerBatchFileExchange and `caaa.027` AcquirerToAcceptorBatchFileExchange. What a non-financial operation covers is still not described. | A reader cannot tell from the article which message does what. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), [AcceptorCancellationRequestV15](https://www.iso20022.org/standardsrepository/type/AcceptorCancellationRequestV15) and [AcceptorCancellationAdviceV15](https://www.iso20022.org/standardsrepository/type/AcceptorCancellationAdviceV15), undated, accessed 2026-12-29. |
+| The Conclusion and the FAQ say every message travels on "the card family's protected envelope", but the body only says each message opens with the card family's header. `caaa.001.001.15` has a header of its own type (`Header70`, not the `Header72` of the acquirer-to-issuer messages), the authorisation request block and an optional security trailer holding a MAC; where card data is encrypted inside the request block is not described. | The security of the leg (encryption of card data, message authentication, key management) is asserted, not described. | ISO 20022 Registration Authority, [AcceptorAuthorisationRequestV15](https://www.iso20022.org/standardsrepository/type/AcceptorAuthorisationRequestV15), undated, accessed 2026-12-29. |
+| The origin in the nexo acquirer protocol is stated without naming the nexo document or its version. The catalogue names nexo as the submitting organisation of all twenty-seven messages, and nexo lists a "nexo Acquirer Protocol" among its ISO 20022 protocols, but the version mapping is not given. | The link between the nexo specification and the ISO 20022 messages is the article's main historical claim. | The acquirer protocol pages of the [nexo standards site](https://www.nexo-standards.org/) (undated, accessed 2026-12-29); the specification itself needs an implementer account. |
+| The article calls `caaa` the acquiring-side successor to ISO 8583 but gives no source on how far terminals and acquirers have adopted it. | "Successor" can be read as "has replaced", which is a claim about deployment, not about the standard. | Look for adoption figures from nexo or the payment schemes; none of the cited references gives them. |
+| Two references, the ISO 20022 payments page and the SWIFT page for financial institutions, are general pages that no sentence of the article points to. | The article's card-specific claims rest mainly on the catalogue, and the other two links add little for a reader checking them. | Replace or supplement them with the `caaa` message definition report and the nexo acquirer protocol, once found. |
+| The prerequisites (four-corner model, message identifiers, ISO 8583, authorisation versus capture and settlement, the nexo standards body, protected data and MACs in card messages) were added from general knowledge in a later revision. | Background stated without a source must still be correct. | Verify them against the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1) and the [nexo standards site](https://www.nexo-standards.org/). |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
+- ISO 20022 Registration Authority, [AcceptorAuthorisationRequestV15](https://www.iso20022.org/standardsrepository/type/AcceptorAuthorisationRequestV15), message definition `caaa.001.001.15`, undated, accessed 2026-12-29
 - [ISO 20022 card and payment messages](https://www.iso20022.org/payments)
 - [nexo standards — acquirer protocol](https://www.nexo-standards.org/)
 - [SWIFT — ISO 20022 for financial institutions](https://www.swift.com/standards/iso-20022)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [PCI PTS POI v7.0 — Securing the Payment Terminal at the Point of Interaction]({{site.url_complet}}/2026/07/20/pci-pts-poi-security-requirements-v7/)

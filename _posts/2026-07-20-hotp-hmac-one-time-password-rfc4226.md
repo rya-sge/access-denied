@@ -2,12 +2,12 @@
 layout: post
 title: "HOTP - An HMAC-Based One-Time Password Algorithm (RFC 4226)"
 date:   2026-07-20
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography security rfc
 tags: cryptography hotp otp hmac two-factor-authentication rfc4226 oath totp
-description: How HOTP (RFC 4226) turns a shared secret and a counter into a 6-digit one-time password using HMAC-SHA-1 and dynamic truncation, with its security analysis, validation rules, and link to TOTP.
+description: How HOTP (RFC 4226) turns a shared secret and a counter into a six-digit one-time password with HMAC-SHA-1 and dynamic truncation, and why throttling matters.
 image: /assets/article/cryptographie/hotp/2026-07-20-hotp-hmac-one-time-password-rfc4226.png
 isMath: true
 ---
@@ -17,6 +17,17 @@ HOTP is the algorithm behind the six-digit codes that hardware tokens and authen
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what a hash function and a password are; the six concepts below are used without being derived.
+
+- **Message authentication code (MAC) and HMAC.** A MAC is a short tag computed from a secret key and a message, which only a holder of the key can produce. HMAC, described in the site's [HMAC article]({{site.url_complet}}/2024/11/27/hmac/), builds a MAC from a hash function; HOTP feeds it the counter as the message.
+- **Pseudorandom function (PRF).** A keyed function whose outputs, under a key the attacker does not know, cannot be told apart from those of a random function in practice. The HOTP proof first analyses a random function, then transfers the result to HMAC-SHA-1 under this assumption.
+- **Collision resistance.** A hash function is collision-resistant when finding two inputs with the same output is infeasible. The 2005 SHA-1 results attacked this property of the bare hash, and the security section explains why HMAC does not depend on it.
+- **Birthday bound.** Among $$p$$ random $$n$$-bit values, the chance that two coincide is at most about $$p^{2}/2^{n}$$. This is the third term of the HOTP security bound.
+- **Bias of a modular reduction.** Reducing a uniform integer below $$N$$ modulo $$m$$ gives a uniform result only when $$m$$ divides $$N$$; otherwise each of the $$r = N \bmod m$$ smallest residues has one more preimage than the other residues. This is where the small bias of the six-digit code comes from.
+- **Big-endian byte order.** A multi-byte integer is written with its most significant byte first. HOTP reads the counter and the four-byte window of the MAC this way.
 
 ## Why a One-Time Password
 
@@ -38,8 +49,8 @@ $$
 
 The two inputs are the shared secret and the counter.
 
-- **$$K$$ — the shared secret.** A symmetric key known only to the token and the validation server. Each token holds a distinct key. The specification requires at least 128 bits and recommends 160 bits, matching the SHA-1 output width.
-- **$$C$$ — the counter.** An 8-byte value, the moving factor, that must stay synchronized between the token, which generates the codes, and the server, which validates them. Key, counter, and any data are processed high-order byte first, and the generated values are treated as big-endian.
+- **$$K$$, the shared secret.** A symmetric key known only to the token and the validation server. Each token holds a distinct key. The specification requires at least 128 bits and recommends 160 bits, matching the SHA-1 output width.
+- **$$C$$, the counter.** An 8-byte value, the moving factor, that must stay synchronized between the token, which generates the codes, and the server, which validates them. Key, counter, and any data are processed high-order byte first, and the generated values are treated as big-endian.
 
 HMAC-SHA-1 returns a 160-bit (20-byte) string. That is far too long to read off a small display and type into a login form, so HOTP truncates it down to a short number. The interesting part of the algorithm is *how* it truncates.
 
@@ -102,12 +113,12 @@ These ten values are the canonical HOTP test vectors. Authenticator apps run the
 
 The construction was not chosen arbitrarily. Six requirements (R1 to R6) drove the design, and each explains a specific decision.
 
-- **R1 — sequence-based.** The algorithm must use a counter, so it can be embedded in high-volume devices such as Java smart cards, USB dongles, and SIM cards.
-- **R2 — economical.** It should be cheap to implement in hardware, minimizing demands on battery, buttons, computation, and display size.
-- **R3 — no numeric input required.** It must work on tokens that have no keypad, though it may also run on richer devices with a secure PIN-pad.
-- **R4 — easy to read and type.** The displayed value must be short. HOTP values must be at least 6 digits and preferably numeric only, so they can be entered on a phone.
-- **R5 — resynchronization.** There must be a user-friendly way to resynchronize the counter, because token and server counters can drift apart.
-- **R6 — strong shared secret.** The key must be at least 128 bits, with 160 bits recommended.
+- **R1: sequence-based.** The algorithm must use a counter, so it can be embedded in high-volume devices such as Java smart cards, USB dongles, and SIM cards.
+- **R2: economical.** It should be cheap to implement in hardware, minimizing demands on battery, buttons, computation, and display size.
+- **R3: no numeric input required.** It must work on tokens that have no keypad, though it may also run on richer devices with a secure PIN-pad.
+- **R4: easy to read and type.** The displayed value must be short. HOTP values must be at least 6 digits and preferably numeric only, so they can be entered on a phone.
+- **R5: resynchronization.** There must be a user-friendly way to resynchronize the counter, because token and server counters can drift apart.
+- **R6: strong shared secret.** The key must be at least 128 bits, with 160 bits recommended.
 
 Requirements R4 and R6 pull in opposite directions: R6 wants a wide secret and a wide MAC, while R4 forces a short output. Dynamic truncation is the compromise that keeps the internal computation full-width while exposing only a short code, and the security analysis exists to prove that this compromise is safe.
 
@@ -223,11 +234,17 @@ RFC 4226 specifies HOTP by composing HMAC-SHA-1 with dynamic truncation to conve
 
 Because guessing is the limiting factor, the security of a deployment rests on the server: a throttling parameter and a bounded look-ahead window limit how many of the million possible codes an attacker can try. The event-based counter makes the token cheap but creates the drift that the resynchronization rules manage. The same construction, run over a time-derived moving factor, became TOTP, which is how these codes reached everyday use.
 
+The diagram summarises the path from the shared secret to the code, the server controls that bound guessing, and the two consequences of the counter design.
+
+![Flow from secret and counter through HMAC-SHA-1, dynamic truncation and mod 10^6 to the code, then to throttling and the look-ahead window, with drift and TOTP as offshoots]({{site.url_complet}}/assets/article/cryptographie/hotp/hotp-conclusion-summary.png)
+
 ![HOTP RFC 4226 mindmap covering construction, validation, security analysis, and extensions]({{site.url_complet}}/assets/article/cryptographie/hotp/2026-07-20-hotp-hmac-one-time-password-rfc4226.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the building blocks to the parameters a server sets.
 
 | Term | Definition |
 |------|------------|
@@ -274,6 +291,23 @@ TOTP (RFC 6238) is HOTP with the counter replaced by a time-derived value: the m
 
 The truncation and the security reasoning are the same. Two things differ besides the moving factor: TOTP may also use HMAC-SHA-256 or HMAC-SHA-512, and RFC 6238 publishes its own test vectors (Appendix B, 8-digit codes for each of the three hash functions), so a TOTP implementation should be checked against those, not only against the RFC 4226 HOTP vectors.
 
+## Gaps
+
+The table lists what this article and its sources leave open, for a reader who wants to rely on it or extend it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| RFC 4226 gives no numeric value for the throttling parameter $$T$$ or the look-ahead window $$s$$, only "as low as possible". | The success probability $$sv/10^{d}$$ depends on both, so a deployment has to choose them itself. | Sections 7.3 and 7.4 of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226), and the defaults of the validation server in use. |
+| The delay scheme in "Throttling and the Brute-Force Bound" waits $$T \cdot 2^{A}$$ seconds after failed attempt $$A$$, a delay that doubles at each failure. | RFC 4226 section 7.3 gives a linear delay of $$T \cdot A$$ seconds: with $$T = 5$$, the server waits 5 seconds after the first failure and 10 seconds after the second. The exponential form is the article's, not the RFC's, and it overstates how fast the RFC's delay grows. | Section 7.3 of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226) (December 2005, accessed 2026-12-29), "Throttling at the Server". |
+| The $$2^{-78}$$ figure for the last two terms of Theorem 1 is quoted without the assumptions behind it. | The RFC derives it for an adversary with running time at most $$2^{60}$$ that sees at most $$2^{40}$$ authentications, with $$sv \le 2^{40}$$; outside those bounds the figure does not hold. | Appendix A.5 of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226). |
+| The SHA-1 discussion covers only the collision results of 2005; later SHA-1 cryptanalysis is not discussed. | A practical collision on the full SHA-1 was announced in 2017; a reader may wonder whether such results change the HMAC-SHA-1 argument, and this article does not say. | Google Security Blog, [Announcing the first SHA1 collision](https://security.googleblog.com/2017/02/announcing-first-sha1-collision.html) (2017-02-23, accessed 2026-12-29), then the stated effect of later SHA-1 cryptanalysis on HMAC-SHA-1 (not read for this article). |
+| The PRF assumption on HMAC-SHA-1 is stated, not justified. | The whole security transfer from HOTP-IDEAL to HOTP rests on it, and the article does not say what result supports it. | [Bellare, Canetti, Krawczyk, CRYPTO '96](https://cseweb.ucsd.edu/~mihir/papers/kmd5.pdf), cited in the references but not summarised here. |
+| Deterministic generation is shown as $$K_{i} = \text{SHA-1}(\text{MK}, i)$$ without saying how $$\text{MK}$$ and $$i$$ are combined. | Two implementations that encode them differently derive different secrets; the RFC also describes a variant with several master keys that the article omits. | Section 7.5 of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226), "Deterministic Generation". |
+| "Every authenticator app in common use today runs the HOTP truncation" has no source. | Apps differ in the methods they offer, so the claim is a generalisation, not a measured fact. | The documentation of the main authenticator apps, and [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238) for the TOTP side. |
+| The article calls RFC 4226 "the standard" and says RFC 6238 "standardized" TOTP. | Both headers give the category as Informational, not Standards Track, and the RFC 4226 memo status says it does not specify an Internet standard. RFC 4226 itself speaks of "the standard algorithm" in Appendix E, so the word follows the source but overstates the documents' IETF status. | The headers of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226) (December 2005, accessed 2026-12-29) and [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238.txt) (May 2011, accessed 2026-12-29). |
+| How the composite shared secret combines the seed with a PIN is not given, and the three-pass bi-directional exchange is summarised in one sentence. | Neither RFC 4226 section 8 nor the article fixes the combining function, so two implementations may derive different $$K$$; section 9 lists the three passes (the user sends a first value OTP1, the server checks it and sends back a second value OTP2, the user checks OTP2 on the token) that the article does not show. | Sections 8 and 9 of [RFC 4226](https://datatracker.ietf.org/doc/html/rfc4226). |
+| The prerequisites recall MAC, PRF, collision resistance, the birthday bound and modular bias from general knowledge. | They frame the body and are not taken from the cited sources. | Any textbook treatment of MACs and PRFs; the [HMAC article]({{site.url_complet}}/2024/11/27/hmac/) on this site. |
+
 ## References
 
 - [RFC 4226 — HOTP: An HMAC-Based One-Time Password Algorithm](https://datatracker.ietf.org/doc/html/rfc4226)
@@ -287,3 +321,6 @@ The truncation and the security reasoning are the same. Two things differ beside
 ### Related articles
 
 - [HMAC - Hash-Based Message Authentication Code]({{site.url_complet}}/2024/11/27/hmac/)
+- [Four ATT&CK Techniques for Getting Into Accounts - Valid Accounts, Brute Force, Password Guessing and Password Spraying]({{site.url_complet}}/2026/09/09/mitre-attack-valid-accounts-brute-force/)
+- [Windows Advanced Authentication - Smartcards, Virtual Smartcards and Hello for Business]({{site.url_complet}}/2026/06/30/windows-advanced-authentication/)
+- [Security of Cryptocurrency Exchanges - Overview]({{site.url_complet}}/2025/11/06/crypto-exchange-security-overview/)

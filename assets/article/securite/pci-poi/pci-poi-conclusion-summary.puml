@@ -1,0 +1,46 @@
+@startuml
+title What a PCI PTS POI v7.0 Terminal Withholds
+left to right direction
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor #FDEEEE
+skinparam componentBorderColor #B54A4A
+skinparam rectangleBackgroundColor #FCF5F5
+skinparam rectangleBorderColor #B54A4A
+skinparam packageBackgroundColor #FFFFFF
+skinparam packageBorderColor #B54A4A
+skinparam ArrowColor #B54A4A
+
+component "POI terminal\ncaptures and encrypts\nthe PIN at the edge" as poi
+
+package "What it withholds" {
+  rectangle "PIN value\nfrom its own display (B3)" as w1
+  rectangle "Cleartext keys and account data\nfrom outside the perimeter (B13, B23)" as w2
+  rectangle "Trust from unsigned firmware\nand third-party code (B2, B2.3)" as w3
+  rectangle "Secrets from drilling, overlays\nand eavesdropping (A1, C1.2, A5/A7)" as w4
+}
+
+package "Where the four modules apply" {
+  rectangle "Module 1\nPIN pad silicon:\nphysical and logical" as m1
+  rectangle "Module 2\nintegration of\napproved components" as m2
+  rectangle "Module 3\ninterfaces and\nthe IP stack" as m3
+  rectangle "Module 4\nfactory floor and transit\nto initial key loading" as m4
+}
+
+component "Backend HSM\n(PCI PTS HSM)\nverifies the PIN at the centre" as hsm
+
+poi --> w1 : withholds
+poi --> w2 : withholds
+poi --> w3 : withholds
+poi --> w4 : withholds
+poi --> m1
+m1 --> m2
+m2 --> m3
+m3 --> m4
+poi --> hsm : encrypted PIN block
+
+note bottom of hsm
+  Shared principles: tamper response,
+  key separation, life-cycle custody
+end note
+@enduml

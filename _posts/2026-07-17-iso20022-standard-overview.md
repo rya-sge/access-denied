@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 — A Map of the Financial Messaging Standard"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 messaging payments securities cards standards
 series: iso20022
 series_order: 1
-description: An overview of ISO 20022 as a whole, tying together its methodology, message identifier, and Business Application Header with a map of its business areas across payments, securities, cards, trade finance, FX, regulatory, and reference data.
+description: "ISO 20022 as a whole: its methodology and dictionary, the four-part message identifier, the Business Application Header, and a map of its business areas."
 image: /assets/article/finance/iso20022-standard-overview.png
 isMath: false
 ---
@@ -22,11 +22,23 @@ ISO 20022 is the common language of modern financial messaging. It reaches from 
 
 [TOC]
 
+## What you need to know first
+
+The article assumes a reader who knows what a bank payment or a securities trade is, and uses the following concepts without explaining them.
+
+- **XML and XSD schemas.** An XML document nests named elements inside one another; an XSD schema declares which elements, types and repetitions a valid document may contain, so a parser can reject a document that does not conform. The article relies on this when it says every ISO 20022 message is validated against a published schema.
+- **SWIFT and its MT messages.** SWIFT operates a messaging network that banks use to exchange payment and securities instructions. Its legacy MT messages are numbered, fixed-format text types; the migration section describes how ISO 20022 replaces them.
+- **Correspondent banking.** A bank with no direct access to a foreign payment system holds an account with a correspondent bank that pays on its behalf, so a cross-border payment can pass through a chain of banks. CBPR+ is the ISO 20022 guideline for that traffic.
+- **Real-time gross settlement (RTGS).** A central-bank system that settles interbank payments one at a time, as they arrive, in central-bank money. T2, CHAPS and Fedwire, named in the migration section, are systems of this kind.
+- **Central counterparty and central securities depository.** A central counterparty, or CCP, places itself between the buyer and the seller of a cleared trade and manages the risk that one of them defaults; a central securities depository, or CSD, holds securities in book-entry form and settles their transfer. The securities part of the map follows a trade through both.
+- **Acquirer, issuer and card scheme.** In a card payment the acquirer is the merchant's bank, the issuer is the cardholder's bank, and the scheme runs the network between them. The card family's transaction areas carry the messages exchanged between these parties.
+- **Message authentication code (MAC).** A short value computed from a message and a secret key; a receiver holding the same key recomputes it to detect any change to the message. The card family's protected envelope carries one.
+
 ## What ISO 20022 is
 
 ISO 20022 is often called a message format, but it is more than that. It is three things at once.
 
-![The structure of ISO 20022]({{site.url_complet}}/assets/article/finance/iso20022-three-pillars-concept.png)
+![The methodology governs the central dictionary, whose concepts are assembled into a business message serialised in XML, JSON or ASN.1 and wrapped by the head.001 header]({{site.url_complet}}/assets/article/finance/iso20022-three-pillars-concept.png)
 
 - A **methodology**: a defined way of modelling a financial business process and deriving messages from that model.
 - A **central dictionary**: a repository of reusable business concepts, so that "clearing member", "settlement amount", or "creditor agent" mean the same thing and share the same structure wherever they appear.
@@ -59,6 +71,8 @@ The standard divides the financial world into business areas. The ones covered i
 
 ### Payments
 
+Two areas cover payments between banks and the reporting around them.
+
 | Area | Prefix | Companion article |
 |------|--------|-------------------|
 | Payments clearing and settlement | `pacs` | [The pacs message set]({{site.url_complet}}/2026/07/17/iso20022-payments-clearing-settlement-pacs/) |
@@ -67,6 +81,8 @@ The standard divides the financial world into business areas. The ones covered i
 `pacs` is the interbank engine that moves money between banks and the centre of the MT-to-MX migration; `camt` is the reporting, exception, and account-administration layer around it.
 
 ### Securities
+
+Five areas cover the post-trade life of a security, from clearing to corporate events.
 
 | Area | Prefix | Companion article |
 |------|--------|-------------------|
@@ -80,6 +96,8 @@ These trace a security through its post-trade life: cleared by a CCP in `secl`, 
 
 ### Trade finance and foreign exchange
 
+One area covers FX trades and three cover trade services.
+
 | Area | Prefix | Companion article |
 |------|--------|-------------------|
 | Foreign exchange trade | `fxtr` | [The fxtr message set]({{site.url_complet}}/2026/07/17/iso20022-fx-trade-fxtr/) |
@@ -90,6 +108,8 @@ These trace a security through its post-trade life: cleared by a CCP in `secl`, 
 `fxtr` confirms and matches FX trades; `tsrv` carries bank guarantees; `tsin` is the corporate-to-bank front end of supply chain finance; and `tsmt` modelled the Bank Payment Obligation.
 
 ### Cards
+
+Ten areas cover card traffic, from the transactions themselves to device management and reporting.
 
 | Area | Prefix | Companion article |
 |------|--------|-------------------|
@@ -114,6 +134,8 @@ The card family is the largest group:
 All share a protected, authenticated message envelope, because card traffic carries PINs and card data across untrusted networks.
 
 ### Regulatory and reference data
+
+Two areas serve the others: one reports to authorities, one holds the static data.
 
 | Area | Prefix | Companion article |
 |------|--------|-------------------|
@@ -141,11 +163,17 @@ The reason ISO 20022 matters now, and not just as a design, is the industry-wide
 
 ISO 20022 is a single standard with many faces. A shared methodology, dictionary, and syntax produce messages that are consistent across a financial world divided into business areas: payments in `pacs` and `camt`; the securities post-trade chain in `secl`, `colr`, `sese`, `semt`, and `seev`; trade finance and FX in `fxtr`, `tsrv`, `tsin`, and `tsmt`; the broad card family from ATMs to terminals to fraud reporting; and the regulatory and reference-data areas that report on and underpin the rest. A four-part identifier names each message and a Business Application Header routes it. The companion articles linked above go into each area in depth; this map is where they connect.
 
-![Mindmap of the ISO 20022 standard and its business areas]({{site.url_complet}}/assets/article/finance/iso20022-standard-overview.png)
+The diagram summarises how the shared model, the identifier and the header relate to the five groups of business areas.
+
+![A shared methodology, dictionary and syntax produce consistent messages, each named by a four-part identifier and routed by head.001, grouped into payments, securities, trade and FX, cards, and regulatory and reference data]({{site.url_complet}}/assets/article/finance/iso20022-standard-overview-conclusion.png)
+
+![Mindmap of ISO 20022 covering what the standard is, then its payments, securities, trade and FX, card, and regulatory and reference-data areas]({{site.url_complet}}/assets/article/finance/iso20022-standard-overview.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the map relies on, from the standard itself to the recurring patterns.
 
 | Term | Definition |
 |------|------------|
@@ -196,6 +224,21 @@ Because it changes the data that the world's payments run on. The SWIFT MT messa
 
 The gain is automation and clarity: structured remittance information, longer identifiers, and clearer party data that let systems reconcile and process payments without human interpretation. The migration is the reason ISO 20022 is a present concern and not just a design.
 
+## Gaps
+
+The article is a map built on the other articles of the series; the points below are not settled by the sources it cites.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The prerequisites are recalled from general knowledge. The RTGS, CCP and CSD bullets match the CPMI glossary, and T2, CHAPS and Fedwire are named as RTGS systems in the BAH FAQ; the XML, SWIFT MT, correspondent-banking, card-party and MAC bullets have no cited source. | A reader new to the field takes them as stated. | [CPMI glossary](https://www.bis.org/committees/cpmi/glossary) (BIS, entries updated 16 April 2012, accessed 2026-12-29) for the infrastructure terms; a payments textbook or scheme rulebook for the others. |
+| The example identifier `pacs.008.001.10` is not dated; on 2026-12-29 the catalogue lists `pacs.008.001.14` as the current version. | A reader may take version 10 as the current one. | The version list for `pacs.008` in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The claim that JSON and ASN.1 are defined syntaxes is not tied to a section of the standard, and the catalogue may not publish every message in each of them. | An implementer may look for a JSON schema that is not published. | The syntax rules on the [ISO 20022 official site](https://www.iso20022.org/) and the download formats in the catalogue. |
+| The FAQ states that most market infrastructures require the Business Application Header on every exchange, with no source. The ISO 20022 BAH FAQ says the opposite at the level of the standard: use of the BAH is optional, and each community agrees whether to use it. In May 2020 it listed EURO1, TARGET2, CHAPS, CHIPS, Fedwire, Payments Canada and SWIFT FINplus as expected to use it, which supports "many" infrastructures but not a count. | A reader may take the header for a rule of ISO 20022 itself. | ISO 20022 Technical Support Group, [ISO 20022 Business Application Header, Frequently Asked Questions](https://www.iso20022.org/sites/default/files/2020-10/BAH_FAQ_v11.pdf), questions 7 and 8 (2020-10-21, accessed 2026-12-29); the usage guidelines of T2 and CBPR+. |
+| The migration section names CBPR+, T2, CHAPS and Fedwire without dates or a source for CHAPS and Fedwire. | The state of each migration changes over time, and the article gives no point in time. | [SWIFT, ISO 20022 programme](https://www.swift.com/standards/iso-20022/iso-20022-programme), [ECB, TARGET Services](https://www.ecb.europa.eu/paym/target/consolidation/html/index.en.html), and the Bank of England and Federal Reserve pages on CHAPS and Fedwire (not cited in the article). |
+| The protected card envelope (encrypted fields and a MAC) is stated for the whole card family without naming the schema elements that carry it. | Whether every card message carries the same protection is a schema question. | The `catp` and `caaa` XSD schemas in the [message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The map covers only the areas with a companion article; `pain`, named in the FAQ, and other areas of the catalogue have none. | A reader may take the map for the whole catalogue. | The full list of business areas in the [message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The references carry no publication or access date. | A reader cannot tell when the pages said what the article reports. | Reopen each reference and record its date and the access date. |
+
 ## References
 
 - [ISO 20022 official site](https://www.iso20022.org/)
@@ -204,3 +247,8 @@ The gain is automation and clarity: structured remittance information, longer id
 - [SWIFT — ISO 20022 programme and MT to MX migration](https://www.swift.com/standards/iso-20022/iso-20022-programme)
 - [ECB — TARGET Services (T2) and ISO 20022](https://www.ecb.europa.eu/paym/target/consolidation/html/index.en.html)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [PCI PTS POI v7.0 — Securing the Payment Terminal at the Point of Interaction]({{site.url_complet}}/2026/07/20/pci-pts-poi-security-requirements-v7/)
+- [PCI PTS HSM v4.0 — How Payment Hardware Security Modules Are Evaluated]({{site.url_complet}}/2026/07/20/pci-pts-hsm-security-requirements-v4/)

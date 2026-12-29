@@ -1,0 +1,51 @@
+@startuml
+title SIP (RFC 3261): What the Protocol Does and What Protects It
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangleBackgroundColor #EAF6F0
+skinparam rectangleBorderColor #2E8B67
+skinparam componentBackgroundColor #FFFFFF
+skinparam componentBorderColor #2E8B67
+skinparam packageBackgroundColor #FFFFFF
+skinparam packageBorderColor #2E8B67
+skinparam ArrowColor #2E8B67
+
+package "SIP signaling: locate participants, manage the session's lifetime" as sip {
+  rectangle "Logical elements\nadopted per transaction\n(UA, proxy, registrar, B2BUA)" as elem
+  rectangle "Layers: syntax, transport,\ntransaction, transaction user" as layers
+  rectangle "Transaction:\none request + its responses\n(short-lived)" as tx
+  rectangle "Dialog:\nCall-ID + local and remote tag\n(long-lived)" as dlg
+  rectangle "Registration:\nAOR -> current device\nin the location service" as reg
+}
+
+component "SDP\nsession description" as sdp
+component "RTP\nmedia, outside SIP" as rtp
+
+package "Threat model" as threats {
+  rectangle "Impersonation" as t1
+  rectangle "Body tampering" as t2
+  rectangle "Session teardown" as t3
+  rectangle "Denial of service" as t4
+}
+
+package "Mechanisms adopted" as mech {
+  rectangle "TLS and SIPS\n(hop by hop)" as m1
+  rectangle "HTTP Digest\n(authenticate requester)" as m2
+  rectangle "S/MIME\n(end-to-end body)" as m3
+}
+
+elem -[hidden]right- layers
+layers -[hidden]right- tx
+tx -[hidden]right- dlg
+dlg -[hidden]right- reg
+t1 -[hidden]right- t2
+t2 -[hidden]right- t3
+t3 -[hidden]right- t4
+m1 -[hidden]right- m2
+m2 -[hidden]right- m3
+
+sip --> sdp : carries in\nmessage bodies
+sdp -right-> rtp : describes
+sip -[hidden]down- threats
+threats --> mech : justifies
+@enduml

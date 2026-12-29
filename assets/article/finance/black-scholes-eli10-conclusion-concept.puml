@@ -1,0 +1,26 @@
+@startuml
+title What fixes the fair price of a "buy later" ticket
+skinparam shadowing false
+skinparam ArrowColor #2E8B67
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+
+rectangle "Fair price of a ticket to buy\nlater at a price fixed today?\n(an option)" as Q
+rectangle "A guess about where\nthe price is heading" as G #FDEEEE
+rectangle "Balanced mix:\nown the bike, sell tickets" as M
+rectangle "The mix is safe whichever\nway the price moves" as S
+rectangle "A safe mix must grow\nat the bank rate" as B
+rectangle "Exactly one\nfair ticket price" as P #D5EFE3
+rectangle "How jumpy the price is\n(volatility)" as J
+rectangle "Same recipe: the owners' share\nof a company that borrowed" as C
+
+Q ..> G : not needed
+Q --> M : instead
+M --> S
+S --> B
+B --> P : leaves only
+J --> P : jumpier means\nworth more
+P --> C : also prices
+@enduml

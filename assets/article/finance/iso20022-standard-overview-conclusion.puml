@@ -1,0 +1,36 @@
+@startuml
+title ISO 20022: one model, five groups of business areas
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #E9EDF5
+  BorderColor #26386B
+}
+skinparam package {
+  BackgroundColor #F4F6FA
+  BorderColor #26386B
+}
+skinparam ArrowColor #26386B
+
+[Shared methodology,\ncentral dictionary and syntax] as MODEL
+[Consistent business messages] as MSG
+[Four-part identifier\narea.number.variant.version] as ID
+[Business Application Header\n(head.001)] as BAH
+
+package "Business areas" {
+  [Payments\npacs, camt] as PAY
+  [Securities post-trade chain\nsecl, colr, sese, semt, seev] as SEC
+  [Trade finance and FX\nfxtr, tsrv, tsin, tsmt] as TRD
+  [Card family\nfrom ATMs and terminals\nto fraud reporting] as CRD
+  [Regulatory and reference data\nauth, reda: report on\nand underpin the rest] as REG
+}
+
+MODEL --> MSG : produces
+ID --> MSG : names each
+BAH --> MSG : routes each
+MSG --> PAY
+MSG --> SEC
+MSG --> TRD
+MSG --> CRD
+MSG --> REG
+@enduml

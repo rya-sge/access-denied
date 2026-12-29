@@ -1,0 +1,42 @@
+@startuml
+title Alchemy's answers to what ERC-4337 leaves open: what each gives and what it costs
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+left to right direction
+
+rectangle "Questions ERC-4337\nleaves to the account" as Q
+
+rectangle "Validation selection\nencoded in the nonce" as V
+rectangle "Compact encoding,\nno search for the validation" as Vg
+rectangle "Entity IDs must be unique\nacross the account,\nchecked only off-chain" as Vc
+
+rectangle "Fallback validation\ncompiled into the account" as F
+rectangle "Account creation\nunder 100 000 runtime gas" as Fg
+rectangle "Four implementation variants\nthat are not interchangeable" as Fc
+
+rectangle "Session-key permissions\nenforced by hook modules" as S
+rectangle "Limits checked on-chain,\nno off-chain policy engine" as Sg
+rectangle "A permission model to read closely:\nthe ERC-20 allowance covers approvals" as Sc
+
+rectangle "Deferred actions" as D
+rectangle "Session key installed in the\nsame operation that uses it" as Dg
+rectangle "Payload a bundler\ncan substitute" as Dc
+
+Q --> V
+Q --> F
+Q --> S
+Q --> D
+V --> Vg : gives
+V --> Vc : costs
+F --> Fg : gives
+F --> Fc : costs
+S --> Sg : gives
+S --> Sc : costs
+D --> Dg : gives
+D --> Dc : costs
+@enduml

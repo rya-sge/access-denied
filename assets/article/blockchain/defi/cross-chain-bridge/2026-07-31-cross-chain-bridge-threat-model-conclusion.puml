@@ -1,0 +1,43 @@
+@startuml
+title What a contract review covers in the threat register, and what bounds the loss
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam componentBackgroundColor #FDEEEE
+skinparam componentBorderColor #B54A4A
+skinparam packageBackgroundColor #FFFFFF
+skinparam packageBorderColor #B54A4A
+skinparam arrowColor #B54A4A
+left to right direction
+
+package "Found by a review of the contract repository" {
+  [T-05 threshold uninitialised (critical)\nT-07 malformed witness\nT-08 replay\nT-12 escrow accounting drift] as IN
+}
+
+package "Outside the repository: 9 of the 10 critical threats" {
+  [T-01, T-02 key custody and\ndelegated permissions] as K
+  [T-03 build pipeline] as B
+  [T-04 attestation to a false origin state] as A
+  [T-10, T-11 detection and\nupgrade procedure] as D
+  [T-16, T-18 data feed and failover] as R
+  [T-17 single required verifier] as V
+}
+
+[Escrow released\nby the target gateway] as E
+
+package "Tier 1: bounds the loss whichever threat succeeds" {
+  [Per-transaction value caps] as C1
+  [Per-token daily limits] as C2
+  [Withdrawal delay with\na challenge window] as C3
+}
+
+IN --> E
+K --> E
+B --> E
+A --> E
+D --> E
+R --> E
+V --> E
+E --> C1 : loss bounded by
+E --> C2
+E --> C3
+@enduml

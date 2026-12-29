@@ -1,0 +1,54 @@
+@startuml
+title caaa: the middle leg of card acceptance
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FBF0E4
+  BorderColor #C77D2E
+}
+skinparam package {
+  BorderColor #C77D2E
+}
+skinparam ArrowColor #C77D2E
+skinparam noteBackgroundColor #FFFFFF
+skinparam noteBorderColor #C77D2E
+
+[Sale system\n(till)] as SALE
+[POI / acceptor\n(merchant terminal)] as POI
+[Acquirer] as ACQ
+[Issuer] as ISS
+
+SALE -right-> POI : casp
+POI -right-> ACQ : caaa
+ACQ -right-> ISS : cain
+
+package "caaa: 27 messages, almost all in request or advice pairs" as CAAA {
+  [Authorise] as AUTH
+  [Report completion] as COMP
+  [Cancel] as CANC
+  [Reconcile and\nbatch the captures] as REC
+  [Offer currency\nconversion] as DCC
+  [Run diagnostics] as DIAG
+  AUTH -[hidden]right- COMP
+  COMP -[hidden]right- CANC
+  REC -[hidden]right- DCC
+  DCC -[hidden]right- DIAG
+  AUTH -[hidden]down- REC
+}
+
+POI ..> CAAA : uses
+
+note right of CAAA
+  All on the card family's
+  protected envelope.
+  Acquiring-side successor
+  to ISO 8583; catp is the
+  counterpart for ATMs.
+end note
+
+legend bottom
+  solid arrow: leg of the chain, labelled with its ISO 20022 area
+  dashed arrow: the messages the terminal exchanges on the caaa leg
+endlegend
+
+@enduml

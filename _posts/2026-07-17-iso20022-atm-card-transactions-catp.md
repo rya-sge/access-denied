@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for ATM Card Transactions — The catp Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 atm cards catp payments security
 series: iso20022
 series_order: 14
-description: How ISO 20022 models ATM card transactions through the catp business area, covering the withdrawal, deposit, transfer, inquiry and PIN management flows between an ATM and its host, and the message-level encryption and MAC that protect them.
+description: "The ISO 20022 catp messages between an ATM and its host: withdrawals, deposits, transfers, inquiries, PIN changes, two-phase completion, encryption and MAC."
 image: /assets/article/finance/iso20022-atm-card-transactions-catp.png
 isMath: false
 ---
@@ -22,11 +22,22 @@ Most ISO 20022 business areas describe messages between banks and market infrast
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the general structure of ISO 20022 and a few terms from card security, recalled briefly here.
+
+- **ISO 20022 message identifiers.** A message is named by its business area and number, such as `catp.001`, followed in the full identifier by a variant and a version. The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), explains the identifier and the business areas; this article cites the area and number only.
+- **XML tag names.** ISO 20022 XML abbreviates each element name, so `XchgId` stands for exchange identifier and `SctyTrlr` for security trailer. The names in parentheses in this article are those tags.
+- **Authorisation hold and reversal.** An approved card authorisation reserves the amount on the cardholder's account without debiting it yet. A reversal cancels that reservation, or a debit already made, when the transaction did not happen as authorised.
+- **PIN block.** The PIN a cardholder types is never sent as typed: the terminal formats it into a fixed-size block and encrypts that block before it leaves the device.
+- **Message authentication code (MAC).** A MAC is a keyed checksum computed over a message with a secret key that sender and receiver share. A receiver that recomputes it detects any change, and knows the message came from a holder of the key. The site's [HMAC article]({{site.url_complet}}/2024/11/27/hmac/) explains one MAC construction.
+- **Keys shared in advance.** Both the encryption of the body and the MAC rely on secret keys the ATM and its host already hold. How those keys get there is a management task, outside the transaction messages this article describes.
+
 ## What catp is for
 
-The card world is usually drawn as four corners: the cardholder, the acceptor (here the ATM), the acquirer, and the issuer. The `catp` business area covers the first leg of that chain, between the ATM and the acquiring **ATM Manager**, the host that drives the terminal and authorises transactions, forwarding to the card scheme and issuer when needed. It is one of two ISO 20022 areas for automated teller machines. Its sibling `catm` handles **management**: terminal configuration, cryptographic key download, and reporting. `catp` handles the **transactions** themselves.
+The card world is usually drawn as four corners: the cardholder, the acceptor (here the ATM), the acquirer, and the issuer. The `catp` business area covers the first leg of that chain, between the ATM and the acquiring **ATM Manager**, the host that drives the terminal and authorises transactions, forwarding to the card scheme and issuer when needed. It is one of two ISO 20022 areas for automated teller machines. Its sibling `caam` handles **management**: configuration, cryptographic key download, diagnostics, and reconciliation. `catp` handles the **transactions** themselves.
 
-![Where the catp protocol sits between the ATM, its host, and the card rails]({{site.url_complet}}/assets/article/finance/catp-atm-topology-concept.png)
+![The cardholder uses the ATM, which exchanges catp requests and responses with the ATM Manager host, which forwards authorisations to the acquirer and issuer over the card scheme rails, while caam handles configuration and key download]({{site.url_complet}}/assets/article/finance/catp-atm-topology-concept.png)
 
 This positioning explains why `catp` looks unlike, say, the collateral or clearing areas. It is a real-time device protocol. The messages are short, they are exchanged in tightly correlated pairs, and they carry data that must never travel in the clear, such as the customer's PIN. The design reflects decades of card-network practice carried into an ISO 20022 syntax.
 
@@ -34,13 +45,13 @@ This positioning explains why `catp` looks unlike, say, the collateral or cleari
 
 Every `catp` message shares the same three-part shape, visible directly in the schemas. Taking the withdrawal request (`catp.001`), the top-level structure is a header, a body, and a security trailer.
 
-![The three-part structure of a catp message]({{site.url_complet}}/assets/article/finance/catp-message-anatomy-concept.png)
+![A catp.001 withdrawal request made of a header with the message function and exchange identifier, a body that is either clear or encrypted, and a security trailer carrying a MAC]({{site.url_complet}}/assets/article/finance/catp-message-anatomy-concept.png)
 
 - **Header (`Hdr`, type `Header31`)** carries the message function (`MsgFctn`), the protocol version (`PrtcolVrsn`), an exchange identifier (`XchgId`), a creation timestamp (`CreDtTm`), and the initiating party (`InitgPty`). The exchange identifier is what ties a response back to its request and a completion back to its authorisation.
 - **Body**, which the schema models as a choice: the message carries *either* a clear body (`ATMWdrwlReq`) *or* a protected one (`PrtctdATMWdrwlReq`). The protected form wraps the same content in a `ContentInformationType10` structure, which is ISO 20022's envelope for enveloped and authenticated data (encryption plus integrity).
 - **Security trailer (`SctyTrlr`, type `ContentInformationType15`)** carries a **MAC** computed over the message, so the receiver can detect any tampering in transit.
 
-This built-in protection is the feature that distinguishes card messaging. Because a withdrawal request contains the encrypted PIN block and card data, the protocol assumes a hostile network: the sensitive body is encrypted, and the whole message is authenticated with a MAC. The keys that make this work are provisioned separately, through the `catm` management area, and are out of scope for the transaction messages themselves.
+This built-in protection is the feature that distinguishes card messaging. Because a withdrawal request contains the encrypted PIN block and card data, the protocol assumes a hostile network: the sensitive body is encrypted, and the whole message is authenticated with a MAC. The keys that make this work are provisioned separately, through the `caam` ATM management area, and are out of scope for the transaction messages themselves.
 
 ## The catp message catalogue
 
@@ -72,7 +83,7 @@ The withdrawal and deposit groups have the full four-message lifecycle because v
 
 The withdrawal flow is the clearest illustration of why card transactions need two phases rather than one.
 
-![ATM cash withdrawal as a two-phase catp exchange]({{site.url_complet}}/assets/article/finance/catp-withdrawal-workflow.png)
+![Sequence in which the ATM sends a withdrawal request, the host authorises and responds, the ATM dispenses cash, then sends a completion advice that the host acknowledges, with an ATMReject for unprocessable messages]({{site.url_complet}}/assets/article/finance/catp-withdrawal-workflow.png)
 
 **Phase one: authorisation.** The cardholder inserts a card, enters a PIN, and asks for cash. The ATM sends a `catp.001` **ATMWithdrawalRequest** to the host, with the PIN block and card data in the encrypted body. The host authorises the amount, routing to the issuer through the card scheme where required, and replies with a `catp.002` **ATMWithdrawalResponse** that approves or declines. At this point money has been reserved but no cash has moved.
 
@@ -80,7 +91,13 @@ The withdrawal flow is the clearest illustration of why card transactions need t
 
 Separating authorisation from completion is the whole point. A single request/response cannot express "you were approved but the machine failed to pay you", and for a device that hands over physical banknotes that gap is exactly where customer disputes and losses live. The deposit flow follows the same sequence with `catp.012` to `catp.015`: authorise the deposit, physically accept the cash or cheques, then advise and acknowledge the counted result.
 
-**The lighter flows.** An **inquiry** (`catp.006` / `catp.007`) retrieves information such as an available balance or the services the card is allowed to use, and needs no completion because nothing is dispensed. **PIN management** (`catp.010` / `catp.011`) covers changing or unblocking a PIN, again a request and a response, with the sensitive PIN data protected in the body. A **transfer** between accounts (`catp.016` / `catp.017`) is authorised and answered in a single exchange. Where any of these does need to record a definitive completion, the generic `catp.008` / `catp.009` pair is available.
+**The lighter flows.** Three operations need only a request and a response:
+
+- An **inquiry** (`catp.006` / `catp.007`) retrieves information such as an available balance or the services the card is allowed to use, and needs no completion because nothing is dispensed.
+- **PIN management** (`catp.010` / `catp.011`) covers changing or unblocking a PIN, with the sensitive PIN data protected in the body.
+- A **transfer** between accounts (`catp.016` / `catp.017`) is authorised and answered in a single exchange.
+
+Where any of these does need to record a definitive completion, the generic `catp.008` / `catp.009` pair is available.
 
 **Rejection.** When a message arrives that the receiver cannot parse or process, for example because the protocol version is wrong or the security check fails, the answer is a `catp.005` **ATMReject** rather than a normal response. It keeps protocol errors distinct from business declines: a decline is a valid answer to a valid request, while a reject says the request itself could not be handled.
 
@@ -88,7 +105,7 @@ Separating authorisation from completion is the whole point. A single request/re
 
 It is worth returning to security, because it runs through every message rather than sitting in one of them. Three mechanisms combine.
 
-First, **confidentiality**: the body of a message can be sent as protected content, encrypting the PIN block, track or chip data, and account identifiers so they are unreadable on the wire. Second, **integrity and authenticity**: the security trailer carries a MAC over the message, so a receiver detects any alteration and confirms the sender holds the shared key. Third, **correlation**: the header's exchange identifier binds a request, its response, and any completion into one traceable exchange, which frustrates replay and misattribution. The cryptographic keys behind the first two are loaded and rotated through the `catm` management area, keeping key administration separate from the transaction traffic that relies on it.
+First, **confidentiality**: the body of a message can be sent as protected content, encrypting the PIN block, track or chip data, and account identifiers so they are unreadable on the wire. Second, **integrity and authenticity**: the security trailer carries a MAC over the message, so a receiver detects any alteration and confirms the sender holds the shared key. Third, **correlation**: the header's exchange identifier binds a request, its response, and any completion into one traceable exchange, which frustrates replay and misattribution. The cryptographic keys behind the first two are loaded and rotated through the `caam` ATM management area, keeping key administration separate from the transaction traffic that relies on it.
 
 ## Conclusion
 
@@ -99,18 +116,24 @@ Two design choices define the area:
 - **Two phases.** The request/response then completion-advice/acknowledgement pattern separates authorisation from the physical outcome, which matters when a machine can approve a withdrawal yet fail to dispense it.
 - **Three-part messages.** A header, a clear-or-protected body and a MAC trailer build encryption and authentication into every exchange, because the traffic carries PINs and card data across an untrusted network.
 
-Read next to the `catm` management area that provisions its keys, `catp` completes the ISO 20022 picture of the ATM.
+Read next to the `caam` ATM management area that provisions its keys, `catp` completes the ISO 20022 picture of the ATM.
 
-![Mindmap summarising ISO 20022 ATM card transactions with the catp message set]({{site.url_complet}}/assets/article/finance/iso20022-atm-card-transactions-catp.png)
+The diagram summarises the two design choices: which flows go through one or two phases, and what each part of a message protects.
+
+![Withdrawals and deposits go through request and response, then a physical outcome reported by completion advice and acknowledgement, while inquiries, PIN management and transfers stop after the response; each message has a correlating header, a clear or protected body and a MAC trailer, and an unprocessable message gets an ATMReject]({{site.url_complet}}/assets/article/finance/2026-07-17-iso20022-atm-card-transactions-catp-conclusion.png)
+
+![Mindmap of the ISO 20022 catp area covering its actors, message anatomy, two-phase pattern, the six message groups, the reject and security]({{site.url_complet}}/assets/article/finance/iso20022-atm-card-transactions-catp.png)
 
 ## Annex
 
 ### Key Terms
 
+The table defines the ATM, message-structure and security terms the article uses.
+
 | Term | Definition |
 |------|------------|
 | **catp** | The ISO 20022 business area for ATM card transactions, comprising the seventeen messages `catp.001` to `catp.017`. |
-| **catm** | The sibling ISO 20022 area for ATM management: terminal configuration, cryptographic key download, and reporting. |
+| **caam** | The sibling ISO 20022 area for ATM management: configuration, cryptographic key download, diagnostics, reconciliation, and exception reporting. |
 | **ATM Manager** | The acquiring host that drives the ATM, authorises its transactions, and forwards to the card scheme and issuer as needed. |
 | **Exchange identifier (`XchgId`)** | A header field that ties a response and any completion back to the original request, forming one traceable exchange. |
 | **Message function (`MsgFctn`)** | A header code identifying what a message does, so a receiver can dispatch it without inspecting the whole body. |
@@ -140,11 +163,11 @@ Inquiries (`catp.006` / `catp.007`), PIN management (`catp.010` / `catp.011`), a
 
 Nothing is physically dispensed or accepted, so there is no later divergence between an authorisation and a physical outcome to report. Withdrawals and deposits, which do move cash, add the completion advice and acknowledgement for exactly that reason.
 
-**Q: How does catp differ from catm, and why are they separate?**
+**Q: How does catp differ from caam, and why are they separate?**
 
-`catp` carries the transactions an ATM performs: withdrawals, deposits, transfers, inquiries, and PIN changes. `catm` carries the management of the terminal itself: downloading configuration, provisioning and rotating cryptographic keys, and collecting operational reports.
+`catp` carries the transactions an ATM performs: withdrawals, deposits, transfers, inquiries, and PIN changes. `caam` carries the management of the machine itself: pushing configuration, provisioning and rotating cryptographic keys, running diagnostics, and reconciling activity.
 
-They are separate because they have different lifecycles and trust requirements. Transaction traffic is high-frequency and customer-driven; management traffic is periodic and administrative. Keeping key provisioning in `catm` also means the keys that protect `catp` messages are administered on their own channel rather than mixed into the transaction flow that depends on them.
+They are separate because they have different lifecycles and trust requirements. Transaction traffic is high-frequency and customer-driven; management traffic is periodic and administrative. Keeping key provisioning in `caam` also means the keys that protect `catp` messages are administered on their own channel rather than mixed into the transaction flow that depends on them.
 
 **Q: What is the difference between an ATMReject and a declined transaction?**
 
@@ -162,11 +185,33 @@ They address different attacks that combine into a defence:
 
 With all three, an attacker can neither read, forge, nor replay the traffic, which is the threat model a device on an untrusted network must assume.
 
+## Gaps
+
+The points below are left open by the article and its sources, and are worth checking before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article named `catm` as the ATM management area until 2026-12-29, when the text was changed to `caam`. The catalogue confirms the change: it lists `caam` as "ATM Management" and `catm` as "Terminal Management", whose messages are addressed to a point of interaction (POI), and the `caam.003` definition has the ATM ask its ATM manager for a key download. | The article relies on `caam` for the keys that protect `catp`, so the scope of each area matters. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), and [ATMKeyDownloadRequestV05](https://www.iso20022.org/standardsrepository/type/ATMKeyDownloadRequestV05), undated, accessed 2026-12-29. |
+| The article does not say which version of `catp.001` its header (`Header31`) and body elements come from. The types it names match `catp.001.001.03`, the version listed on 2026-12-29, whose definition says the ATM sends it to an acquirer or its agent. | Element and type names change between message versions. | ISO 20022 Registration Authority, [ATMWithdrawalRequestV03](https://www.iso20022.org/standardsrepository/type/ATMWithdrawalRequestV03), undated, accessed 2026-12-29. |
+| **The reject has only two parts.** The anatomy section says every `catp` message has a header, a body and a security trailer. The `catp.005` ATMReject definition has only a header (`Header33`) and a reject block: no protected body and no security trailer. The completion advices also use another header type (`Header32`). | A parser that expects a body and a trailer in every message would fail on a reject, and a reject carries no MAC. | ISO 20022 Registration Authority, [ATMRejectV02](https://www.iso20022.org/standardsrepository/type/ATMRejectV02) and [ATMWithdrawalCompletionAdviceV03](https://www.iso20022.org/standardsrepository/type/ATMWithdrawalCompletionAdviceV03), undated, accessed 2026-12-29. |
+| How a completion advice encodes a partial dispense or a failure (which element and which codes) is not described. | The reversal of an unpaid withdrawal depends on that field being read correctly. | The `catp.003` message definition in the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| Which operations use the generic completion pair (`catp.008` / `catp.009`) is not stated. The definitions add one case the article omits: an ATM configured to send only negative completions uses the generic advice in place of the withdrawal completion advice; `catp.008` itself reports "the result of a transaction performed on the ATM". | The article says the light flows need no completion yet may use the generic pair, which leaves its actual use open. | ISO 20022 Registration Authority, [ATMWithdrawalCompletionAdviceV03](https://www.iso20022.org/standardsrepository/type/ATMWithdrawalCompletionAdviceV03) and [ATMCompletionAdviceV03](https://www.iso20022.org/standardsrepository/type/ATMCompletionAdviceV03), undated, accessed 2026-12-29. |
+| The claim that the exchange identifier frustrates replay is the article's own reasoning; it cites no rule on how a receiver checks freshness. | A correlation identifier alone does not stop a replayed message unless the receiver rejects identifiers it has already seen. | The `XchgId` and `CreDtTm` definitions in `catp.001`, and any ATM implementation guide that sets the replay checks. |
+| The References cite the nexo standards home page without naming the document the `catp` description follows. | A reader cannot find the implementation rules behind the message descriptions. | The [nexo standards](https://www.nexo-standards.org/) publications list. |
+| The prerequisites recall the authorisation hold, reversal and PIN block from general knowledge. | These background points have no cited source in the article. | The PIN block formats of ISO 9564-1, for which the article gives no public URL. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
+- ISO 20022 Registration Authority, [ATMWithdrawalRequestV03](https://www.iso20022.org/standardsrepository/type/ATMWithdrawalRequestV03), message definition `catp.001.001.03`, undated, accessed 2026-12-29
+- ISO 20022 Registration Authority, [ATMRejectV02](https://www.iso20022.org/standardsrepository/type/ATMRejectV02), message definition `catp.005.001.02`, undated, accessed 2026-12-29
 - [ISO 20022 card and payment messages](https://www.iso20022.org/payments)
 - [SWIFT — ISO 20022 for financial institutions](https://www.swift.com/standards/iso-20022)
 - [nexo standards — card payment message specifications](https://www.nexo-standards.org/)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [HMAC - Hash-Based Message Authentication Code]({{site.url_complet}}/2024/11/27/hmac/)
+- [The CCM Mode of Operation (NIST SP 800-38C): Counter Mode with CBC-MAC]({{site.url_complet}}/2026/10/05/ccm-mode-nist-sp-800-38c/)

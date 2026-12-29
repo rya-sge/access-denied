@@ -1,0 +1,44 @@
+@startuml
+title auth: many regimes, two reporting patterns
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #EAECEF
+  BorderColor #4A5568
+}
+skinparam package {
+  BackgroundColor #F4F5F7
+  BorderColor #4A5568
+}
+skinparam ArrowColor #4A5568
+
+package "Regimes sharing one standard" {
+  rectangle "MiFIR / MiFID II\ntransactions, reference data,\ntransparency, market data" as MIF
+  rectangle "EMIR derivatives\nto trade repositories" as EMIR
+  rectangle "SFTR securities financing\nto trade repositories" as SFTR
+  rectangle "MMSR daily\nmoney-market statistics" as MMSR
+  rectangle "CCP supervisory\nreports" as CCP
+  rectangle "CSDR\nsettlement fails" as CSDR
+}
+
+package "Pattern 1: entity-initiated (the common one)" {
+  rectangle "Report, e.g.\nauth.016, auth.030, auth.052" as REP
+  rectangle "Status advice, e.g. auth.031\naccepted or rejected" as SA
+  rectangle "Reconciliation\n(trade-repository regimes)" as REC
+}
+
+package "Pattern 2: authority-initiated" {
+  rectangle "auth.001\nInformation request" as IR
+  rectangle "auth.002 response,\nauth.003 status change" as RESP
+}
+
+MIF --> REP
+EMIR --> REP
+SFTR --> REP
+MMSR --> REP
+CCP --> REP
+CSDR --> REP
+REP --> SA
+SA ..> REC : EMIR and SFTR
+IR --> RESP
+@enduml

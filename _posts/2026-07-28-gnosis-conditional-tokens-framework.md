@@ -2,21 +2,32 @@
 layout: post
 title: "Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155"
 date:   2026-07-28
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum defi solidity
 tags: blockchain ethereum solidity conditional-tokens prediction-market erc-1155 gnosis alt-bn128 elliptic-curve
-description: How the Gnosis Conditional Tokens contracts model prediction markets, why collection identifiers are elliptic curve points on alt_bn128, and what the 2019 audit found.
+description: How the Gnosis Conditional Tokens contracts build prediction markets on ERC-1155, why collection IDs are alt_bn128 points, and what the 2019 audit found.
 image: /assets/article/blockchain/defi/conditional-tokens/2026-07-28-gnosis-conditional-tokens-framework.png
 isMath: true
 ---
 
-The Gnosis Conditional Tokens contracts are a small pair of Solidity files that underpin a large part of on-chain prediction market infrastructure. In roughly 290 lines of contract code plus a helper library, they define how a question becomes a *condition*, how a subset of that condition's answers becomes a tradable ERC-1155 token, and how those tokens compose across several independent questions without the ordering of the questions mattering. This article walks through the data model, the elliptic curve construction used to derive identifiers, the split/merge/redeem operations that enforce collateral backing, and the two critical findings that shaped the final design.
+The Gnosis Conditional Tokens contracts are a small pair of Solidity files that underpin a large part of on-chain prediction market infrastructure. In roughly 290 lines of contract code plus a helper library, they define how a question becomes a *condition*, how a subset of that condition's answers becomes a tradable [ERC-1155](https://eips.ethereum.org/EIPS/eip-1155) token, and how those tokens compose across several independent questions without the ordering of the questions mattering. This article walks through the data model, the elliptic curve construction used to derive identifiers, the split/merge/redeem operations that enforce collateral backing, and the two critical findings that shaped the final design.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article relies on a few mechanisms it uses without developing them.
+
+- **ERC-1155 multi-token standard.** One contract keeps balances for many token identifiers, read with `balanceOf(holder, id)`, and moves them singly or in batches. Minting or transferring to a contract calls a receiver hook (`onERC1155Received` or its batch variant) on that contract, which hands it control; the [NFT standards article]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/) covers the standard.
+- **Oracle and outcome tokens.** An oracle is the account that reports a real-world result on-chain. A prediction market issues one token per possible answer, and the token of the right answer pays out once the oracle has reported.
+- **Elliptic-curve groups and discrete logarithms.** The points of an elliptic curve over a prime field form a group under point addition, which is commutative and associative. Finding integer coefficients that relate given points (a discrete logarithm relation) is believed to be hard on the curves used in practice.
+- **EVM precompiles.** Fixed addresses where the client runs an operation natively instead of executing bytecode. The framework calls the alt_bn128 point-addition precompile at address `0x06`, defined by EIP-196.
+- **Reentrancy and checks-effects-interactions.** An external call lets the callee call back into the caller before the caller has finished updating its state. The usual defence is to update state before any external call; the [transient storage article]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/) covers reentrancy locks.
+- **Generalized birthday attack.** Wagner's algorithm finds, among several lists of random values, one value per list such that their sum or XOR hits a chosen target, far faster than trying combinations one by one. It is what breaks identifiers built by adding hashes.
 
 ## The problem the framework solves
 
@@ -133,7 +144,7 @@ y^2 = x^3 + 3 \pmod P, \qquad P = 2188824287183927522224640574525727508869631115
 \end{aligned}
 $$
 
-![Identifier derivation across conditions, collections and positions]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-id-derivation-concept.png)
+![Identifier layers: a condition ID hashes oracle, question and slot count, a collection ID is a curve point from condition and index set, and a position ID hashes collateral and collection]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-id-derivation-concept.png)
 
 ### Hashing to a curve point
 
@@ -194,9 +205,11 @@ What keeps an attacker out of a position they never backed is the combination of
 
 Point addition is delegated to the precompile at address `0x06`. A parent identifier of `bytes32(0)` is treated as the group identity, which is why splitting from raw collateral passes zeros: adding the identity leaves the child collection identifier unchanged.
 
-Two consequences follow from the group structure. Combination is commutative, so `(A|B)&(LO)` and `(LO)&(A|B)` produce the same identifier, which is the fungibility property the whole design exists to provide. And because `getCollectionId` performs a `staticcall`, it cannot be marked `pure`; the public wrapper on `ConditionalTokens` is declared `view`, unlike the `pure` wrappers for condition and position identifiers.
+Two consequences follow from the group structure. Combination is commutative, so `(A|B)&(LO)` and `(LO)&(A|B)` produce the same identifier, which is the fungibility property the whole design exists to provide.
 
-![Collection identifier derivation workflow]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-collection-id-workflow.png)
+The second consequence concerns mutability. Because `getCollectionId` performs a `staticcall`, it cannot be marked `pure`; the public wrapper on `ConditionalTokens` is declared `view`, unlike the `pure` wrappers for condition and position identifiers.
+
+![getCollectionId steps: hash condition and index set, try-and-increment to a curve point, fix the y parity, add the decompressed parent point with the 0x06 precompile, compress]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-collection-id-workflow.png)
 
 ## Positions and the ERC-1155 token ID
 
@@ -228,7 +241,7 @@ Note that the collection identifier and the position identifier are distinct val
 
 Stake in a position can only come into existence by consuming an equivalent amount of backing, either collateral pulled into the contract or stake in a shallower position that is burnt. This is what `splitPosition` enforces.
 
-![splitPosition control flow]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-split-position-workflow.png)
+![splitPosition control flow: validate the partition, then pull collateral, burn the parent position or burn the covered union, and only then batch-mint the new positions]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-split-position-workflow.png)
 
 After the partition loop described earlier, the function branches on `freeIndexSet`:
 
@@ -302,7 +315,7 @@ The first finding chains three properties of the earlier revision:
 
 Property 3 lets an attacker pick a parent collection identifier $P$ constructed so that splitting it produces, among its outputs, an already-redeemable position. Property 1 and 2 let the attacker cover the resulting shortfall: during the minting hook, before the burn of $P$ has run, the attacker re-enters `redeemPositions` twice, once to conjure the stake in $P$ that the pending burn will consume, and once to drain real collateral from the forged winning position. The split then completes cleanly and the accounting looks consistent.
 
-![Reentrancy attack path against the pre-fix revision]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-reentrancy-attack-workflow.png)
+![Pre-fix attack: during the mint hook of a split on a forged parent, the attacker re-enters redeemPositions twice before the parent burn runs]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-reentrancy-attack-workflow.png)
 
 The fix was to reorder the operation so the source stake is consumed first, which is the ordering visible in the shipped code. Re-entering the contract from the mint hook is still possible, but there is no longer a window in which minted stake exists while its backing has not yet been taken.
 
@@ -341,15 +354,27 @@ The repository deliberately contains no market maker. Pricing and liquidity live
 
 ## Conclusion
 
-The Conditional Tokens Framework rests on one property: positions contingent on several independent questions should have a single identity regardless of the order in which they were assembled. Holding that property on-chain required moving identifier derivation from hashing into an elliptic curve group, since commutative combination and collision resistance coexist only where the combining operation is hard to invert. The audit found two critical issues, each of which broke the collateral conservation invariant from a different direction, and the shipped code carries both fixes.
+The Conditional Tokens Framework rests on one property: positions contingent on several independent questions should have a single identity regardless of the order in which they were assembled. The article established the following about how the contracts hold it:
 
-The remaining design surface is deliberately left open. Oracle trust, dispute resolution, pricing, and liquidity are all outside the contract, which restricts itself to bookkeeping that is verifiable from the code alone.
+- **Condition identity carries authorisation.** A condition is `keccak256(oracle, questionId, outcomeSlotCount)`, so only the designated oracle reaches it in `reportPayouts`, and the zero check on `payoutDenominator` makes resolution single-shot.
+- **Collections are bitmasks.** An outcome collection is a nonempty proper subset of one condition's slots, encoded as a 256-bit index set, which caps a condition at 256 slots; partitions are checked for disjointness with a running complement.
+- **Identifiers live in a curve group.** Commutative combination and collision resistance coexist only where the combining operation is hard to invert, so collection identifiers moved from summed hashes (AdHash) to compressed alt_bn128 points added through the `0x06` precompile.
+- **Positions are ERC-1155 tokens.** A position identifier hashes the collateral token with the combined collection identifier and serves directly as the ERC-1155 token id.
+- **One invariant carries the security argument.** Split, merge and redeem each preserve collateral conservation, and each consumes its source before minting.
+- **The audit hit that invariant twice.** Its two critical findings, mint-before-burn reentrancy and the AdHash collision, each broke collateral conservation from a different direction, and the shipped code carries both fixes.
+- **The rest is left outside.** Oracle trust, dispute resolution, pricing and liquidity are outside the contract, which restricts itself to bookkeeping that is verifiable from the code alone.
 
-![Mindmap summarising the Gnosis Conditional Tokens Framework]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/2026-07-28-gnosis-conditional-tokens-framework.png)
+The diagram summarises the property, the mechanisms that deliver it, the invariant the audit attacked, and what the contract leaves to other layers.
+
+![Gnosis Conditional Tokens summary: order-independent identity needs curve-point identifiers, positions become ERC-1155 ids, split, merge and redeem preserve collateral conservation, two audit findings broke it and were fixed, oracle and pricing stay outside]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/conditional-tokens-conclusion-concept.png)
+
+![Mindmap of the Gnosis Conditional Tokens Framework covering the motivation, conditions, outcome collections, alt_bn128 collection IDs, positions, operations, the 2019 audit and deployment]({{site.url_complet}}/assets/article/blockchain/defi/conditional-tokens/2026-07-28-gnosis-conditional-tokens-framework.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the framework's data-model terms in the order the article introduces them.
 
 | Term | Definition |
 |------|------------|
@@ -370,6 +395,8 @@ The items below are the properties a deployment or a fork of this framework must
 
 #### Identifier derivation
 
+These checks cover how condition and collection identifiers are built and combined.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Collection identifiers are combined by an operation with no exploitable algebraic structure, such as elliptic curve point addition, never by modular addition or XOR of hashes. | A generalized birthday attack forges a collection identifier that redeems against collateral it never posted. |
@@ -381,6 +408,8 @@ The items below are the properties a deployment or a fork of this framework must
 
 #### Accounting order and reentrancy
 
+These checks cover the order of burns, mints and external calls in each operation.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | In `splitPosition`, collateral is pulled in or the source stake is burnt before any target position is minted. | A recipient hook re-enters while unbacked stake exists and drains collateral, which is audit finding 1. |
@@ -389,6 +418,8 @@ The items below are the properties a deployment or a fork of this framework must
 | ☐ | Every ERC-1155 receiver hook is reached only after all balance and collateral state has been written. | Any hook observes an inconsistent intermediate state and acts on it. |
 
 #### Partition and index set validation
+
+These checks cover the validation of the index sets a caller supplies.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -399,6 +430,8 @@ The items below are the properties a deployment or a fork of this framework must
 
 #### Resolution and redemption
 
+These checks cover how a condition is resolved and how resolved stake is paid out.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The reporting condition identifier is recomputed from `msg.sender` so only the designated oracle can resolve. | Any account resolves any condition and redeems the entire collateral pool. |
@@ -408,6 +441,8 @@ The items below are the properties a deployment or a fork of this framework must
 | ☐ | Payout arithmetic rounds down and any remainder stays in the contract. | Rounding in the redeemer's favour lets repeated small redemptions withdraw more than the position is worth. |
 
 #### Collateral handling
+
+These checks cover the ERC-20 collateral that backs every position.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -459,6 +494,19 @@ Either fix alone closes this particular exploit path. They were both applied bec
 
 Because combining a child collection with a parent requires elliptic curve point addition, and that is performed by a `staticcall` to the precompile at address `0x06`. Any external call, even a static one to a precompile, disqualifies a function from being `pure` under the Solidity mutability rules. The other two helpers are plain `keccak256` computations over their arguments and require no state or external access.
 
+## Gaps
+
+The points below are open in the sources the article cites, or were added from general knowledge, and are worth checking before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The rounding paragraph says a redemption strands "at most $d - 1$ base units"; with a payout of $\lfloor s \cdot N_S / d \rfloor$, the amount lost to the floor is $(s \cdot N_S \bmod d)/d$, below one base unit per redeemed position, and $d - 1$ bounds the remainder in units of $1/d$. | It changes the size of the effect an integrator should expect by a factor up to $d$. | `redeemPositions` in `ConditionalTokens.sol`, lines 240 to 243 at commit [`eeefca6`](https://github.com/gnosis/conditional-tokens-contracts/blob/eeefca66eb46c800a9aaab88db2064a99026fde5/contracts/ConditionalTokens.sol) of gnosis/conditional-tokens-contracts (2020-09-17, accessed 2026-12-29). |
+| The article does not state a security level for discrete logarithm relations on alt_bn128, only that the problem "is not tractable on this curve". | alt_bn128 is pairing-friendly (embedding degree 12), so a discrete logarithm among its points can be moved to the field $\mathbb F_{p^{12}}$, where the extended tower number field sieve of Kim and Barbulescu lowered the estimate for 254-bit BN curves to about 100 bits, against the 128 bits once assumed. This caps the collision resistance of the identifiers, and the ECMH reduction assumes a curve "chosen to avoid any discrete logarithm weaknesses". | Barbulescu and Duquesne, [Updating key size estimations for pairings](https://eprint.iacr.org/2017/334) (Journal of Cryptology, 2019), section 5.2: 99.69 bits; the IRTF CFRG Internet-Draft [Pairing-Friendly Curves](https://datatracker.ietf.org/doc/draft-irtf-cfrg-pairing-friendly-curves/), revision 16 (2026-11-16, work in progress, accessed 2026-12-29), section 1.3 and Appendix F; section 4.1 of the [Elliptic Curve Multiset Hash paper](https://arxiv.org/abs/1601.06502) (2016-01-25, accessed 2026-12-29). |
+| The follow-up review of the multiset hashing proposal and the January 2020 accumulator audit in `docs/audit` are named but not read. | They are the evaluation of the replacement that the 2019 audit called "promising but pending evaluation". | The `docs/audit` directory of [gnosis/conditional-tokens-contracts](https://github.com/gnosis/conditional-tokens-contracts). |
+| Polymarket's use of the framework on Polygon with an external order book, and Omen's use of the market-maker contracts, are stated without a cited source. | These are the article's main claims about downstream use. | Polymarket's documentation and the [gnosis/conditional-tokens-market-makers](https://github.com/gnosis/conditional-tokens-market-makers) repository. |
+| The line count ("roughly 290 lines"), the last tagged release (1.0.3) and the deployment table come from the repository without a pinned commit. | A later commit or a new deployment would make them stale. | The tags and the deployment records of [gnosis/conditional-tokens-contracts](https://github.com/gnosis/conditional-tokens-contracts) at a pinned commit. |
+| The prerequisites (ERC-1155 hooks, oracles and outcome tokens, elliptic-curve groups, precompiles, reentrancy, Wagner's algorithm) were added from general knowledge. | They frame how the body is read. | [EIP-1155](https://eips.ethereum.org/EIPS/eip-1155), [EIP-196](https://eips.ethereum.org/EIPS/eip-196) and [Wagner, A Generalized Birthday Problem](https://link.springer.com/chapter/10.1007/3-540-45708-9_19). |
+
 ## References
 
 ### Repository and documentation
@@ -480,11 +528,14 @@ Because combining a child collection with a parent requires elliptic curve point
 - [A Generalized Birthday Problem](https://link.springer.com/chapter/10.1007/3-540-45708-9_19)
 - [Incremental Cryptography and Application to Virus Protection](http://cseweb.ucsd.edu/~mihir/papers/inchash.pdf)
 
+### Related articles
+
+- [The Hyperliquid Improvement Proposals - HIP-1 to HIP-4]({{site.url_complet}}/2026/09/02/hyperliquid-improvement-proposals-hip-1-to-hip-4/)
+- [Betting Stickers at the School Fair — How Prediction Market Tokens Work, Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/28/conditional-tokens-eli10/)
+- [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
+- [Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/)
+
 ### Tooling
 
 - [OpenZeppelin Contracts (Solidity) 2.3.0](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/v2.3.0)
 - [Claude Code](https://claude.com/product/claude-code)
-
-### Related articles
-
-- [The Hyperliquid Improvement Proposals - HIP-1 to HIP-4]({{site.url_complet}}/2026/09/02/hyperliquid-improvement-proposals-hip-1-to-hip-4/)

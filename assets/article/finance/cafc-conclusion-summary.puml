@@ -1,0 +1,30 @@
+@startuml
+title What the cafc business area covers
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FBF3E0
+  BorderColor #B8891E
+}
+skinparam package {
+  BackgroundColor #FFFAF0
+  BorderColor #B8891E
+}
+skinparam ArrowColor #B8891E
+
+[cain: card transactions\nbetween acquirer and issuer] as CAIN
+[Fees around those transactions\nscheme, processing, service] as FEES
+
+package "cafc: one request-and-response pair" {
+  [Collecting party] as COL
+  [Charged party] as CHG
+}
+
+[Shared card envelope\nHeader72, protected fields,\nmessage authentication] as ENV
+
+CAIN --> FEES : generate
+FEES --> COL : collected through cafc
+COL --> CHG : cafc.001 FeeCollectionInitiation
+CHG --> COL : cafc.002 FeeCollectionResponse\naccept or reject
+ENV ..> COL : same envelope\nas the transaction messages
+@enduml

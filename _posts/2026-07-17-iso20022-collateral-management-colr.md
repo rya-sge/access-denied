@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Collateral Management — The colr Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 swift collateral margin csa triparty
 series: iso20022
 series_order: 9
-description: How ISO 20022 models collateral management through the colr business area, from margin call and collateral proposal to substitution, interest, disputes, and triparty processing between two counterparties and their custodian.
+description: "How ISO 20022 colr messages run collateral management: margin calls, collateral proposals, substitution, interest, disputes and the triparty model."
 image: /assets/article/finance/iso20022-collateral-management-colr.png
 isMath: true
 ---
@@ -21,6 +21,17 @@ Collateral is what makes modern derivatives trading safe to do at scale. When tw
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the general shape of ISO 20022 and a few post-trade terms that it uses without defining them.
+
+- **ISO 20022 messages and identifiers.** Each message is an XML document defined by a published XSD schema and named by a four-part identifier, `area.number.variant.version`, so `colr.003.001.05` is version 5 of message 3 in the collateral area. The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), explains the identifier and the business areas.
+- **Business Application Header.** A separate header document (`head.001`) can travel with a business message, where the community using it has agreed to, and carries the sender, the receiver and the message identifier, so an intermediary can route the message without parsing its payload. The XML example in this article leaves it out.
+- **OTC derivatives and the ISDA Master Agreement.** An over-the-counter derivative is a contract negotiated directly between two firms instead of traded on an exchange. The ISDA Master Agreement is the standard legal framework for such contracts, and the Credit Support Annex introduced below is the part of it that governs collateral.
+- **Mark-to-market valuation.** Revaluing a position at current market prices, usually once per business day. The change in value is the exposure that a margin call asks the other side to cover.
+- **BIC and ISIN.** A BIC (Business Identifier Code) identifies a financial institution and appears in the example as `AnyBIC`. An ISIN identifies a security, and it is how a collateral proposal names the securities it offers.
+- **Custodian and central securities depository (CSD).** A custodian holds securities on behalf of its clients; a CSD keeps the definitive record of securities holdings and settles transfers between accounts. Both can act as the triparty agent described later, and securities move between accounts through the `sese` settlement messages.
 
 ## Why collateral management needs a message standard
 
@@ -110,7 +121,7 @@ The receiving party validates this against `colr.003.001.05.xsd`, reads a reques
 
 The diagram below sequences the bilateral messages across the life of a call.
 
-![Sequence of colr messages across the daily margin call cycle]({{site.url_complet}}/assets/article/finance/colr-margin-call-workflow.png)
+![Sequence of the daily margin call between Party A and Party B: colr.003 call, then either colr.004 agreement with colr.007 and colr.008 asset proposal and a sese delivery, or a colr.009 dispute, later substitution and interest]({{site.url_complet}}/assets/article/finance/colr-margin-call-workflow.png)
 
 **Valuation.** Each morning a party marks the portfolio to market and compares its exposure with the collateral it already holds. Where it needs to check the other side's figure, `CollateralValueQuery` (`colr.001`) and `CollateralValueReport` (`colr.002`) let it ask for and receive a valuation. The standing picture of what is owed and held is carried in the `CollateralAndExposureReport` (`colr.016`), the collateral equivalent of an account statement.
 
@@ -128,7 +139,7 @@ The diagram below sequences the bilateral messages across the life of a call.
 
 Everything above assumes the two counterparties administer collateral between themselves. In the **triparty** model a third party, a triparty agent that is usually a large custodian or a central securities depository, holds the collateral and runs the mechanics: selecting eligible assets from the giver's account, applying haircuts, valuing daily, and substituting automatically as needed. Both counterparties instruct the agent rather than each other, which removes a great deal of bilateral operational work.
 
-![Component view of bilateral and triparty collateral flows]({{site.url_complet}}/assets/article/finance/colr-collateral-architecture-concept.png)
+![Party A and Party B exchange margin call and proposal messages directly, while a triparty agent receives colr.019 instructions and returns colr.022 reports and colr.023 advices]({{site.url_complet}}/assets/article/finance/colr-collateral-architecture-concept.png)
 
 The `colr.019` to `colr.024` messages plus `reda.074` serve this model, each covering one part of the exchange with the agent:
 
@@ -143,13 +154,19 @@ The triparty set carries pagination (`Pgntn`) and general parameters (`GnlParams
 
 The `colr` business area models the full lifecycle of collateral against derivatives and financing exposures. A bilateral core runs the daily margin cycle: value the exposure, call the margin, agree the amount or dispute it, propose and accept specific assets, then substitute and pay interest over the life of the trade. A triparty extension delegates the mechanics to a custodian through instruction, allegement, status, and reporting messages.
 
-Every message is an XML document validated against a schema and anchored by a shared obligation block, so the parties act on the same identified agreement and the same agreed figures. Read alongside the settlement (`sese`) and clearing (`secl`) areas that it hands off to, `colr` completes the ISO 20022 picture of what happens to a trade after it is struck.
+Every message is an XML document validated against a schema, and almost every bilateral message is anchored by a shared obligation block, so the parties act on the same identified agreement and the same agreed figures. Read alongside the settlement (`sese`) and clearing (`secl`) areas that it hands off to, `colr` completes the ISO 20022 picture of what happens to a trade after it is struck.
 
-![Mindmap summarising ISO 20022 collateral management with the colr message set]({{site.url_complet}}/assets/article/finance/iso20022-collateral-management-colr.png)
+The diagram summarises the bilateral margin cycle, the triparty extension, the obligation block that ties the messages of a cycle together, and the two neighbouring areas.
+
+![Summary of the colr business area: the bilateral cycle runs from valuation to margin call, then to a dispute or to an asset proposal followed by substitution and interest, with delivery handed to sese, CCP margin from secl, and a separate triparty group]({{site.url_complet}}/assets/article/finance/colr-conclusion-summary.png)
+
+![Mindmap of ISO 20022 collateral management (colr) covering its purpose, the margin concepts, the bilateral messages, the triparty messages and the actors]({{site.url_complet}}/assets/article/finance/iso20022-collateral-management-colr.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the collateral and message vocabulary the article uses, from the legal agreement to the schema elements.
 
 | Term | Definition |
 |------|------------|
@@ -210,6 +227,21 @@ They cover adjacent stages of the post-trade lifecycle:
 
 A margin call handled in `colr` therefore ends with a `sese` settlement instruction, and a CCP margin requirement reported in `secl` is covered by collateral whose movement `colr` and `sese` describe.
 
+## Gaps
+
+The points below are not settled by the article's sources, or rest on background added without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Only `colr.003.001.05` has its version named. On 2026-12-29 the catalogue lists `colr.001` and `colr.002` at version 02, `colr.003` to `colr.016` at versions 05 and 06, and `colr.019` to `colr.024` at version 01, with `colr.003.001.05` still current. | A field described here may differ in another version of the same message. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `colr` set (undated, accessed 2026-12-29). |
+| The introduction says `colr.001` to `colr.024`, but the tables have no `colr.017` or `colr.018`. The current catalogue has none either: its `colr` set holds `colr.001` to `colr.016`, `colr.019` to `colr.024` and `reda.074` TripartyCollateralUnilateralRemovalRequest, 23 messages in all. Whether the two numbers were withdrawn or never used is not stated there. | A reader may look for two messages that the catalogue does not publish. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions), `colr` set (undated, accessed 2026-12-29); the [message archive](https://www.iso20022.org/catalogue-messages/iso-20022-messages-archive) for withdrawn versions (not opened). |
+| The 2016 to 2022 phase-in and the EU (EMIR) and US (Dodd-Frank) implementations are stated without a source beyond the framework's landing page. | The dates and the legal instruments are what a compliance reader relies on. | Read the phase-in schedule in [BCBS-IOSCO, Margin requirements for non-centrally cleared derivatives](https://www.bis.org/bcbs/publ/d499.htm) and the EU and US rule texts. |
+| The margin call formula is the article's simplification; it is not taken from a CSA text. | Real CSAs add independent amounts, rounding and separate delivery and return amounts, which change the called figure. | Compare with the CSA terms listed on the [ISDA collateral page](https://www.isda.org/category/collateral/). |
+| The XML example is illustrative and was not validated against the schema. | An element name or nesting level could be wrong in a message a reader copies. | Validate the example against `colr.003.001.05.xsd` from the [ISO 20022 message definitions catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The hand-off to `sese` after a proposal is accepted names no `sese` message and no reference linking the two. | An integrator needs to know which identifier ties the settlement instruction back to the margin call. | Read the `sese` settlement instruction definitions in the [ISO 20022 securities messages](https://www.iso20022.org/securities) and the [sese article]({{site.url_complet}}/2026/07/17/iso20022-securities-settlement-sese/) of this series. |
+| The statement that triparty scales better and that large dealers and their clients often prefer it has no cited source. | It reads as a market fact but is a general observation. | Find a market survey or a triparty agent's documentation that supports it, or soften the sentence. |
+| The prerequisites come from general knowledge. The custodian and CSD bullets match the CPMI glossary, and the header bullet matches `head.001.001.04`, whose `Fr`, `To` and `MsgDefIdr` are mandatory; the ISDA Master Agreement, the daily mark-to-market, and the BIC and ISIN bullets have no cited source. | Background facts added in a retrofit need the author's check. | [CPMI glossary](https://www.bis.org/committees/cpmi/glossary) (BIS, accessed 2026-12-29); ISO 20022 Registration Authority, [BusinessApplicationHeaderV04](https://www.iso20022.org/standardsrepository/type/BusinessApplicationHeaderV04) (undated, accessed 2026-12-29); the ISDA and ISO pages for the others. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -219,3 +251,8 @@ A margin call handled in `colr` therefore ends with a `sese` settlement instruct
 - [ISDA — collateral and margin documentation](https://www.isda.org/category/collateral/)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Credit Default Swaps - Overview]({{site.url_complet}}/2025/05/30/credit-default-swap-overview/)
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)

@@ -2,12 +2,12 @@
 layout: post
 title: "SIP - The Session Initiation Protocol (RFC 3261)"
 date:   2026-07-20
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security rfc
 tags: network sip voip signaling rfc3261 telephony proxy registrar
-description: How SIP (RFC 3261) sets up, modifies, and tears down multimedia sessions using a text request/response model, its elements, layered design, transactions, dialogs, and security.
+description: "How SIP (RFC 3261) sets up, changes and ends multimedia sessions: its elements, layers, transactions, dialogs, registration and the threats behind its security."
 image: /assets/article/network/sip/2026-07-20-sip-session-initiation-protocol-rfc3261.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ The Session Initiation Protocol (SIP) is the signaling protocol behind most Inte
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes familiarity with IP networking and HTTP; the mechanisms below are used in the body without being derived.
+
+- **SDP media descriptions.** An SDP body lists, for each media stream, its type (audio or video), the address and port where it should be sent, and the codecs the party can use. SIP usually carries the offer in the `INVITE` and the answer in the response; when the `INVITE` has no body, the offer comes in the first reliable response and the answer in the `ACK` (RFC 3261, section 13.2.1). The endpoints use the pair to agree on how RTP will flow.
+- **Locating a domain's SIP server in DNS.** A proxy finds the server responsible for a domain such as `biloxi.com` through DNS: the procedure of RFC 3263 uses NAPTR records to choose a transport and SRV records to find the host and port. This is what the "DNS lookup" in the trapezoid example stands for.
+- **Datagram and stream transports.** UDP delivers independent datagrams with no acknowledgment or retransmission, while TCP and TLS give a reliable, ordered byte stream. Over UDP, SIP has to retransmit on its own, which is why its transactions carry timers.
+- **Forking.** A proxy can send one request to several contacts at the same time, a parallel search RFC 3261 calls forking. One call can then return several responses, and one forged request sent to a forking proxy can produce several messages towards a victim.
+- **HTTP Digest challenge and response.** The server answers an unauthenticated request with a challenge carrying a fresh nonce; the client repeats the request with a hash computed over the nonce, its credentials and parts of the request. The password never travels, and an answer computed for an old nonce can be refused.
+- **S/MIME.** A standard for signing and encrypting a MIME body with public-key certificates, first used for email. SIP can reuse it because its message bodies are MIME bodies.
 
 ## What SIP is, and what it is not
 
@@ -51,7 +62,7 @@ Bob's phone rings and returns `180 (Ringing)`, which flows back through both pro
 
 The diagram below traces the whole exchange, with each message labelled `F1` through `F14` as in the specification.
 
-![SIP trapezoid message flow]({{site.url_complet}}/assets/article/network/sip/sip-trapezoid-message-flow.png)
+![Message flow F1 to F14 of Alice calling Bob through the atlanta.com and biloxi.com proxies: INVITE, 100 Trying, 180 Ringing, 200 OK, then ACK, RTP media and BYE sent end to end]({{site.url_complet}}/assets/article/network/sip/sip-trapezoid-message-flow.png)
 
 A skeleton `INVITE` from this exchange shows the request line, the mandatory header fields, and the body separator:
 
@@ -87,7 +98,7 @@ Between user agents sit intermediary servers that route signaling:
 
 Supporting these is the **location service**, an abstract database that maps an address-of-record (a user's stable public URI) to one or more contact URIs where the user can currently be reached. Registrations populate it, but so can any administrator-configured mapping. It is important that registration in SIP is used to route incoming requests and has no role in authorizing outgoing ones; authentication and authorization are handled per request or by a lower-layer scheme.
 
-![SIP trapezoid and logical elements]({{site.url_complet}}/assets/article/network/sip/sip-trapezoid-concept.png)
+![The SIP trapezoid: Alice's softphone, the atlanta.com and biloxi.com proxies, Bob's phone and the location service it registers with; signaling crosses the proxies, RTP media goes direct]({{site.url_complet}}/assets/article/network/sip/sip-trapezoid-concept.png)
 
 ## The layered protocol model
 
@@ -100,7 +111,7 @@ RFC 3261 describes SIP as a layered protocol, meaning its behavior is defined as
 
 The stateless proxy is the one element with no transaction layer and therefore no TU: it forwards every request it receives downstream and every response upstream, holding no state at all. Everything else builds its behavior on top of transactions.
 
-![SIP layered protocol stack]({{site.url_complet}}/assets/article/network/sip/sip-layered-stack-concept.png)
+![SIP layers from bottom to top: syntax and encoding, transport, transaction, and the transaction user cores of UAC, UAS and proxy]({{site.url_complet}}/assets/article/network/sip/sip-layered-stack-concept.png)
 
 ## SIP messages: requests and responses
 
@@ -167,7 +178,7 @@ A dialog is a peer-to-peer relationship between two user agents that persists fo
 
 Because both tags are needed, a dialog only becomes fully specified once the answering UAS has contributed its `To` tag in a response. Once established, requests sent within the dialog, such as a re-INVITE to change the media or a `BYE` to end it, carry the same `Call-ID` and an increasing `CSeq`, and they follow a route set the dialog remembers. The three-part identifier is what lets a UA distinguish one conversation from another and reject a forged mid-dialog request whose tags do not match.
 
-![INVITE session establishment and teardown]({{site.url_complet}}/assets/article/network/sip/sip-invite-session-workflow.png)
+![INVITE from Alice through both proxies, with 100 Trying, 180 Ringing and 200 OK carrying SDP coming back, then ACK, RTP media and BYE sent directly between Alice and Bob]({{site.url_complet}}/assets/article/network/sip/sip-invite-session-workflow.png)
 
 ## Registration and the location service
 
@@ -223,13 +234,19 @@ RFC 3261 defines SIP as a text-based, HTTP-like signaling protocol whose job is 
 
 Registration feeds a location service that turns a stable address-of-record into a current device, and a threat model built around impersonation, tampering, session teardown, and denial of service justifies the TLS, SIPS, Digest, and S/MIME mechanisms the protocol adopts. The specification is over twenty years old and has accumulated many extensions, but the core it establishes is still the vocabulary of Internet real-time communication.
 
+The diagram summarises these claims: what SIP signaling consists of, the SDP and RTP it relies on without interpreting, and the threat model that justifies its security mechanisms.
+
+![SIP signaling made of logical elements, layers, transactions, dialogs and registration carries SDP, which describes RTP media; impersonation, body tampering, teardown and DoS justify TLS and SIPS, Digest and S/MIME]({{site.url_complet}}/assets/article/network/sip/sip-conclusion-summary.png)
+
 The mindmap below summarizes the article's structure.
 
-![SIP RFC 3261 mindmap]({{site.url_complet}}/assets/article/network/sip/2026-07-20-sip-session-initiation-protocol-rfc3261.png)
+![Mindmap of SIP (RFC 3261) covering its purpose, logical elements, layered model, messages, transactions and dialogs, registration and security]({{site.url_complet}}/assets/article/network/sip/2026-07-20-sip-session-initiation-protocol-rfc3261.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol vocabulary the article uses, from the element roles to the two identifiers a dialog and a SIPS URI rely on.
 
 | Term | Definition |
 |------|------------|
@@ -282,6 +299,20 @@ A SIPS URI signals that the request must be carried over TLS-secured hops all th
 
 It does not guarantee TLS on the final leg from the target domain to the callee's device, which is left to that domain's local policy, and it does not by itself encrypt or authenticate the message body. End-to-end body protection is a separate concern addressed by S/MIME.
 
+## Gaps
+
+The points below are not settled by RFC 3261 as the article presents it, or were added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article describes retransmission as a backoff of `T1`, `2·T1`, `4·T1` and so on for both transaction types; Checked: RFC 3261 caps the non-INVITE interval at `T2` (4 s by default), giving "intervals of 500 ms, 1 s, 2 s, 4 s, 4 s, 4 s, etc.", and keeps retransmitting every `T2` after a provisional response; an INVITE client "SHOULD NOT retransmit the request any longer" once a provisional response moves it to the Proceeding state. | An implementation that doubles without the cap retransmits non-INVITE requests far less often than the specification expects. | Sections 17.1.1.2 and 17.1.2.2 of [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261) (June 2002, accessed 2026-12-29). |
+| "Session border controllers are commonly built this way" (as B2BUAs) is not stated in RFC 3261, which does not mention session border controllers. Checked elsewhere: a later RFC calls SBCs "a market category term ... not specified in any standard" and says "most SBCs are either Media-relay or Media-aware B2BUAs", which supports the claim. | The claim describes deployed products, not the specification; the article cites no source for it. | [RFC 7092, A Taxonomy of SIP Back-to-Back User Agents](https://datatracker.ietf.org/doc/html/rfc7092) (December 2013, accessed 2026-12-29), section 4.3; it could be cited next to the claim. |
+| The mandatory TLS ciphersuite (`TLS_RSA_WITH_AES_128_CBC_SHA`) and the SIPS rules are the 2002 text; the RFCs that later updated RFC 3261 were not read. | A 2002 RSA key-transport, CBC-mode suite is not what a current deployment would negotiate, so the minimum may have been revised. | The "Updated by" list on the [RFC 3261 datatracker page](https://datatracker.ietf.org/doc/html/rfc3261) (June 2002, accessed 2026-12-29) names 21 updating RFCs, among them [RFC 5630](https://datatracker.ietf.org/doc/html/rfc5630) on SIPS (October 2009), [RFC 3853](https://datatracker.ietf.org/doc/html/rfc3853) on S/MIME with AES (July 2004) and [RFC 8996](https://datatracker.ietf.org/doc/html/rfc8996), which deprecates TLS 1.0 and 1.1 (March 2021); none was read for the ciphersuite question. |
+| The Digest reference is [RFC 2617](https://datatracker.ietf.org/doc/html/rfc2617), which is obsolete: RFC 7235 and RFC 7616 replaced it for HTTP, and [RFC 8760](https://datatracker.ietf.org/doc/html/rfc8760) (March 2020) updates RFC 3261 so that SIP Digest can use SHA-256 and SHA-512/256 instead of MD5. | Digest over MD5 is weak by current standards, which affects how far the registration-hijacking defence can be trusted. | The [RFC 2617](https://datatracker.ietf.org/doc/html/rfc2617) and [RFC 8760](https://datatracker.ietf.org/doc/html/rfc8760) datatracker pages (accessed 2026-12-29). |
+| SDP is cited as [RFC 4566](https://datatracker.ietf.org/doc/html/rfc4566), which is obsoleted by [RFC 8866](https://datatracker.ietf.org/doc/html/rfc8866) (January 2021). | A reader implementing SDP should start from the current specification. | [RFC 8866, SDP: Session Description Protocol](https://datatracker.ietf.org/doc/html/rfc8866) (January 2021, accessed 2026-12-29). |
+| The extension methods (`SUBSCRIBE`/`NOTIFY`, `REFER`, `MESSAGE`, `INFO`, `UPDATE`, `PRACK`, `PUBLISH`) are named without the RFCs that define them. | Each extension has its own state machine and security considerations, which RFC 3261 does not cover. | The [IANA SIP parameters registry, Methods](https://www.iana.org/assignments/sip-parameters) (accessed 2026-12-29) lists them: `SUBSCRIBE`/`NOTIFY` RFC 6665, `REFER` RFC 3515, `MESSAGE` RFC 3428, `INFO` RFC 6086, `UPDATE` RFC 3311, `PRACK` RFC 3262, `PUBLISH` RFC 3903. |
+| The prerequisites (SDP contents, the NAPTR and SRV lookup, UDP and TCP behaviour, Digest and S/MIME in outline) were written from general knowledge; forking and the NAPTR/SRV procedure are confirmed in RFC 3261, the rest is not. | These points frame how the body is read and none is quoted from a source. | [RFC 3263](https://datatracker.ietf.org/doc/html/rfc3263) for server location, [RFC 4566](https://datatracker.ietf.org/doc/html/rfc4566) for SDP, section 22 of [RFC 3261](https://datatracker.ietf.org/doc/html/rfc3261) for Digest. |
+
 ## References
 
 - [RFC 3261 — SIP: Session Initiation Protocol](https://datatracker.ietf.org/doc/html/rfc3261)
@@ -291,3 +322,9 @@ It does not guarantee TLS on the final leg from the target domain to the callee'
 - [RFC 2617 — HTTP Authentication: Basic and Digest Access Authentication](https://datatracker.ietf.org/doc/html/rfc2617)
 - [RFC 3263 — Locating SIP Servers](https://datatracker.ietf.org/doc/html/rfc3263)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [The IPsec and IKE Document Roadmap (RFC 6071)]({{site.url_complet}}/2026/07/20/ipsec-ike-document-roadmap-rfc6071/)
+- [TLS 1.3 - Overview]({{site.url_complet}}/2024/11/04/TLS1.3-overview/)
+- [SMTP en bref]({{site.url_complet}}/2021/05/15/protocole-smtp/)

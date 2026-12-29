@@ -2,21 +2,32 @@
 layout: post
 title: "Zero-Knowledge Proof Systems — 15 Concepts and 15 Formulas to Read the Foundational Papers"
 date:   2026-07-28
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP
 tags: zkp snark stark sum-check r1cs qap air polynomial-commitment fiat-shamir folding
-description: A study guide to the foundational zero-knowledge proof papers. Fifteen technical concepts and fifteen formulas that recur across GKR, Pinocchio, Groth16, Bulletproofs, STARKs, Sonic, Marlin, Spartan, Halo, Nova and Zerocash.
+description: "A study guide to the foundational zero-knowledge papers: fifteen concepts and fifteen formulas found across GKR, Groth16, Bulletproofs, STARKs, Halo and Nova."
 image: /assets/article/cryptographie/zero-knowledge-proof/foundations/2026-07-28-zk-proof-systems-concepts-formulas.png
 isMath: true
 ---
 
-Read the zero-knowledge literature paper by paper and it looks like a dozen unrelated inventions: quadratic arithmetic programs here, algebraic intermediate representations there, folding schemes somewhere else. Read it as a stack of interchangeable layers and most of it collapses into a handful of ideas reused with different components bolted on. This article sets out fifteen concepts and fifteen formulas that recur across the whole body of work, and says which paper to open for each one.
+Read the zero-knowledge literature paper by paper and it looks like a dozen unrelated inventions: quadratic arithmetic programs here, algebraic intermediate representations there, folding schemes somewhere else. Read it as a stack of interchangeable layers and most of it collapses into a handful of ideas reused with different components bolted on. This article sets out fifteen concepts and fifteen formulas that recur across the whole body of work, and says which paper to open for each one. "The library", in what follows, means the papers and lecture notes listed under References.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes basic algebra and public-key cryptography; the following mechanisms are used throughout without being derived.
+
+- **Finite fields.** Arithmetic modulo a prime, or in an extension of such a field. Every polynomial, constraint and verifier challenge in the article lives in a field $$\mathbb F$$, and the field's size sets the soundness error.
+- **Polynomial interpolation.** A univariate polynomial of degree less than $$n$$ is fixed by its values at $$n$$ points (Lagrange interpolation). QAPs and AIR traces use it to turn a table of values into a polynomial, and low-degree extensions use its multivariate form.
+- **Prime-order groups and discrete logarithms.** In a suitable elliptic-curve group, computing $$g^a$$ from $$a$$ is cheap and recovering $$a$$ is believed hard; the article writes the group operation multiplicatively, as $$g^a$$, or additively, as $$aG$$. Pedersen commitments, pairings and KZG hide values as exponents in these groups.
+- **Interactive proofs.** A prover and a verifier exchange messages. Completeness means an honest prover convinces the verifier of a true statement, soundness that a false statement is rejected except with small probability, and *public-coin* means the verifier's messages are only random challenges, which is what Fiat-Shamir replaces with a hash.
+- **Merkle trees and the random oracle model.** A Merkle tree commits to a vector with one hash and opens any entry with a logarithmic path of hashes. The random oracle model analyses a protocol as if the hash function were a function drawn uniformly at random, the setting in which Fiat-Shamir is proved sound.
+- **Multi-scalar multiplication.** The computation $$\sum_i a_i G_i$$ over many group elements, whose cost grows almost linearly with the number of terms $$n$$: Pippenger's method is only about a factor $$\log n$$ cheaper than computing the $$n$$ products one by one. It is the expensive step of Bulletproofs verification and the check Halo defers.
 
 ## The One Idea Everything Rests On
 
@@ -30,7 +41,7 @@ The papers differ in three choices, and almost nothing else:
 
 Once you can name those three choices for a given paper, you can predict its proof size, its setup requirement, and whether a quantum computer breaks it.
 
-![How the papers in the library descend from each other]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-paper-family-tree.png)
+![Family tree of the papers: LFKN and GKR lead to Spartan and STARK, Pinocchio to Groth16, Sonic and Marlin, Bulletproofs and Sonic to Halo, Halo and Spartan to Nova, with Zerocash as the application]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-paper-family-tree.png)
 
 ## Part I — Fifteen Concepts
 
@@ -42,7 +53,7 @@ A non-zero polynomial of total degree $$d$$ over a field $$\mathbb F$$ has at mo
 
 This is the source of every soundness bound in the library. When a paper says "soundness error at most $$2^{-100}$$", it almost always means "degree divided by field size, times the number of times we did this". If you understand nothing else, understand that a proof system is a machine for converting a claim into a polynomial identity so that this lemma can be applied to it.
 
-*Where to read it*: `sumcheck.pdf` in the course materials states and uses it directly.
+*Where to read it*: Thaler's COSC 544 lecture notes on the sum-check protocol state and use it directly.
 
 #### 2. Low-degree extension
 
@@ -50,7 +61,7 @@ A function on the boolean hypercube $$\{0,1\}^v$$ is just a table of $$2^v$$ val
 
 Uniqueness is the whole point. Because there is exactly one such polynomial, two parties who compute the extension of the same table get the same polynomial and agree at every point. Two parties with tables that differ in a single entry get polynomials that disagree almost everywhere. A table of a million entries becomes checkable with one field element.
 
-*Where to read it*: `gkrnotes.pdf` and `l12-gkr.pdf` both build it from scratch.
+*Where to read it*: Thaler's COSC 544 notes on GKR and Kalai's MIT 6.5610 lecture notes on GKR both build it from scratch.
 
 #### 3. The sum-check protocol
 
@@ -58,11 +69,11 @@ Given a $$v$$-variate polynomial $$g$$ and a claimed value for $$\sum_{b \in \{0
 
 The ordering matters more than the algebra. The prover commits before seeing the challenge, so it cannot back-fit. Sum-check is the single most reused component in the library: GKR is built on it, Spartan is built on it, and it appears inside the constraint composition step of STARKs.
 
-*Where to read it*: `sumcheck.pdf`, then `2019-550.pdf` (Spartan) to see it applied to a general NP statement.
+*Where to read it*: Thaler's sum-check lecture notes, then Spartan (ePrint 2019/550) to see it applied to a general NP statement.
 
 ### Group B: Arithmetisation, or how a computation becomes algebra
 
-![Three routes from a computation to a polynomial identity]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-arithmetisation-paths.png)
+![Three routes from a program to one polynomial identity: R1CS proved with sum-check, a QAP divisibility test, or an AIR trace whose quotient is tested with FRI]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-arithmetisation-paths.png)
 
 #### 4. R1CS as the common constraint language
 
@@ -70,7 +81,7 @@ A rank-1 constraint system describes a computation with three matrices $$A$$, $$
 
 R1CS is NP-complete and generalises arithmetic circuit satisfiability, which is why it became the interchange format. Marlin, Spartan, and Nova all take R1CS as input. When a paper says "we support R1CS", it means you can compile ordinary code to it with existing tooling and run the paper's prover and verifier on the result.
 
-*Where to read it*: `2019-550.pdf` (Spartan) has a clean treatment.
+*Where to read it*: Spartan (ePrint 2019/550) has a clean treatment.
 
 #### 5. QAPs and the divisibility criterion
 
@@ -78,7 +89,7 @@ A quadratic arithmetic program interpolates the columns of the constraint matric
 
 Satisfiability has become a divisibility question, and divisibility is checkable at one random point. This was the step that made general-purpose SNARKs practical.
 
-*Where to read it*: `2013-279.pdf` (Pinocchio) introduces it; `2016-260.pdf` (Groth16) compresses the resulting proof to three group elements.
+*Where to read it*: Pinocchio (ePrint 2013/279) introduces it; Groth16 (ePrint 2016/260) compresses the resulting proof to three group elements.
 
 #### 6. AIR, execution traces, and the quotient
 
@@ -86,7 +97,7 @@ An algebraic intermediate representation describes a computation as a table with
 
 AIR is what makes STARK provers scale: the trace is uniform, so the constraints are described once regardless of how many steps the computation takes.
 
-*Where to read it*: `2018-046.pdf`, sections on AIR and APR.
+*Where to read it*: the STARK paper (ePrint 2018/046), sections on AIR and APR.
 
 ### Group C: The cryptographic layer
 
@@ -96,7 +107,7 @@ A pairing is a map $$e: \mathbb G_1 \times \mathbb G_2 \to \mathbb G_T$$ satisfy
 
 That "exactly once" is the design constraint behind every pairing-based SNARK. QAP verification needs one multiplicative check between committed values, which is precisely one pairing product equation. It is also the reason these systems are not post-quantum: pairing groups rest on discrete logarithms.
 
-*Where to read it*: `2016-260.pdf` (Groth16), whose whole contribution is minimising this equation.
+*Where to read it*: Groth16 (ePrint 2016/260), whose whole contribution is minimising this equation.
 
 #### 8. The setup spectrum: per-circuit, universal, updatable, transparent
 
@@ -109,7 +120,7 @@ Some systems need a **structured reference string** produced from secret randomn
 
 This axis is usually the deciding factor in deployment, and it is independent of proof size.
 
-*Where to read it*: `2019-099.pdf` (Sonic) for the universal and updatable construction.
+*Where to read it*: Sonic (ePrint 2019/099) for the universal and updatable construction.
 
 #### 9. Polynomial commitment schemes as a swappable module
 
@@ -123,11 +134,11 @@ A polynomial commitment binds the prover to a polynomial with one short value, t
 
 Swapping the family changes the system's entire profile while leaving the protocol above it untouched. Spartan is explicit about this: the same sum-check core yields different verifier costs depending on the commitment you attach.
 
-*Where to read it*: `2017-1066.pdf` (Bulletproofs) for the discrete-log family, `2018-046.pdf` for the hash-based one.
+*Where to read it*: Bulletproofs (ePrint 2017/1066) for the discrete-log family, the STARK paper (ePrint 2018/046) for the hash-based one.
 
 ### Group D: The modular view
 
-![The modular stack, one choice per layer]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-modular-stack.png)
+![Four-layer stack: arithmetisation (R1CS, QAP, AIR), information-theoretic protocol, commitment scheme (KZG, Pedersen with IPA, Merkle with FRI), then Fiat-Shamir compilation]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-modular-stack.png)
 
 #### 10. Interactive oracle proofs and algebraic holographic proofs
 
@@ -135,7 +146,7 @@ An **interactive oracle proof** is an interactive proof in which the prover's me
 
 The reason this abstraction matters is Marlin's methodology: design a public-coin AHP, prove it sound information-theoretically, then compile it with any extractable polynomial commitment scheme to obtain a preprocessing zkSNARK. Design and cryptography are separated, and each can be improved independently. Most systems published since follow this recipe.
 
-*Where to read it*: `2019-1047.pdf` (Marlin), the section defining AHPs.
+*Where to read it*: Marlin (ePrint 2019/1047), the section defining AHPs.
 
 #### 11. The inner product argument and logarithmic folding
 
@@ -143,7 +154,7 @@ To prove a statement about a length-$$d$$ vector, split it in half, take a rando
 
 The catch is at the end: the verifier must check that the folded generator matches a specific combination of the original generators, which is a multi-scalar multiplication linear in $$d$$. That single check is why Bulletproofs verification is linear, and removing it from the recursive path is the entire contribution of Halo.
 
-*Where to read it*: `2017-1066.pdf` (Bulletproofs), then `2019-1021.pdf` (Halo) for what to do about the linear step.
+*Where to read it*: Bulletproofs (ePrint 2017/1066), then Halo (ePrint 2019/1021) for what to do about the linear step.
 
 #### 12. FRI and proximity to Reed-Solomon codes
 
@@ -151,7 +162,7 @@ FRI does not prove that a committed function is a low-degree polynomial. It prov
 
 Mechanically it is a folding argument like the inner product argument, but over evaluations rather than group elements: split $$f$$ into even and odd parts, combine them with a verifier challenge, halve the degree, repeat. Because it uses nothing but hashes and field arithmetic, it is the only construction here that is plausibly post-quantum.
 
-*Where to read it*: `2018-046.pdf`, the FRI section.
+*Where to read it*: the STARK paper (ePrint 2018/046), the FRI section.
 
 #### 13. Fiat-Shamir and transcript binding
 
@@ -159,7 +170,7 @@ Replace each verifier challenge with a hash of everything sent so far. The proto
 
 The subtlety is what "everything sent so far" means. If the hash omits the public parameters, the statement, or any prior message, a prover can grind: try candidate messages until the derived challenge is one it can answer for a false claim. Several deployed systems have been broken exactly here, and the fix is always the same, namely hash the full transcript. When reading any non-interactive system, find the transcript definition and check what it covers.
 
-*Where to read it*: every paper applies it; `2019-1021.pdf` (Halo) is notable because the transform has to be consistent inside and outside a circuit.
+*Where to read it*: every paper applies it; Halo (ePrint 2019/1021) is notable because the transform has to be consistent inside and outside a circuit.
 
 ### Group E: What the definitions promise
 
@@ -173,7 +184,7 @@ Three distinct guarantees are easy to confuse.
 
 The library also contains a paper about the limits of these definitions. Goldreich and Krawczyk show that the original zero-knowledge definition is not closed under sequential composition, that black-box simulation zero knowledge is not closed under parallel execution, and that only languages in BPP have three-round black-box simulation zero-knowledge interactive proofs. Those results explain why later constructions are careful about parallel repetition and round counts rather than treating them as free parameters.
 
-*Where to read it*: `Goldreich-Krawczyk.pdf`.
+*Where to read it*: Goldreich and Krawczyk, *On the Composition of Zero-Knowledge Proof Systems*.
 
 #### 15. Recursion: deferral versus folding
 
@@ -184,27 +195,29 @@ Recursive composition means a proof whose statement includes "the previous proof
 
 Both need a cycle of elliptic curves so that each step's arithmetic is native to the curve it runs on.
 
-*Where to read it*: `2019-1021.pdf` (Halo) and `2021-370.pdf` (Nova).
+*Where to read it*: Halo (ePrint 2019/1021) and Nova (ePrint 2021/370).
 
 ## Concept-to-Paper Map
 
+The table lists, for each of the fifteen concepts, the paper or lecture notes to open first.
+
 | # | Concept | Primary paper in the library |
 |---|---------|------------------------------|
-| 1 | Schwartz-Zippel fingerprinting | `sumcheck.pdf` |
-| 2 | Low-degree extension | `gkrnotes.pdf`, `l12-gkr.pdf` |
-| 3 | Sum-check protocol | `sumcheck.pdf`, `2008-DelegatingComputation.pdf` |
-| 4 | R1CS | `2019-550.pdf` (Spartan) |
-| 5 | QAP and divisibility | `2013-279.pdf` (Pinocchio) |
-| 6 | AIR and execution traces | `2018-046.pdf` (STARK) |
-| 7 | Bilinear pairings | `2016-260.pdf` (Groth16) |
-| 8 | Setup spectrum | `2019-099.pdf` (Sonic) |
-| 9 | Polynomial commitments | `2017-1066.pdf` (Bulletproofs) |
-| 10 | IOPs and AHPs | `2019-1047.pdf` (Marlin) |
-| 11 | Inner product argument | `2017-1066.pdf` (Bulletproofs) |
-| 12 | FRI proximity testing | `2018-046.pdf` (STARK) |
+| 1 | Schwartz-Zippel fingerprinting | Thaler, sum-check lecture notes |
+| 2 | Low-degree extension | Thaler and Kalai, GKR lecture notes |
+| 3 | Sum-check protocol | Thaler, sum-check lecture notes; GKR paper of 2008 |
+| 4 | R1CS | Spartan, ePrint 2019/550 |
+| 5 | QAP and divisibility | Pinocchio, ePrint 2013/279 |
+| 6 | AIR and execution traces | STARK, ePrint 2018/046 |
+| 7 | Bilinear pairings | Groth16, ePrint 2016/260 |
+| 8 | Setup spectrum | Sonic, ePrint 2019/099 |
+| 9 | Polynomial commitments | Bulletproofs, ePrint 2017/1066 |
+| 10 | IOPs and AHPs | Marlin, ePrint 2019/1047 |
+| 11 | Inner product argument | Bulletproofs, ePrint 2017/1066 |
+| 12 | FRI proximity testing | STARK, ePrint 2018/046 |
 | 13 | Fiat-Shamir binding | all of them |
-| 14 | Soundness, extraction, simulation | `Goldreich-Krawczyk.pdf` |
-| 15 | Recursion: deferral and folding | `2019-1021.pdf`, `2021-370.pdf` |
+| 14 | Soundness, extraction, simulation | Goldreich and Krawczyk, 1990 |
+| 15 | Recursion: deferral and folding | Halo, ePrint 2019/1021; Nova, ePrint 2021/370 |
 
 ## Part II — Fifteen Formulas
 
@@ -390,9 +403,9 @@ The first line is R1CS relaxed with a scalar $$u$$ and an error vector $$\mathbf
 
 The library is roughly chronological, but chronological is not the easiest path. Sum-check first, then one construction that uses it, then pick a branch.
 
-![A reading order through the library]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-reading-order.png)
+![Reading order: sum-check and GKR notes first, then either the pairing branch (Pinocchio to Marlin) or the transparent branch (Bulletproofs, STARK, Spartan), then Halo, Nova, Zerocash and Goldreich-Krawczyk]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/zk-reading-order.png)
 
-Two notes on using it. First, `2008-DelegatingComputation.pdf` is the original GKR paper and is harder than the lecture notes covering the same protocol, so read `gkrnotes.pdf` or `l12-gkr.pdf` first and treat the paper as a reference. Second, `349.pdf` (Zerocash) is worth reading early rather than last if you want motivation: it shows what the machinery is for, with coins as commitments, nullifiers preventing double spends, and Merkle membership proved in zero knowledge, all resting on a SNARK treated as a black box.
+Two notes on using it. First, the 2008 paper by Goldwasser, Kalai and Rothblum is the original GKR paper and is harder than the lecture notes covering the same protocol, so read Thaler's or Kalai's GKR notes first and treat the paper as a reference. Second, Zerocash (ePrint 2014/349) is worth reading early rather than last if you want motivation: it shows what the machinery is for, with coins as commitments, nullifiers preventing double spends, and Merkle membership proved in zero knowledge, all resting on a SNARK treated as a black box.
 
 ## Conclusion
 
@@ -409,11 +422,17 @@ A practical way to use this: for any paper in the library, answer four questions
 
 Four answers place the paper in the family tree, and the rest of the paper becomes the details of one particular route.
 
-![Zero-knowledge proof systems concepts and formulas summary mindmap]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/2026-07-28-zk-proof-systems-concepts-formulas.png)
+The diagram summarises the four questions, the layer each one names, and how the back end fixes the setup.
+
+![Summary diagram: four questions about a paper (arithmetisation, information-theoretic protocol, commitment scheme, setup) lead to the front end, engine, back end and setup, which place it in the family tree]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/2026-07-28-zk-proof-systems-concepts-formulas-conclusion.png)
+
+![Mindmap of zero-knowledge proof systems covering the engine, arithmetisation, the information-theoretic core, commitments, setup, Fiat-Shamir, security notions, recursion and Zerocash]({{site.url_complet}}/assets/article/cryptographie/zero-knowledge-proof/foundations/2026-07-28-zk-proof-systems-concepts-formulas.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the concepts and formulas rely on most often.
 
 | Term | Definition |
 |------|------------|
@@ -434,6 +453,8 @@ The properties below are the recurring places where a correct-on-paper proof sys
 
 #### Field, parameters and arithmetisation
 
+These checks concern the field size and the completeness of the constraint system.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The field is large enough that (total degree) x (number of checks) divided by field size is negligible at the target security level. | Soundness degrades linearly with each reuse of Schwartz-Zippel; a small field makes a cheating prover's guess feasible. |
@@ -441,6 +462,8 @@ The properties below are the recurring places where a correct-on-paper proof sys
 | ☐ | Public inputs are bound into the statement the proof commits to, not passed alongside it. | An unbound public input lets a valid proof be replayed against different claimed inputs. |
 
 #### Setup and reference string
+
+These checks concern who could hold a trapdoor and which circuit a key belongs to.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -450,6 +473,8 @@ The properties below are the recurring places where a correct-on-paper proof sys
 
 #### Fiat-Shamir and challenge derivation
 
+These checks concern what each hashed challenge covers.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The transcript hashed for each challenge covers the public parameters, the statement, and every prior prover message. | Grinding: the prover searches for a message whose derived challenge lets a false claim pass. |
@@ -457,6 +482,8 @@ The properties below are the recurring places where a correct-on-paper proof sys
 | ☐ | Challenges required to be invertible are checked to be non-zero, with re-derivation rather than a default substitute on failure. | A predictable substituted challenge makes one folding or evaluation round non-binding. |
 
 #### Commitments, openings and proof handling
+
+These checks concern the values a verifier accepts from a prover.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -466,6 +493,8 @@ The properties below are the recurring places where a correct-on-paper proof sys
 | ☐ | Verification failure aborts; there is no path on which a partially checked proof is accepted. | A single skipped check is usually sufficient to accept arbitrary statements. |
 
 #### Zero knowledge and recursion
+
+These checks concern blinding and the state carried between recursive steps.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -529,39 +558,55 @@ Yes, and reading it early saves time later. Goldreich and Krawczyk establish tha
 
 Those results are the reason later papers state their round complexity carefully, use auxiliary-input definitions of zero knowledge, and treat parallel repetition as something requiring proof rather than an obvious optimisation. Without that context, a lot of otherwise unmotivated care in the constructions looks arbitrary.
 
+## Gaps
+
+Several statements in the article rest on no cited passage, or on sources it names without a public link; they are the points to check before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Concept 3 and the family-tree diagram say sum-check "appears inside the constraint composition step of STARKs", with no section cited. | The claim does not hold for the STARK paper: ePrint 2018/046 has no sum-check step, and the word appears there only in the title of a cited reference. Its pipeline goes from AIR to APR, then through the algebraic linking IOP (ALI) to a Reed-Solomon proximity test answered by FRI. Univariate sum-check belongs to later systems such as Aurora and Marlin. The diagram edge "GKR to STARK" carries the same error. | [Ben-Sasson et al., ePrint 2018/046](https://eprint.iacr.org/2018/046) (2018-03-06), section 2.3 and Appendix D on ALI; [Chiesa et al., ePrint 2019/1047](https://eprint.iacr.org/2019/1047) for a univariate sum-check. |
+| F8 says $$B$$, $$\alpha$$, $$\beta$$, $$\gamma$$, $$\delta$$ are "the $$\mathbb G_2$$ (and $$\mathbb G_1$$) setup elements" without saying which lies in which group. | In Groth16 the proof is $$\pi = ([A]_1, [C]_1, [B]_2)$$, so $$B$$ is a proof element in $$\mathbb G_2$$, not a setup element; of the setup elements, $$\alpha$$ is in $$\mathbb G_1$$ and $$\beta$$, $$\gamma$$, $$\delta$$ are in $$\mathbb G_2$$. A reader implementing or auditing a verifier needs the exact group of each term. | The verification algorithm (Vfy) of the NILP-to-NIZK construction in [Groth, ePrint 2016/260](https://eprint.iacr.org/2016/260) (2016). |
+| Concept 13 says "several deployed systems have been broken exactly here" without naming one. | An unsupported incident claim cannot be checked, and the examples would show what a missing transcript field costs. | Name the systems and cite their disclosures, for example Trail of Bits, [Coordinated disclosure of vulnerabilities affecting Girault, Bulletproofs, and PlonK](https://blog.trailofbits.com/2022/04/13/part-1-coordinated-disclosure-of-vulnerabilities-affecting-girault-bulletproofs-and-plonk/) (2022-04-13, accessed 2026-12-29), which names the "Frozen Heart" class. |
+| Concept 15 and F15 give Nova's per-step circuit as about 10,000 constraints and "an order of magnitude smaller than Halo's", with no page cited. | Both numbers set the reader's view of the cost of recursion. | Find the figures in [Kothapalli, Setty and Tzialla, ePrint 2021/370](https://eprint.iacr.org/2021/370) and in [Bowe, Grigg and Hopwood, ePrint 2019/1021](https://eprint.iacr.org/2019/1021), and cite them. |
+| The first FAQ answer says hash-based proofs are "one or two orders of magnitude larger" than pairing-based ones, with no figure. | The size gap depends on the security level, the code rate and the number of queries. | Compare published proof sizes, starting from [Ben-Sasson et al., ePrint 2018/046](https://eprint.iacr.org/2018/046). |
+| Thaler's COSC 544 notes, Kalai's MIT 6.5610 notes, the LFKN paper and Zerocash are cited without a link; the Goldreich-Krawczyk copy read is the full version, while the reference names the ICALP 1990 preliminary version. | A reader cannot open the documents the "Where to read it" lines point to, and the full version may differ from the conference paper. | Find the public pages of the lecture notes and of Zerocash (ePrint 2014/349, not opened for this article), and cite the journal version of Goldreich and Krawczyk (SIAM Journal on Computing, vol. 25, no. 1, 1996). |
+| The prerequisites recall background from general knowledge: finite fields, Lagrange interpolation, discrete logarithms, interactive-proof definitions, Merkle trees, the random oracle model and multi-scalar multiplication. | These definitions come from no source the article cites. | Check them against [Thaler, *Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html), chapters on interactive proofs and commitments. |
+
 ## References
 
 ### Theoretical foundations
 
-- Goldreich, O., Krawczyk, H.: *On the Composition of Zero-Knowledge Proof Systems*. ICALP 1990. (`Goldreich-Krawczyk.pdf`)
+- Goldreich, O., Krawczyk, H.: *On the Composition of Zero-Knowledge Proof Systems*. ICALP 1990.
 - Lund, C., Fortnow, L., Karloff, H., Nisan, N.: *Algebraic Methods for Interactive Proof Systems*. JACM 1992. (Origin of the sum-check protocol.)
-- Goldwasser, S., Kalai, Y. T., Rothblum, G. N.: [*Delegating Computation: Interactive Proofs for Muggles*](https://dl.acm.org/doi/10.1145/2699436). STOC 2008. (`2008-DelegatingComputation.pdf`)
+- Goldwasser, S., Kalai, Y. T., Rothblum, G. N.: [*Delegating Computation: Interactive Proofs for Muggles*](https://dl.acm.org/doi/10.1145/2699436). STOC 2008.
 - Thaler, J.: [*Proofs, Arguments, and Zero-Knowledge*](https://people.cs.georgetown.edu/jthaler/ProofsArgsAndZK.html). Lecture notes, 2022. (The modern successor to the COSC 544 course materials in the library.)
+- Thaler, J.: COSC 544 *Probabilistic Proof Systems* lecture notes (Georgetown University), *The Sum-Check Protocol* (2017-09-14) and *The GKR Protocol and Its Efficient Implementation* (2017-09-25). No public URL is known to this article.
+- Kalai, Y. T.: *The GKR Protocol*, MIT 6.5610 lecture 12 notes (2024-03-13). No public URL is known to this article.
 
 ### Pairing-based SNARKs
 
-- Parno, B., Howell, J., Gentry, C., Raykova, M.: [*Pinocchio: Nearly Practical Verifiable Computation*](https://eprint.iacr.org/2013/279). IEEE S&P 2013. (`2013-279.pdf`)
-- Groth, J.: [*On the Size of Pairing-Based Non-interactive Arguments*](https://eprint.iacr.org/2016/260). EUROCRYPT 2016. (`2016-260.pdf`)
+- Parno, B., Howell, J., Gentry, C., Raykova, M.: [*Pinocchio: Nearly Practical Verifiable Computation*](https://eprint.iacr.org/2013/279). IEEE S&P 2013.
+- Groth, J.: [*On the Size of Pairing-Based Non-interactive Arguments*](https://eprint.iacr.org/2016/260). EUROCRYPT 2016.
 
 ### Universal and updatable setups
 
-- Maller, M., Bowe, S., Kohlweiss, M., Meiklejohn, S.: [*Sonic: Zero-Knowledge SNARKs from Linear-Size Universal and Updatable Structured Reference Strings*](https://eprint.iacr.org/2019/099). CCS 2019. (`2019-099.pdf`)
-- Chiesa, A., Hu, Y., Maller, M., Mishra, P., Vesely, N., Ward, N.: [*Marlin: Preprocessing zkSNARKs with Universal and Updatable SRS*](https://eprint.iacr.org/2019/1047). EUROCRYPT 2020. (`2019-1047.pdf`)
+- Maller, M., Bowe, S., Kohlweiss, M., Meiklejohn, S.: [*Sonic: Zero-Knowledge SNARKs from Linear-Size Universal and Updatable Structured Reference Strings*](https://eprint.iacr.org/2019/099). CCS 2019.
+- Chiesa, A., Hu, Y., Maller, M., Mishra, P., Vesely, N., Ward, N.: [*Marlin: Preprocessing zkSNARKs with Universal and Updatable SRS*](https://eprint.iacr.org/2019/1047). EUROCRYPT 2020.
 
 ### Transparent systems
 
-- Bünz, B., Bootle, J., Boneh, D., Poelstra, A., Wuille, P., Maxwell, G.: [*Bulletproofs: Short Proofs for Confidential Transactions and More*](https://eprint.iacr.org/2017/1066). IEEE S&P 2018. (`2017-1066.pdf`)
-- Ben-Sasson, E., Bentov, I., Horesh, Y., Riabzev, M.: [*Scalable, transparent, and post-quantum secure computational integrity*](https://eprint.iacr.org/2018/046). IACR ePrint 2018. (`2018-046.pdf`)
-- Setty, S.: [*Spartan: Efficient and general-purpose zkSNARKs without trusted setup*](https://eprint.iacr.org/2019/550). CRYPTO 2020. (`2019-550.pdf`)
+- Bünz, B., Bootle, J., Boneh, D., Poelstra, A., Wuille, P., Maxwell, G.: [*Bulletproofs: Short Proofs for Confidential Transactions and More*](https://eprint.iacr.org/2017/1066). IEEE S&P 2018.
+- Ben-Sasson, E., Bentov, I., Horesh, Y., Riabzev, M.: [*Scalable, transparent, and post-quantum secure computational integrity*](https://eprint.iacr.org/2018/046). IACR ePrint 2018.
+- Setty, S.: [*Spartan: Efficient and general-purpose zkSNARKs without trusted setup*](https://eprint.iacr.org/2019/550). CRYPTO 2020.
 
 ### Recursion and incrementally verifiable computation
 
-- Bowe, S., Grigg, J., Hopwood, D.: [*Recursive Proof Composition without a Trusted Setup*](https://eprint.iacr.org/2019/1021). IACR ePrint 2019/1021. (`2019-1021.pdf`)
-- Kothapalli, A., Setty, S., Tzialla, I.: [*Nova: Recursive Zero-Knowledge Arguments from Folding Schemes*](https://eprint.iacr.org/2021/370). CRYPTO 2022. (`2021-370.pdf`)
+- Bowe, S., Grigg, J., Hopwood, D.: [*Recursive Proof Composition without a Trusted Setup*](https://eprint.iacr.org/2019/1021). IACR ePrint 2019/1021.
+- Kothapalli, A., Setty, S., Tzialla, I.: [*Nova: Recursive Zero-Knowledge Arguments from Folding Schemes*](https://eprint.iacr.org/2021/370). CRYPTO 2022.
 
 ### Applications
 
-- Ben-Sasson, E., Chiesa, A., Garman, C., Green, M., Miers, I., Tromer, E., Virza, M.: *Zerocash: Decentralized Anonymous Payments from Bitcoin*. IEEE S&P 2014. (`349.pdf`)
+- Ben-Sasson, E., Chiesa, A., Garman, C., Green, M., Miers, I., Tromer, E., Virza, M.: *Zerocash: Decentralized Anonymous Payments from Bitcoin*. IEEE S&P 2014. Extended version: IACR ePrint 2014/349.
 
 ### Related articles
 

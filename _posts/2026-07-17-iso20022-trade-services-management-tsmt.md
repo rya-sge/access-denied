@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Trade Services Management — The tsmt Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 trade-finance bpo tsmt baseline matching
 series: iso20022
 series_order: 13
-description: How ISO 20022 modelled the Bank Payment Obligation and the Trade Services Utility through the tsmt business area, covering the baseline, data set matching, status management, and reporting that drive a conditional interbank payment obligation.
+description: How ISO 20022 tsmt modelled the Bank Payment Obligation, from baseline submission and data set matching to status reports, and why it saw limited use.
 image: /assets/article/finance/iso20022-trade-services-management-tsmt.png
 isMath: false
 ---
@@ -22,11 +22,22 @@ Between the open-account trade where a buyer simply pays later and the letter of
 
 [TOC]
 
+## What you need to know first
+
+The article assumes the basics of ISO 20022 and of international trade, and recalls the following points before it starts.
+
+- **ISO 20022 message names.** Every message is identified as `area.number.variant.version`, and the four-letter prefix (`tsmt` here) names its business area. The article cites messages by area and number only. [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/) explains the identifier and places `tsmt` among the other business areas.
+- **Letter of credit.** A letter of credit is a bank's undertaking to pay the seller once the seller presents documents that comply with the credit's terms, and bank staff examine those documents by hand. The BPO keeps a bank's undertaking and replaces that examination with data matching.
+- **Open-account trade.** The seller ships and invoices, and the buyer pays later with no bank undertaking, so the seller carries the risk that the buyer does not pay. The BPO sits between this and the letter of credit.
+- **Trade data sets.** A shipment produces a purchase order, a commercial invoice, a transport document and, where the deal requires it, an insurance document. A BPO exchanges their content as structured data instead of paper.
+- **Matching by a central service.** Two parties each send their own record of the same transaction to a third service, which compares them field by field and reports whether they agree. `tsmt` applies this to trade data, with the Trade Services Utility as the service.
+- **ICC rules.** The International Chamber of Commerce publishes uniform rules that banks and traders adopt by reference in their contracts. URBPO 750 is the set written for the BPO.
+
 ## What tsmt was for
 
 `tsmt` supported the **Trade Services Utility (TSU)** and the Bank Payment Obligation. The idea was to automate what a letter of credit does manually. In a letter of credit, a bank pays the seller once it checks paper documents against the credit's terms. The BPO replaces that manual document check with **electronic data matching**: the buyer's and seller's banks agree a **baseline** of expected trade data, then submit the actual purchase order, invoice, transport and insurance data to a matching engine, and the payment obligation becomes due when the data matches.
 
-![The BPO model: two banks and a matching engine]({{site.url_complet}}/assets/article/finance/tsmt-bpo-concept.png)
+![Diagram of the BPO model: the buyer's bank and the seller's bank each send a tsmt.019 baseline to the matching engine, which answers with a tsmt.010 match report, then the seller's bank sends a tsmt.014 data set and the engine reports the result in a tsmt.013]({{site.url_complet}}/assets/article/finance/tsmt-bpo-concept.png)
 
 There are three participants:
 
@@ -55,7 +66,7 @@ The **baseline** is the anchor. The `tsmt.019` **InitialBaselineSubmission** car
 
 The core flow is baseline establishment followed by data matching.
 
-![Baseline establishment and data set matching]({{site.url_complet}}/assets/article/finance/tsmt-baseline-matching-workflow.png)
+![Sequence diagram: both banks submit a baseline, the matching engine reports a match and the BPO is established, the seller's bank submits a data set, and the buyer's bank answers the match report with a status change when the data matches or a mismatch rejection when it does not]({{site.url_complet}}/assets/article/finance/tsmt-baseline-matching-workflow.png)
 
 **Establish the baseline.** The buyer's bank and the seller's bank each submit their view of the expected transaction with a `tsmt.019` **InitialBaselineSubmission**. The matching engine compares them and returns a `tsmt.010` **BaselineMatchReport** to both. When they match, the baseline is established and the Bank Payment Obligation comes into being: the buyer's bank is now conditionally obliged to pay.
 
@@ -69,15 +80,26 @@ That outcome echoes a theme seen elsewhere in ISO 20022: a clean, well-specified
 
 ## Conclusion
 
-The `tsmt` business area modelled the Bank Payment Obligation and the Trade Services Utility that supported it. Its fifty-two messages establish a baseline between the buyer's and seller's banks, match submitted commercial data against it, manage the transaction's status, and report throughout, replacing the manual document check of a letter of credit with electronic data matching.
+The `tsmt` business area modelled the Bank Payment Obligation and the Trade Services Utility that supported it. Its fifty-two messages replace the manual document check of a letter of credit with electronic data matching:
 
-The mechanism is elegant, but the instrument saw limited uptake and SWIFT retired the matching platform in 2020, which makes the area both a technical reference and a case study in why adoption needs more than a good standard. Read next to the trade services and trade services initiation areas, `tsmt` is the automated-matching chapter of ISO 20022's trade-finance story.
+- **Baseline.** The initiating bank submits the expected transaction with `tsmt.019`, and the counterparty bank answers with its own baseline in a `tsmt.012` re-submission; when the matching engine reports a match in `tsmt.010`, the baseline is established and the BPO exists.
+- **Data set matching.** The seller's bank submits invoice, transport and insurance data with `tsmt.014`, and the engine reports in `tsmt.013` whether it matches the baseline; a match makes payment due, and mismatch acceptance or rejection messages resolve a difference.
+- **Status and reports.** Status-change messages such as `tsmt.025` move the transaction forward, and activity, transaction and delta reports say where it stands.
+- **Adoption.** The instrument saw limited uptake, and SWIFT retired the Trade Services Utility in 2020.
+
+The area is therefore both a technical reference and a case study in why adoption needs more than a good standard. Read next to the trade services and trade services initiation areas, `tsmt` is the automated-matching chapter of ISO 20022's trade-finance story.
+
+The diagram summarises the BPO chain from baseline to payment, and the adoption outcome.
+
+![Summary diagram: the initiating bank submits a baseline with tsmt.019 and the counterparty bank answers with tsmt.012, a tsmt.010 match establishes the BPO, a tsmt.014 data set is matched in tsmt.013, a match makes payment due while a mismatch goes to acceptance or rejection, and the side note records that uptake was limited and SWIFT retired the TSU in 2020]({{site.url_complet}}/assets/article/finance/iso20022-trade-services-management-tsmt-conclusion.png)
 
 ![Mindmap summarising the ISO 20022 tsmt trade services management area]({{site.url_complet}}/assets/article/finance/iso20022-trade-services-management-tsmt.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the BPO and `tsmt` vocabulary used in the article.
 
 | Term | Definition |
 |------|------------|
@@ -124,6 +146,22 @@ Yes, for two reasons. First, it is a precise, self-contained model of how a cond
 
 Second, its history is a lesson that applies across standards: a clean, well-specified message set is necessary but not sufficient for adoption, which also depends on the market wanting the change. Reading `tsmt` teaches both the mechanism and the economics of why standards do or do not take hold.
 
+## Gaps
+
+The points below are not settled by the sources the article cites, or rest on background added from general knowledge, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The 2020 decommissioning of the Trade Services Utility is stated without a cited source. Trade press reported in April 2019 that SWIFT would switch the service off in December 2020, after a first date of March 2020, and described BPO take-up as lacklustre; no SWIFT notice was found to confirm the final date. | The date and the scope of the shutdown carry the article's adoption argument. | Eleanor Wragg, [Exclusive: Swift calls time on TSU](https://www.gtreview.com/news/global/exclusive-swift-calls-time-on-tsu/), Global Trade Review (2019-04-08, accessed 2026-12-29); a SWIFT announcement, not found. |
+| The claim that the BPO never achieved broad adoption, and that the incentive to switch proved too weak, is not backed by figures or a cited study. | Without volumes or a market survey, the explanation for the outcome is an interpretation. | ICC or SWIFT material on BPO volumes and on the reasons given for the low uptake. |
+| The article counts fifty-two messages but names only 28 of them by identifier. The count matches the catalogue on 2026-12-29: `tsmt.001` to `tsmt.036`, `tsmt.038`, `tsmt.040` to `tsmt.042` and `tsmt.044` to `tsmt.055`, with no `tsmt.037`, `tsmt.039` or `tsmt.043`. SWIFT submitted `tsmt.001` to `tsmt.052`; ASF submitted `tsmt.053` to `tsmt.055`. | A reader building a full message list needs the missing identifiers. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `tsmt` set (undated, accessed 2026-12-29). |
+| The opening section lists purchase order data among the data submitted for matching. That is wrong: the purchasing-agreement data (line items, shipping details) is in the `tsmt.019` baseline, and `tsmt.014` DataSetSubmission carries commercial (invoice), transport, insurance, certificate and other-certificate data sets, compared against the baseline. The data set section is right, apart from leaving out the certificate data sets. | A reader may expect to submit a purchase order for matching. | ISO 20022 Registration Authority, standards repository, [InitialBaselineSubmissionV05](https://www.iso20022.org/standardsrepository/type/InitialBaselineSubmissionV05) and [DataSetSubmissionV05](https://www.iso20022.org/standardsrepository/type/DataSetSubmissionV05) (undated, accessed 2026-12-29). |
+| The body, the Key Terms, the FAQ and the two figures say that both banks each send a `tsmt.019` baseline. The standard has only the initiator send `tsmt.019`; with a push-through instruction the matching application forwards it in a `tsmt.018` FullPushThroughReport, and the counterparty answers with a `tsmt.012` BaselineReSubmission so that the two baselines can match. With a lodge instruction the initiator's baseline is established without matching. | An implementer following the article would send the wrong message from the counterparty bank. | ISO 20022 Registration Authority, standards repository, [InitialBaselineSubmissionV05](https://www.iso20022.org/standardsrepository/type/InitialBaselineSubmissionV05) and [BaselineReSubmissionV05](https://www.iso20022.org/standardsrepository/type/BaselineReSubmissionV05), scope and usage (undated, accessed 2026-12-29). |
+| The article does not say whether the `tsmt` messages remain in the ISO 20022 catalogue as maintained, frozen or withdrawn after the TSU closed. On 2026-12-29 all 52 are still in the current catalogue, not in the archive; whether they are still maintained was not found. | An implementer needs to know whether the schemas will still be updated. | The `tsmt` entries on the [ISO 20022 trade services messages](https://www.iso20022.org/trade-services) page. |
+| The roles of `tsmt.044` intent to pay, `tsmt.049` role acceptance and `tsmt.053` invoice reconciliation are named in the catalogue table only. The catalogue names them IntentToPayNotification, RoleAndBaselineAcceptance and InvoicePaymentReconciliationAdvice. | These messages may change how and when the obligation becomes due. | The message definition reports for `tsmt.044`, `tsmt.049` and `tsmt.053`. |
+| The URBPO 750 rules are cited through the ICC rules index page, not through the rules text. | The article's description of the obligation as irrevocable and conditional rests on those rules. | The ICC Uniform Rules for Bank Payment Obligations, from the [ICC rules and guidelines page](https://iccwbo.org/business-solutions/all-rules-guidelines/). |
+| The prerequisites on letters of credit, open-account trade, trade documents and ICC rules come from general knowledge, not from the cited sources. | A background claim stated too broadly can mislead a reader new to trade finance. | A trade-finance reference, and the ICC rules for documentary credits for the letter-of-credit description. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -132,3 +170,7 @@ Second, its history is a lesson that applies across standards: a clean, well-spe
 - [SWIFT — ISO 20022 for financial institutions](https://www.swift.com/standards/iso-20022)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu]({{site.url_complet}}/2026/05/12/canton-network-architecture/)

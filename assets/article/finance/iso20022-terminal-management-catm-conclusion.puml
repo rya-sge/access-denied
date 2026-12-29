@@ -1,0 +1,45 @@
+@startuml
+title catm: a TMS manages a fleet of terminals remotely
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam component {
+  BackgroundColor #E7EAEE
+  BorderColor #4A5A70
+}
+skinparam package {
+  BackgroundColor #F5F6F8
+  BorderColor #4A5A70
+}
+skinparam ArrowColor #4A5A70
+left to right direction
+
+[POI terminal] as POI
+[Terminal management\nsystem (TMS)] as TMS
+
+package "catm messages" {
+  [Status report\ncatm.001] as S
+  [Management plan\ncatm.002] as P
+  [Configuration update\ncatm.003] as C
+  [Maintenance delegation\ncatm.005 / 006] as M
+  [Certificate management\ncatm.007 / 008] as K
+  [Rejection\ncatm.004] as R
+}
+
+package "Kept separate from catm" {
+  [caaa: the terminal's\ntransactions to the acquirer] as CAAA
+  [caam: the ATM-management\ncounterpart] as CAAM
+}
+
+[Master terminal\nmanager] as MTM
+
+POI --> S : reports its status
+S --> TMS
+TMS --> P : returns
+TMS --> C : pushes
+POI --> K : requests\n(catm.007)
+K --> TMS : sent to the TMS,\nwhich answers (catm.008)
+TMS --> R : rejects an acceptor\nmessage it cannot process
+TMS --> M : asks to delegate\n(catm.005)
+M --> MTM : sent to the master,\nwhich answers (catm.006)
+POI ..> CAAA : transacts through
+@enduml

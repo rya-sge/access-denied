@@ -2,12 +2,12 @@
 layout: post
 title: "How Alchemy Implements Smart Wallets and Account Abstraction"
 date:   2026-07-30
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity wallet
 tags: blockchain ethereum solidity erc-4337 erc-6900 account-abstraction smart-wallet modular-account session-keys eip-7702 bundler rundler
-description: A walkthrough of Alchemy's ERC-4337 stack — Modular Account V2 and its semi-modular variants, validation selection through the UserOperation nonce, deferred actions, session-key permission modules, the Rundler bundler, and the hosted Wallet APIs.
+description: "How Alchemy builds ERC-4337 smart wallets: Modular Account V2, validation chosen by the nonce, deferred actions, session keys, Rundler and the Wallet APIs."
 image: /assets/article/blockchain/ethereum/erc-4337/2026-07-30-alchemy-smart-wallet-account-abstraction.png
 isMath: false
 ---
@@ -20,6 +20,16 @@ Alchemy has published its answer at every layer: the account contracts, the bund
 
 [TOC]
 
+## What you need to know first
+
+The article assumes familiarity with Solidity and Ethereum accounts; it builds on the following mechanisms without deriving them.
+
+- **The ERC-4337 flow.** A user signs a `UserOperation` instead of a transaction; a bundler collects operations and submits them to the `EntryPoint` contract, which first calls each account's validation and then its execution, and charges the account (or a paymaster that sponsors it) for gas once validation succeeds. The [ERC-4337 overview]({{site.url_complet}}/2025/05/02/erc-4337-overview/) covers the roles in detail.
+- **Proxies and initializers.** An ERC-1967 proxy stores the address of an implementation contract and forwards every call to it with `delegatecall`, so the code runs on the proxy's storage. Because a proxy cannot run the implementation's constructor, setup happens in an `initialize` function that the deployment calls once.
+- **EIP-7702 delegation.** An externally owned account signs an authorization that points its code at a contract; from then on, calls to the EOA run that contract's code at the EOA's own address, with its balance and storage. The [EIP-7702 overview]({{site.url_complet}}/2025/05/09/eip-7702-overview/) explains the transaction type.
+- **ERC-1271 and EIP-712.** ERC-1271 lets a contract answer `isValidSignature(hash, signature)` so that it can act as a signer. EIP-712 hashes typed data under a domain built from one or more of five optional fields (name, version, chain ID, verifying contract, salt), so that a signature is bound to one application on one chain.
+- **ERC-7562 validation rules.** Bundlers simulate each operation's validation before accepting it, and reject validation code that uses banned opcodes such as `TIMESTAMP` or reads storage not tied to the account. Unstaked factories and paymasters face tighter limits and a reputation system, which is why staking matters for an account factory.
+
 ## What Alchemy ships
 
 Four layers, each independently usable, each open source except the paymaster.
@@ -31,9 +41,9 @@ Four layers, each independently usable, each open source except the paymaster.
 | Paymaster | **Gas Manager** — policy-driven sponsorship | hosted |
 | API | **Wallet APIs** — a small `wallet_*` surface and a TypeScript SDK | hosted |
 
-![The four layers of Alchemy's account abstraction stack and how a call travels through them]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-aa-stack-concept.png)
+![Alchemy stack: an app calls the Wallet APIs, which ask the Gas Manager for sponsorship and send to Rundler, which calls the EntryPoint, which validates and executes through the account and its modules]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-aa-stack-concept.png)
 
-The intended developer path runs top to bottom: call `wallet_prepareCalls`, sign the hash it returns, call `wallet_sendPreparedCalls`. Account deployment, nonce selection, gas estimation, paymaster data and bundling all happen below the API line. The contract detail that follows matters when you leave that path — when you write a module, integrate a different bundler, or audit the account.
+The intended developer path runs top to bottom: call `wallet_prepareCalls`, sign the hash it returns, call `wallet_sendPreparedCalls`. Account deployment, nonce selection, gas estimation, paymaster data and bundling all happen below the API line. The contract detail that follows matters when you leave that path: when you write a module, integrate a different bundler, or audit the account.
 
 ## Modular Account V2
 
@@ -41,7 +51,7 @@ MAv2 is an ERC-4337 account that also implements [ERC-6900](https://eips.ethereu
 
 ### The compromise the design makes
 
-A fully modular account has an awkward first transaction. Before it can validate anything it must install a validation module, and that install costs gas on a path where gas is most visible — account creation. MAv2 avoids the cost by building a **fallback validation** into the account contract itself, reserved at validation entity ID `0`:
+A fully modular account has an awkward first transaction. Before it can validate anything it must install a validation module, and that install costs gas on the path where gas is most visible, account creation. MAv2 avoids the cost by building a **fallback validation** into the account contract itself, reserved at validation entity ID `0`:
 
 ```solidity
 // src/helpers/Constants.sol
@@ -49,13 +59,13 @@ A fully modular account has an awkward first transaction. Before it can validate
 uint32 constant FALLBACK_VALIDATION_ID = uint32(0);
 ```
 
-The fallback supports exactly what `SingleSignerValidationModule` supports — secp256k1 ECDSA for an EOA owner, [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) for a contract owner — without a module install. Modules still work normally; the fallback is a fast path that can be re-pointed at a different signer (`updateFallbackSignerData`) or disabled entirely once other validations exist. Hence "semi-modular": modular by capability, monolithic by default.
+The fallback supports exactly what `SingleSignerValidationModule` supports (secp256k1 ECDSA for an EOA owner, [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) for a contract owner) without a module install. Modules still work normally; the fallback is a fast path that can be re-pointed at a different signer (`updateFallbackSignerData`) or disabled entirely once other validations exist. Hence "semi-modular": modular by capability, monolithic by default.
 
-The measurable result is that runtime gas for account creation drops below 100 000 — 97 764 by Alchemy's own benchmark, against 180 465 for ZeroDev Kernel v3 and 289 207 for Safe with its 4337 module.
+The measurable result is that runtime gas for account creation drops below 100 000: 97 764 by Alchemy's own benchmark, against 180 465 for ZeroDev Kernel v3 and 289 207 for Safe with its 4337 module.
 
 ### Four implementations, three of them position-dependent
 
-![Where the owner is stored in each Modular Account V2 variant]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-account-variants-concept.png)
+![Four MAv2 variants: owner in proxy bytecode for SMA-Bytecode, in namespaced storage for SMA-StorageOnly, the EOA itself for SMA-7702, and only in modules for ModularAccount]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-account-variants-concept.png)
 
 | Contract | Owner stored in | Valid upgrade target | Use for |
 |----------|-----------------|----------------------|---------|
@@ -68,7 +78,7 @@ The distinctions are not stylistic. SMA-B reads its owner out of the proxy's own
 
 > When using EIP-7702, the delegate destination should only be the `SemiModularAccount7702` implementation, and not any of the other account variants. Otherwise, if the delegate destination is set to an account with an unprotected initializer function, an attacker will be able to take over the account.
 
-Initializer functions on the other variants are not access-controlled — they rely on the proxy pattern's one-shot initialization for safety. An EOA that delegates to one of them exposes a live initializer at its own address, and anyone can call it to install their own validation. `upgradeToAndCall` is disabled on `SemiModularAccount7702` for the same class of reason.
+Initializer functions on the other variants are not access-controlled; they rely on the proxy pattern's one-shot initialization for safety. An EOA that delegates to one of them exposes a live initializer at its own address, and anyone can call it to install their own validation. `upgradeToAndCall` is disabled on `SemiModularAccount7702` for the same class of reason.
 
 ### What the account can do before any module
 
@@ -81,7 +91,7 @@ Initializer functions on the other variants are not access-controlled — they r
 - `installValidation` / `uninstallValidation` / `installExecution` / `uninstallExecution`
 - `isValidSignature(bytes32, bytes)` and `upgradeToAndCall`
 
-Batching self-calls carries one rule that reads like a quirk and is in fact a security boundary: to call the account's own functions inside a batch, set `target` to the account address, and **flatten** — a self-call in the batch may not itself be `execute` or `executeBatch`. Nesting would let a caller reach an account function through a wrapper whose selector the validation *is* allowed to invoke, sidestepping the applicability check on the inner function. Flattening makes every self-call selector visible to the check.
+Batching self-calls carries one rule that reads like a quirk and is in fact a security boundary: to call the account's own functions inside a batch, set `target` to the account address, and **flatten**: a self-call in the batch may not itself be `execute` or `executeBatch`. Nesting would let a caller reach an account function through a wrapper whose selector the validation *is* allowed to invoke, sidestepping the applicability check on the inner function. Flattening makes every self-call selector visible to the check.
 
 ### Validations, hooks, execution functions
 
@@ -96,7 +106,7 @@ A **validation function** authorizes actions, and is installed with flags:
 | `isUserOpValidation` | may validate user-operation signatures |
 | (runtime) | implicit; cannot be disabled |
 
-`isSignatureValidation` deserves attention beyond its name. Because deferred actions are authorized through the ERC-1271 path (see below), a validation holding this flag can also approve an arbitrary self-call on the account — including `installValidation`. The repository's own security notes call it out: *"for Modular Account this is a very powerful capability to grant as it allows validation functions to approve deferred actions on the account."* A session key should not have it.
+`isSignatureValidation` deserves attention beyond its name. Because deferred actions are authorized through the ERC-1271 path (see below), a validation holding this flag can also approve an arbitrary self-call on the account, including `installValidation`. The repository's own security notes call it out: *"for Modular Account this is a very powerful capability to grant as it allows validation functions to approve deferred actions on the account."* A session key should not have it.
 
 The alternative to `isGlobal` is scoping the validation to an explicit selector list. That is the primary blast-radius control, and it is the reason session keys are usable at all.
 
@@ -104,7 +114,7 @@ The alternative to `isGlobal` is scoping the validation to an explicit selector 
 
 Gas-related checks belong in validation hooks rather than execution hooks, and the reason is timing: a validation success is what lets the EntryPoint charge the account. By the time an execution hook runs, the account is already liable for the gas.
 
-**Execution hooks** run in the execution phase, as pre-only, post-only, or a pair. They attach either to a validation function — running whenever that validation is used, which is how per-key permissions work — or to an execution selector, running whenever that function is called regardless of who authorized it. The second form expresses account-wide rules: block transfers of NFTs held in cold storage, apply a resource lock. A pre/post pair can measure state differences, which is what makes an oracle-bounded swap limit expressible.
+**Execution hooks** run in the execution phase, as pre-only, post-only, or a pair. They attach either to a validation function, running whenever that validation is used, or to an execution selector, running whenever that function is called regardless of who authorized it. The first form is how per-key permissions work. The second form expresses account-wide rules: block transfers of NFTs held in cold storage, apply a resource lock. A pre/post pair can measure state differences, which is what makes an oracle-bounded swap limit expressible.
 
 **Execution functions** let the account expose arbitrary external selectors, forwarded to the installing module, and register the matching [ERC-165](https://eips.ethereum.org/EIPS/eip-165) interface IDs. A `skipRuntimeValidation` flag exists for view and permissionless functions. The example the documentation gives is a flash-loan callback.
 
@@ -112,7 +122,7 @@ Gas-related checks belong in validation hooks rather than execution hooks, and t
 
 ERC-4337 splits the 256-bit nonce into a 192-bit parallel key and a 64-bit sequence, and leaves the key's contents to the account. MAv2 spends most of it on validation selection.
 
-Identifying a module function normally takes 24 bytes — 20 for the address, 4 for the entity ID — which is exactly 192 bits, leaving nothing for the user. The global-uniqueness rule on validation entity IDs collapses that to 4 bytes, because a unique entity ID implies its module. What is left looks like this:
+Identifying a module function normally takes 24 bytes (20 for the address, 4 for the entity ID), which is exactly 192 bits, leaving nothing for the user. The global-uniqueness rule on validation entity IDs collapses that to 4 bytes, because a unique entity ID implies its module. What is left looks like this:
 
 ```
 // Regular validation function
@@ -138,15 +148,15 @@ Direct-call validations are the exception that forces the union: they all share 
 
 Three consequences follow:
 
-- **The caller picks the validation on every operation.** There is no implicit default, which is a deliberate gas trade — the account never has to search.
+- **The caller picks the validation on every operation.** There is no implicit default, which is a deliberate gas trade: the account never has to search.
 - **Changing validation changes the nonce key.** Operations under different validations are independently sequenced and can be in flight simultaneously; the user still keeps 19 bytes of parallel key for their own concurrency.
-- **Entity ID reuse is a correctness bug, not a style issue.** A recycled ID routes a signature to the wrong validation. The repository asks clients to check off-chain that an entity ID was never used on that account, because nothing on-chain enforces it.
+- **Entity ID reuse is a correctness bug.** A recycled ID routes a signature to the wrong validation. The repository asks clients to check off-chain that an entity ID was never used on that account, because nothing on-chain enforces it.
 
 Internally the account keys its storage by a `ValidationLookupKey`: the same tagged union with the `isGlobal` and `hasDeferredAction` bits masked out. Those two describe how a validation is being *used* in one call, not which validation it *is*, so masking them keeps a validation mapped to one slot regardless of context.
 
 ## Signatures: one format, three entry points
 
-User operations, ERC-1271 signatures and runtime authorization all share the ERC-6900 **sparse calldata segment** encoding — per-hook data addressed by index, terminated by a reserved index carrying the validation function's own data:
+User operations, ERC-1271 signatures and runtime authorization all share the ERC-6900 **sparse calldata segment** encoding, in which per-hook data is addressed by index and terminated by a reserved index carrying the validation function's own data:
 
 ```
 concat([
@@ -171,9 +181,9 @@ The three paths differ only in how the validation is chosen:
 
 There are two encodings of the same union, and mixing them up silently selects the wrong validation. `ValidationLocator` is always 21 bytes and **right-aligned**, options byte last, because it is handled as a `uint168` and hashed in [EIP-712](https://eips.ethereum.org/EIPS/eip-712). `PackedValidationLocator` is 5 or 21 bytes and **left-aligned**, options byte first, so calldata parsing can branch on the tag before reading the rest.
 
-The final segment's contents depend on the module. The fallback validation and `SingleSignerValidationModule` prefix a type byte — `0x00` for an EOA signature, 65 bytes of `r‖s‖v` behind it, `0x01` for an ERC-1271 contract owner. The byte exists so gas estimation does not have to guess which of the two paths will execute; Light Account uses the same trick for the same reason. `WebAuthnValidationModule` instead ABI-encodes a `WebAuthnAuth` struct and verifies a secp256r1 signature over `sha256(authenticatorData ‖ sha256(clientDataJSON))`. It has no runtime path at all: `validateRuntime` reverts `NotAuthorized()`.
+The final segment's contents depend on the module. The fallback validation and `SingleSignerValidationModule` prefix a type byte: `0x00` for an EOA signature, 65 bytes of `r‖s‖v` behind it, `0x01` for an ERC-1271 contract owner. The byte exists so gas estimation does not have to guess which of the two paths will execute; Light Account uses the same trick for the same reason. `WebAuthnValidationModule` instead ABI-encodes a `WebAuthnAuth` struct and verifies a secp256r1 signature over `sha256(authenticatorData ‖ sha256(clientDataJSON))`. It has no runtime path at all: `validateRuntime` reverts `NotAuthorized()`.
 
-Runtime validation for the single-signer and fallback cases needs no signature — the module simply checks `msg.sender` against the configured signer.
+Runtime validation for the single-signer and fallback cases needs no signature: the module checks `msg.sender` against the configured signer.
 
 ### Replay-safe hashing
 
@@ -190,9 +200,9 @@ with an EIP-712 domain. The domain differs by validator, and the difference matt
 
 Either way the signature binds to one account on one chain. One signer commonly owns several accounts, on several chains, at addresses derived from the same key; without this wrapper a Permit2 approval signed for one would validate on all of them. During deferred-action validation the extra wrapping is skipped, because the payload is already an EIP-712 hash.
 
-Putting the pieces together, this is the full resolution path from an incoming user operation to a verdict:
+The diagram below shows the full resolution path, from an incoming user operation to the validation that accepts or rejects it:
 
-![How Modular Account V2 resolves a UserOperation to a validation function]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-mav2-validation-workflow.png)
+![Validation flow: read the nonce key, decode entity ID or caller, run any deferred action, run validation hooks and intersect time ranges, then the fallback or the installed validation module]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-mav2-validation-workflow.png)
 
 ## Deferred actions
 
@@ -229,16 +239,16 @@ The validation authorizing the deferred action need not be the one validating th
 Four restrictions apply, plus one open weakness:
 
 - Only a validation with `isSignatureValidation` may authorize a deferred action.
-- A validation with **any** validation hooks installed may not — the authorization flow does not match the shape of a user-op, runtime or signature validation call, so hooks cannot be invoked correctly. Silently skipping them would be worse.
+- A validation with **any** validation hooks installed may not, because the authorization flow does not match the shape of a user-op, runtime or signature validation call, so hooks cannot be invoked correctly. Silently skipping them would be worse.
 - Nesting is not supported; the inner locator's deferred-action bit must be zero.
 - Time bounds from the deferred action and from user-op validation are intersected.
-- **The action is malleable by anyone who relays it.** Because it lives entirely in the signature field, it does not affect `userOpHash` beyond one bit in the nonce. A bundler holding two valid signed deferred actions for the same nonce can substitute one for the other. The documented mitigations are behavioural: only issue deferred actions the user operation cannot validate without — which both motivating cases satisfy — and keep at most one unmined action broadcast per nonce.
+- **The action is malleable by anyone who relays it.** Because it lives entirely in the signature field, it does not affect `userOpHash` beyond one bit in the nonce. A bundler holding two valid signed deferred actions for the same nonce can substitute one for the other. The documented mitigations are behavioural: only issue deferred actions the user operation cannot validate without (both motivating cases satisfy this), and keep at most one unmined action broadcast per nonce.
 
 ## Direct-call validation and nested accounts
 
 A validation installed at the reserved entity ID `0xFFFFFFFF` authorizes a specific **caller address** to call the account directly, without wrapping anything in `executeWithRuntimeValidation`. When a call arrives from an address that is neither the account nor the EntryPoint, the account looks for a direct-call validation matching `(msg.sender, selector)`. Hooks still run.
 
-Two motivations. The first is compatibility: legacy contracts call accounts with a plain interface and know nothing about `executeWithRuntimeValidation`. The second is gas — when the only authorization needed is "who is calling", the runtime dispatcher is pure overhead.
+Two motivations. The first is compatibility: legacy contracts call accounts with a plain interface and know nothing about `executeWithRuntimeValidation`. The second is gas: when the only authorization needed is "who is calling", the runtime dispatcher is pure overhead.
 
 A third consequence follows from the same property. `handleOps` and `handleAggregatedOps` are non-reentrant, so a smart account cannot process another account's user operation inside its own execution phase, even with a valid signature. Runtime validation bypasses the EntryPoint entirely, so a parent account can drive a child account directly. Nested account ownership works because of a path that exists for a different reason.
 
@@ -259,7 +269,7 @@ Session keys build on all the preceding mechanisms. The API-level permission typ
 | `expirySec` | `TimeRangeModule` | |
 | (paymaster pinning) | `PaymasterGuardModule` | requires a specific paymaster |
 
-The ERC-20 row is the one that misleads. A key described as "may spend 100 USDC" can spend nothing and instead approve 100 USDC to an address it controls, if that address is reachable under its allowlist. Permissions compose, and combining the token limit with a `functions-on-contract` restriction is what closes the gap.
+The ERC-20 row is the one that misleads. A key described as "may spend 100 USDC" can spend nothing and instead approve 100 USDC to an address it controls, if that address is reachable under its allowlist. Permissions compose, and combining the token limit with a `functions-on-contract` restriction is what limits which functions the key can call on the token contract.
 
 A key scoped to auto-stake once a day within a capped budget on one verified contract is a stack of hooks on a single validation: `TimeRangeModule` for the expiry, `AllowlistModule` for the target contract, the selector and the ERC-20 budget, and `NativeTokenLimitModule` for gas.
 
@@ -267,13 +277,13 @@ A key scoped to auto-stake once a day within a capped budget on one verified con
 
 What defines the session-key flow is that **two different keys sign two different things**.
 
-![Session key creation and use — the owner signs the grant, the session key signs each operation]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-session-key-sequence.png)
+![Session key sequence: the app creates a session through the Wallet APIs, the owner signs the grant once, then the session key signs each prepared call that the account checks with permission hooks]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/alchemy-session-key-sequence.png)
 
 1. **Delegate**, for EIP-7702 accounts that have never sent calls: send an empty call as the owner to install the delegation.
-2. **`wallet_createSession`** with `account`, `chainId`, `expirySec` (Unix seconds), `key: {publicKey, type: "secp256k1"}` — the session key's **address**, not its full public key — and a `permissions` array. It returns a `sessionId` and an EIP-712 `signatureRequest`.
+2. **`wallet_createSession`** with `account`, `chainId`, `expirySec` (Unix seconds), `key: {publicKey, type: "secp256k1"}`, whose `publicKey` is the session key's **address** and not its full public key, and a `permissions` array. It returns a `sessionId` and an EIP-712 `signatureRequest`.
 3. **The owner signs** that request. The `rawPayload` is already an EIP-712 hash, so it must be signed without the `personal_sign` prefix; with Foundry that means `cast wallet sign --no-hash`. This is a common integration error, and it fails at signature verification rather than at request time.
 4. **`wallet_prepareCalls`** with `capabilities.permissions = {sessionId, signature}` and optionally `capabilities.paymasterService.policyId`.
-5. **The session key signs** the returned hash — not the owner.
+5. **The session key signs** the returned hash, not the owner.
 6. **`wallet_sendPreparedCalls`** with the same permissions capability and `signature: {type: "secp256k1", data}`.
 
 Through the SDK the same thing is `client.grantPermissions({expirySec, key, permissions})`. Alchemy's reference application splits the two signers into two hooks, `useSessionAuthorization` for the owner grant and `useSessionKeySigner` for the per-operation signature, which is a clean way to keep the distinction visible in application code.
@@ -283,7 +293,7 @@ Through the SDK the same thing is `client.grantPermissions({expirySec, key, perm
 Not every application needs modules. Light Account is `SimpleAccount` with the sharp edges filed off:
 
 1. Namespaced storage, so switching implementations does not clash.
-2. `transferOwnership` — single-step, so the target must be verified before calling.
+2. `transferOwnership`: single-step, so the target must be verified before calling.
 3. ERC-1271 both ways: validating user-operation signatures and exposing `isValidSignature`.
 4. A `SignatureType` prefix byte selecting `ecrecover` or ERC-1271, for accurate gas estimation.
 5. A factory built on Solady's `LibClone.createDeterministicERC1967`.
@@ -292,7 +302,7 @@ Not every application needs modules. Light Account is `SimpleAccount` with the s
 
 `MultiOwnerLightAccount` adds an owner set updated through `updateOwners`, and a `CONTRACT_WITH_ADDR` signature type where the contract owner's address is concatenated into the signature as `type ‖ ownerAddress ‖ signature`.
 
-One constraint on contract owners comes from outside the contract entirely. ERC-7562 validation rules forbid the owner's `isValidSignature` from using `TIMESTAMP` or `NUMBER`, and forbid the owner from being an ERC-1967 proxy — reading a constant implementation slot not associated with the account violates the storage access rules. A `LightAccount` therefore cannot own another `LightAccount` if the operations must pass through a public bundler.
+One constraint on contract owners comes from outside the contract entirely. ERC-7562 validation rules forbid the owner's `isValidSignature` from using `TIMESTAMP` or `NUMBER`, and forbid the owner from being an ERC-1967 proxy, because reading a constant implementation slot not associated with the account violates the storage access rules. A `LightAccount` therefore cannot own another `LightAccount` if the operations must pass through a public bundler.
 
 | Feature | LightAccount | MultiOwnerLightAccount | Modular Account V1 | Modular Account V2 |
 |---------|:---:|:---:|:---:|:---:|
@@ -306,11 +316,11 @@ One constraint on contract owners comes from outside the contract entirely. ERC-
 
 Rundler is the bundler behind Alchemy's Bundler API, written in Rust and split into three tasks that run in one binary or as separate gRPC services. It supports EntryPoint v0.6 through v0.9 at their canonical addresses, and is tested on Ethereum, OP Stack chains, Arbitrum Orbit chains and Polygon PoS.
 
-**Pool** keeps one mempool per enabled entry point. Incoming operations go through prechecks and then ERC-7562 simulation via `debug_traceCall` with a JavaScript tracer. Operations are rejected if `validUntil` is under 60 seconds away or `validAfter` is in the future. Reputation and throttling follow the spec, with file-based allowlists and blocklists on top. A chain tracker handles reorgs up to a configurable cache depth — past that depth, un-mined operations cannot be returned to the pool and are simply lost.
+**Pool** keeps one mempool per enabled entry point. Incoming operations go through prechecks and then ERC-7562 simulation via `debug_traceCall` with a JavaScript tracer. Operations are rejected if `validUntil` is under 60 seconds away or `validAfter` is in the future. Reputation and throttling follow the spec, with file-based allowlists and blocklists on top. A chain tracker handles reorgs up to a configurable cache depth; past that depth, un-mined operations cannot be returned to the pool and are lost.
 
 **Builder** runs a pool of workers, each paired 1:1 with a signer but able to build for *any* configured entry point. An **Assigner** picks the entry point each cycle by eligible-operation count, with starvation prevention that force-selects any entry point idle for `num_signers × starvation_ratio` cycles, and guarantees that no two workers bundle operations from the same sender at once.
 
-Each worker is a state machine: `Building → Pending → Cancelling → CancelPending`. The cancelling states exist for a specific deadlock. When operations are available that pay more than the estimated gas price, but submission returns "replacement underpriced", raising the fee prices the operations out — an underpriced meta-state with a stuck pending transaction blocking everything behind it. After `max_replacement_underpriced_blocks`, the builder cancels: a "hard" cancellation sends a deliberately empty transaction, a "soft" one is an RPC interaction with no transaction at all.
+Each worker is a state machine: `Building → Pending → Cancelling → CancelPending`. The cancelling states exist for a specific deadlock. When operations are available that pay more than the estimated gas price, but submission returns "replacement underpriced", raising the fee prices the operations out. The result is an underpriced meta-state, with a stuck pending transaction blocking everything behind it. After `max_replacement_underpriced_blocks`, the builder cancels: a "hard" cancellation sends a deliberately empty transaction, a "soft" one is an RPC interaction with no transaction at all.
 
 Signing supports a raw private key, a BIP-39 mnemonic, or AWS KMS. The KMS path requires Redis, for key leasing: without it, two signers could pick the same key and collide on nonces. Submission goes through `eth_sendRawTransaction`, its conditional variant, Flashbots Protect on mainnet, or Bloxroute on Polygon.
 
@@ -339,7 +349,7 @@ Rundler accepts non-standard per-request permissions, as HTTP headers, which are
 | `bundlerSponsorship {maxCost, validUntil}` | the bundler pays all gas; requires zeroed fee fields and no paymaster |
 | `eip7702Disabled` | reject EIP-7702 senders |
 
-Every one of these disables a protection. Rundler's documentation is direct about it: they are for trusted internal proxies, never a public endpoint. `trusted` removes the simulation that stops mempool DoS; `bundlerSponsorship` spends the bundler's own funds and needs an out-of-band refund mechanism.
+Every one of these disables a protection. Rundler's documentation is direct about it: they are for trusted internal proxies, never a public endpoint. `trusted` removes the simulation that stops mempool DoS; `bundlerSponsorship` spends the bundler's own funds and needs a refund arranged outside the protocol.
 
 ### Signature aggregation
 
@@ -365,7 +375,7 @@ The standard bundler methods stay available underneath for direct ERC-4337 use.
 
 **Gas sponsorship** is policy-driven: create a policy in the dashboard, pass its `policyId` as `capabilities.paymasterService.policyId` on `wallet_prepareCalls`, or as `policyId` in the SDK config. Conditional rules, bundler-sponsored operations and an ERC-20 "pay gas with any token" path build on the same policy object.
 
-**EIP-7702 is the default mode.** Pass the owner EOA address directly as `from`; no separate account request is needed. The API detects whether delegation is required and returns an array containing both the authorization and the transaction, so the delegation and the first call land in a single on-chain submission. Afterwards one signature per operation suffices. The delegate is `SemiModularAccount7702` at `0x69007702764179f14F51cdce752f4f775d74E139`, whose fallback signer defaults to `address(this)` — the EOA keeps its address, its assets and its own key as owner.
+**EIP-7702 is the default mode.** Pass the owner EOA address directly as `from`; no separate account request is needed. The API detects whether delegation is required and returns an array containing both the authorization and the transaction, so the delegation and the first call land in a single on-chain submission. Afterwards one signature per operation suffices. The delegate is `SemiModularAccount7702` at `0x69007702764179f14F51cdce752f4f775d74E139`, whose fallback signer defaults to `address(this)`, so the EOA keeps its address, its assets and its own key as owner.
 
 One caveat is easy to trip over: if the EOA is already delegated to a different contract, `sendCalls` will request re-delegation to MAv2, overriding whatever was there.
 
@@ -401,13 +411,19 @@ Alchemy's stack is a set of consistent answers to the questions ERC-4337 decline
 - **Session keys** get their permissions enforced by hook modules on-chain, which buys real guarantees at the cost of a permission model the integrator has to read carefully. The ERC-20 allowance covering approvals as well as transfers is the clearest example.
 - **Deferred actions** buy atomic session-key installation at the cost of a bundler-substitutable payload.
 
-None of these are free, and the repository documentation is unusually direct about the prices — the EIP-7702 delegate warning, the deferred-action malleability note, the aggregator bundle-size limitation and the "use in production at your own risk" banner on Rundler are all upstream text, not external criticism. That candour is what makes the stack readable as a case study rather than a product page.
+None of these are free, and the repository documentation is unusually direct about the prices: the EIP-7702 delegate warning, the deferred-action malleability note, the aggregator bundle-size limitation and the "use in production at your own risk" banner on Rundler are all upstream text, not external criticism. That candour is what makes the stack readable as a case study rather than a product page.
 
-![Mindmap summary of Alchemy's smart wallet and account abstraction stack]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-07-30-alchemy-smart-wallet-account-abstraction.png)
+The diagram summarises the four answers, with what each one gives and what it costs.
+
+![Summary diagram: validation selection in the nonce, the fallback validation, hook-enforced session-key permissions and deferred actions, each with what it gives and what it costs]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-07-30-alchemy-smart-wallet-account-abstraction-conclusion.png)
+
+![Mindmap of Alchemy's account abstraction stack covering accounts, validation, permission modules, wire formats, Rundler and the Wallet APIs]({{site.url_complet}}/assets/article/blockchain/ethereum/erc-4337/2026-07-30-alchemy-smart-wallet-account-abstraction.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Alchemy and ERC-6900 terms the article uses most.
 
 | Term | Definition |
 |------|------------|
@@ -428,6 +444,8 @@ Derived from the design constraints described above. Each row is a property an i
 
 #### Account deployment and upgrade
 
+These checks cover which implementation an account or a delegated EOA points to.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The EIP-7702 delegate destination is `SemiModularAccount7702` and no other variant. | Other variants expose an unguarded initializer at the EOA's address; anyone can call it and install their own validation. |
@@ -437,6 +455,8 @@ Derived from the design constraints described above. Each row is a property an i
 | ☐ | The upgrade target is confirmed to be an ERC-1967 proxy via the [ERC-1822](https://eips.ethereum.org/EIPS/eip-1822) `proxiableUUID` slot. | Upgrading a non-proxy leaves the account unreachable. |
 
 #### Validation and permissions
+
+These checks cover how validations are identified and how far a session key reaches.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -450,6 +470,8 @@ Derived from the design constraints described above. Each row is a property an i
 
 #### Signature handling
 
+These checks cover how a signature is bound to one account and routed to the right verifier.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | ERC-1271 hashes are wrapped in `ReplaySafeHash` before verification. | A signature replays across every account the same signer owns, on every chain. |
@@ -461,6 +483,8 @@ Derived from the design constraints described above. Each row is a property an i
 
 #### Deferred actions
 
+These checks cover the substitution and replay risks of deferred actions.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every deferred action issued is one the user operation cannot validate without. | A relayer substitutes a different signed action for the same nonce, with no effect on `userOpHash`. |
@@ -471,12 +495,16 @@ Derived from the design constraints described above. Each row is a property an i
 
 #### Batching and direct calls
 
+These checks cover calls that reach the account outside the EntryPoint path.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Self-calls in `executeBatch` are flattened; no `execute`/`executeBatch` nested inside. | Nested self-calls reach account functions past the validation-applicability check. |
 | ☐ | Direct-call validations are scoped to the intended selectors. | The authorized caller reaches more of the account than intended. |
 
 #### Bundler operation
+
+These checks apply to an operator running Rundler.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -489,9 +517,9 @@ Derived from the design constraints described above. Each row is a property an i
 
 **Q: Why must Modular Account V2 validation entity IDs be unique across the whole account, when ERC-6900 does not require it?**
 
-Because validation selection is encoded in the ERC-4337 parallel nonce key, which is 192 bits — exactly 24 bytes. Identifying a module function the normal way takes 20 bytes for the module address plus 4 for the entity ID, consuming the entire key and leaving the user no room for their own parallel nonce.
+Because validation selection is encoded in the ERC-4337 parallel nonce key, which is 192 bits, exactly 24 bytes. Identifying a module function the normal way takes 20 bytes for the module address plus 4 for the entity ID, consuming the entire key and leaving the user no room for their own parallel nonce.
 
-Global uniqueness means a 4-byte entity ID implies its module address, cutting the identifier to 5 bytes including the options byte and leaving 18 bytes for user-defined parallelism. Nothing on-chain enforces the rule, so clients must check it before installing a validation; a reused ID routes a signature to the wrong validation function.
+Global uniqueness means a 4-byte entity ID implies its module address, cutting the identifier to 5 bytes including the options byte and leaving 19 bytes for user-defined parallelism. Nothing on-chain enforces the rule, so clients must check it before installing a validation; a reused ID routes a signature to the wrong validation function.
 
 **Q: What is a deferred action, and which two problems does it exist to solve?**
 
@@ -506,7 +534,7 @@ The validation authorizing the deferred action need not be the one validating th
 
 The other MAv2 variants have initializer functions with no access control. They are safe in a proxy because the proxy pattern makes initialization one-shot, and the deployment flow calls the initializer immediately. Under EIP-7702 there is no such flow: delegating an EOA to one of those implementations places a live, unguarded initializer at the EOA's own address, and anyone can call it to install a validation they control.
 
-`SemiModularAccount7702` is written for this position — its fallback signer defaults to `address(this)`, so the EOA is its own owner from the first block, and `upgradeToAndCall` is disabled because a 7702-delegated account cannot upgrade that way.
+`SemiModularAccount7702` is written for this position: its fallback signer defaults to `address(this)`, so the EOA is its own owner from the first block, and `upgradeToAndCall` is disabled because a 7702-delegated account cannot upgrade that way.
 
 **Q: A session key is granted `erc20-token-transfer` with a 100 USDC allowance and `contract-access` on a staking contract. What can it do with the USDC?**
 
@@ -516,9 +544,9 @@ The general lesson is that a spend limit constrains the amount, not the destinat
 
 **Q: Rundler exposes a `trusted` permission that skips ERC-7562 simulation. Why does that permission exist, and what does enabling it publicly cost?**
 
-It exists for internal proxies with a trust relationship to the sender. ERC-7562 simulation runs a `debug_trace_call` over the operation's validation phase to check it does not use banned opcodes, touch other accounts' storage, or otherwise behave unpredictably. That trace is expensive, and for an operation the operator already vouches for, it is redundant latency.
+It exists for internal proxies with a trust relationship to the sender. ERC-7562 simulation runs a `debug_traceCall` over the operation's validation phase to check it does not use banned opcodes, touch other accounts' storage, or otherwise behave unpredictably. That trace is expensive, and for an operation the operator already vouches for, it is redundant latency.
 
-Exposed publicly it removes the mechanism that stops an attacker submitting operations whose validation succeeds under simulation and fails on-chain — the mempool DoS that the simulation rules exist to prevent. Rundler gates it behind `rpc.permissions_enabled` and states the permissions are meant only for trusted connections. The same reasoning applies with money attached to `bundlerSponsorship`, which makes the bundler pay all gas and requires an out-of-band refund mechanism.
+Exposed publicly it removes the mechanism that stops an attacker submitting operations whose validation succeeds under simulation and fails on-chain, which is the mempool DoS the simulation rules exist to prevent. Rundler gates it behind `rpc.permissions_enabled` and states the permissions are meant only for trusted connections. The same reasoning applies with money attached to `bundlerSponsorship`, which makes the bundler pay all gas and requires a refund arranged outside the protocol.
 
 **Q: How do the ERC-1271 replay-safe hash domains differ between the SMA fallback and `SingleSignerValidationModule`, and why are they not the same?**
 
@@ -534,13 +562,34 @@ Close to free when unused, which is the design goal rather than an accident. Two
 
 What is not free is what you add: each validation hook is an external call with its own storage reads, so a session key carrying four permission modules costs meaningfully more per operation than the owner's fallback path. The benchmarks measure the unloaded account.
 
+## Gaps
+
+The article reads Alchemy's repositories and documentation without naming the revision it read, and a few figures and conclusions rest on sources it does not identify.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| No commit or release is given for [Modular Account](https://github.com/alchemyplatform/modular-account), [Light Account](https://github.com/alchemyplatform/light-account) or [Rundler](https://github.com/alchemyplatform/rundler). | Entity-ID rules, encodings, supported EntryPoint versions (v0.6 to v0.9) and the Rundler permissions change between releases. | Pin a tag of each repository and check the quoted code, constants and documentation against it. |
+| The two deployment figures measure different things, which the text does not say. The 97 764, 180 465 and 289 207 figures are the "runtime gas for account creation" table of Alchemy's Modular Account V2 overview page; the aa-benchmarks "Account creation" table, a factory call made outside the ERC-4337 flow, lists 97 772, 180 465 and 289 207. The 233 004 row comes from the aa-benchmarks "User Operation: Account creation and empty call" table, a `handleOps` bundle of one operation that deploys the account and makes an empty call, which Alchemy's gas-benchmarks page labels "Deployment". | "Sub-100k deployment" holds only for the direct factory call; deploying through a user operation costs 233 004 gas, about 54 % of Safe's 435 486 and 69 % of Kernel v3.1's 338 419. | Alchemy, [Modular Account V2 overview](https://www.alchemy.com/docs/wallets/smart-contracts/modular-account-v2/overview), undated, accessed 2026-12-29; Alchemy, [aa-benchmarks README](https://github.com/alchemyplatform/aa-benchmarks/blob/b03e026da2577f12384be4f0ecc5336ad7ac8b73/README.md), sections "Methodology", "Account creation" and "User Operation: Account creation and empty call", commit of 2025-04-30, accessed 2026-12-29. |
+| "A plain Uniswap swap without account abstraction runs around 150 000 gas" is Alchemy's own round figure ("in the ballpark of 150,000 gas") from its gas-benchmarks page, not a measured transaction. | It is the scale the reader uses to judge the benchmark table. | Alchemy, [gas-benchmarks page source](https://github.com/alchemyplatform/docs/blob/789325e36fa654f2b41fa15e27e43de7a46e3787/content/wallets/pages/smart-contracts/gas-benchmarks.mdx), last changed 2026-03-16, accessed 2026-12-29; for a measured figure, read the gas used by a mainnet Uniswap V3 swap transaction. |
+| The `SemiModularAccount7702` address `0x69007702764179f14F51cdce752f4f775d74E139` is quoted without a deployment source. | An integrator who delegates an EOA to a wrong address loses the account. | Check the address in the [Modular Account](https://github.com/alchemyplatform/modular-account) deployment records and on a block explorer for each chain used. |
+| The FAQ's conclusion that `contract-access` on a staking contract stops a session key from approving USDC is the article's own reading of the permission model. | A wrong reading of `AllowlistModule` would understate what a session key can do. | Read `AllowlistModule` in [Modular Account](https://github.com/alchemyplatform/modular-account) and the permission types in the [Wallet APIs documentation](https://alchemy.com/docs/wallets). |
+| The re-delegation caveat ("`sendCalls` will request re-delegation to MAv2") and the default EIP-7702 mode come from the hosted documentation, which changes without versions. | A change in the API's default would change the advice to integrators. | Re-read the EIP-7702 pages of the [Wallet APIs documentation](https://alchemy.com/docs/wallets) and record the date read. |
+| The prerequisites recall background from general knowledge: the ERC-4337 flow, proxies and initializers, EIP-7702 delegation, ERC-1271 and EIP-712, and the ERC-7562 rules. | These summaries come from no passage the article cites. | Check them against [ERC-4337](https://eips.ethereum.org/EIPS/eip-4337), [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) and [ERC-7562](https://eips.ethereum.org/EIPS/eip-7562). |
+
 ## References
+
+### Alchemy code, documentation and benchmarks
 
 - [Modular Account](https://github.com/alchemyplatform/modular-account) — Alchemy, including `doc/Architecture.md` and `doc/Data-Encoding.md`
 - [Light Account](https://github.com/alchemyplatform/light-account) — Alchemy
 - [Rundler](https://github.com/alchemyplatform/rundler) — Alchemy, including `docs/architecture/`
 - [Wallet APIs documentation](https://alchemy.com/docs/wallets) — Alchemy
 - [aa-benchmarks](https://github.com/alchemyplatform/aa-benchmarks) — open gas benchmarks across smart account implementations
+- [Modular Account V2 overview](https://www.alchemy.com/docs/wallets/smart-contracts/modular-account-v2/overview) — Alchemy, undated, accessed 2026-12-29 (the "runtime gas for account creation" table)
+- [Gas benchmarks page source](https://github.com/alchemyplatform/docs/blob/789325e36fa654f2b41fa15e27e43de7a46e3787/content/wallets/pages/smart-contracts/gas-benchmarks.mdx) — Alchemy, last changed 2026-03-16, accessed 2026-12-29
+
+### Standards
+
 - [ERC-4337: Account Abstraction Using Alt Mempool](https://eips.ethereum.org/EIPS/eip-4337)
 - [ERC-6900: Modular Smart Contract Accounts and Plugins](https://eips.ethereum.org/EIPS/eip-6900)
 - [ERC-7562: Account Abstraction Validation Scope Rules](https://eips.ethereum.org/EIPS/eip-7562)
@@ -553,7 +602,6 @@ What is not free is what you add: each validation hook is an external call with 
 - [ERC-7201: Namespaced Storage Layout](https://eips.ethereum.org/EIPS/eip-7201)
 - [ERC-165: Standard Interface Detection](https://eips.ethereum.org/EIPS/eip-165)
 - [ERC-20: Token Standard](https://eips.ethereum.org/EIPS/eip-20)
-- [Claude Code](https://claude.com/product/claude-code)
 
 ### Related articles
 
@@ -564,3 +612,7 @@ What is not free is what you add: each validation hook is an external call with 
 - [Inside Circle's SponsorPaymaster — How a Verifying Paymaster Is Built]({{site.url_complet}}/2026/09/09/circle-sponsor-paymaster-erc4337/)
 - [Inside Circle's UpgradableMSCA — A Modular Smart Contract Account Under ERC-6900]({{site.url_complet}}/2026/09/09/circle-upgradable-msca-erc6900/)
 - [OpenZeppelin ERC-4337 Account contract Overview]({{site.url_complet}}/2025/12/13/erc4337-oz-account/)
+
+### Tooling
+
+- [Claude Code](https://claude.com/product/claude-code)

@@ -2,23 +2,34 @@
 layout: post
 title: "The Black-Scholes Model - Pricing Options and Corporate Liabilities"
 date: 2026-07-18
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance
 tags: options black-scholes derivatives hedging option-pricing quantitative-finance
-description: A technical walkthrough of the 1973 Black-Scholes paper - the no-arbitrage hedging argument, the option pricing differential equation, its closed-form solution, and the reading of corporate liabilities as options.
+description: "The 1973 Black-Scholes paper, step by step: the riskless hedge, the option pricing equation, its closed-form solution and corporate liabilities as options."
 image: /assets/article/finance/black-scholes-option-pricing-model.png
 isMath: true
 ---
 
-In 1973, Fischer Black and Myron Scholes published [The Pricing of Options and Corporate Liabilities](https://www.jstor.org/stable/1831029) in the *Journal of Political Economy*. The paper gave the first internally consistent formula for the value of a European call option, expressed only in terms of observable quantities and one volatility parameter. Earlier valuation formulas all carried at least one arbitrary parameter, such as an expected return or a discount rate, that nobody could pin down from market data.
+In 1973, Fischer Black and Myron Scholes published [The Pricing of Options and Corporate Liabilities](https://www.jstor.org/stable/1831029) in the *Journal of Political Economy*. The paper gave the first internally consistent formula for the value of a European call option, expressed only in terms of observable quantities and one volatility parameter. Earlier valuation formulas all carried at least one arbitrary parameter, such as an expected return or a discount rate, that market data could not pin down.
 
 The method that removed those parameters is the paper's central contribution. Black and Scholes construct a portfolio of the stock and the option whose return is riskless over any short interval, then argue that this return must equal the interest rate. That single equilibrium condition produces a differential equation whose solution is the option formula. The same argument then reframes common stock, corporate bonds, and warrants as options on a firm's assets. This article follows the paper section by section, keeping its original notation.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article follows the paper's mathematics closely; these are the concepts it uses without deriving them.
+
+- **Short selling.** Selling a security one does not own and buying it back later, so the position gains when the price falls. The hedge sells options short against a share held long.
+- **Pure discount bond and continuous discounting.** A pure discount (zero-coupon) bond pays its face value at maturity and nothing before. With a constant, continuously compounded rate $$r$$, an amount $$c$$ due at $$t^*$$ is worth $$c\, e^{r(t-t^*)}$$ at time $$t$$, which is the second term of the closed form and the bond in the corporate-liabilities section.
+- **Random walk and lognormal prices.** A random walk adds independent random steps, and the paper applies its continuous-time version to the stock's return. The price over any interval is then lognormal: its logarithm is normally distributed, and the price itself is never negative. [Random Walks in Python - Simulating the Drunkard's Walk and the Square-Root Law]({{site.url_complet}}/2026/10/26/random-walks-simulation-python/) simulates the discrete case.
+- **Normal distribution and its cumulative function.** $$N(d)$$ is the probability that a standard normal variable is at most $$d$$. It appears twice in the closed form and gives the hedge ratio; [Confidence Intervals and the Central Limit Theorem - MIT 6.0002 Lecture 7 in Python]({{site.url_complet}}/2026/10/26/confidence-intervals-central-limit-theorem/) covers normal densities.
+- **Partial derivatives and partial differential equations.** The option value $$w(x,t)$$ depends on two variables, and each partial derivative measures its change in one of them with the other held fixed. A partial differential equation is a relation among these derivatives; many functions satisfy it until a boundary condition selects one.
+- **Itô's lemma.** The rule of stochastic calculus for the change of a function of a diffusion. Because a diffusion's squared move is of order $$\Delta t$$, it keeps a second-order term that ordinary calculus drops; the body uses it, without the name, to expand $$\Delta w$$.
 
 ## Notation
 
@@ -49,7 +60,7 @@ Qualitative behaviour was already understood.
 
 The two limits are the branches of a single comparison of the stock price against the exercise price, with the near-the-money case in between.
 
-![Qualitative option value by moneyness]({{site.url_complet}}/assets/article/finance/black-scholes-moneyness-regimes-workflow.png)
+![Decision flow comparing the stock price x with the exercise price c: deep in the money the value approaches x minus a discount bond, deep out of the money it is near zero, near the money it lies on a convex curve]({{site.url_complet}}/assets/article/finance/black-scholes-moneyness-regimes-workflow.png)
 
 Plotted against the stock price, the option value is a convex curve lying below the 45-degree line and above the payoff $$\max(x - c, 0)$$, shifting downward as maturity approaches.
 
@@ -93,7 +104,7 @@ options against it. The ratio of the change in option value to the change in sto
 
 As $$x$$ and $$t$$ change, the number of options to hold short changes with them, so the hedge must be rebalanced. If the position is adjusted continuously, the first-order approximation becomes exact and the return on the hedged position becomes certain. Robert Merton pointed out this exactness to the authors.
 
-![Black-Scholes hedged portfolio concept]({{site.url_complet}}/assets/article/finance/black-scholes-hedged-portfolio-concept.png)
+![One share long and 1/w1 options short: a small stock move dx changes both sides by about dx, the stock-price risk cancels, and the rebalanced position must earn r]({{site.url_complet}}/assets/article/finance/black-scholes-hedged-portfolio-concept.png)
 
 The paper illustrates the position numerically. Take the option maturity curve $$T_2$$ of the paper's figure, with the stock at $$\$15.00$$, the option worth $$\$5.00$$, and the slope $$w_1 = 1/2$$. The hedge is one share long and two options short. The share costs $$\$15.00$$, the two options bring in $$\$10.00$$, so the equity is $$\$5.00$$.
 
@@ -152,7 +163,7 @@ It is worth tracing why each step appears, because the equation is not guessed b
 
 Only one function $$w(x,t)$$ satisfies the equation subject to this condition, and that function is the option formula. The derivation is summarized below.
 
-![Black-Scholes derivation workflow]({{site.url_complet}}/assets/article/finance/black-scholes-derivation-workflow.png)
+![Steps from the ideal market conditions through the hedged position, the riskless return r, the differential equation, the maturity condition and the heat equation to the closed-form call value]({{site.url_complet}}/assets/article/finance/black-scholes-derivation-workflow.png)
 
 ## Solving the equation
 
@@ -249,7 +260,7 @@ Consider a company whose only assets are shares of a second company, financed by
 
 The stockholders hold a call option on the firm's assets. As the paper puts it, the bondholders in effect own the assets but have given the stockholders options to buy them back, at an exercise price equal to the face value $$c$$. At maturity the stock is worth the assets minus $$c$$, or zero, whichever is greater. Before maturity, the stock is worth $$w(x,t)$$ from the option formula, where $$x$$ is now the total asset value and $$v^2$$ the variance rate of the assets, and the bonds are worth $$x - w(x,t)$$.
 
-![Corporate liabilities as options on firm assets]({{site.url_complet}}/assets/article/finance/black-scholes-corporate-liabilities-concept.png)
+![Firm assets split between stockholders, who hold a call on the assets with strike c, and bondholders, who receive the smaller of the assets and c; the bond discount measures default risk]({{site.url_complet}}/assets/article/finance/black-scholes-corporate-liabilities-concept.png)
 
 That decomposition carries several consequences the paper draws out.
 
@@ -271,13 +282,21 @@ Black and Scholes tested the formula against a large body of over-the-counter ca
 
 The 1973 paper solved the option valuation problem by changing the question. Instead of forecasting a stock's expected return and discounting a payoff, it built a continuously rebalanced hedge whose return is riskless, set that return equal to the interest rate, and read off a differential equation. The equation has one solution meeting the maturity payoff, and that solution is the call formula $$w(x,t) = x N(d_1) - c\, e^{r(t-t^*)} N(d_2)$$. The expected return on the stock never enters, which is why two investors with different forecasts still agree on the option's price.
 
-The volatility $$v^2$$ is the only input not directly observable, and it became the quantity option markets now trade around. The second half of the paper showed that common stock, corporate bonds, warrants, and convertibles are options on a firm's assets, so the formula prices corporate liabilities and quantifies the discount that default risk applies to debt. The empirical companion study found the model close to writer-side prices with buyer-side deviations traceable to transaction costs. The mindmap below collects the paper's structure.
+The volatility $$v^2$$ is the only input not directly observable, and it became the quantity option markets now trade around. The second half of the paper showed that common stock, corporate bonds, warrants, and convertibles are options on a firm's assets, so the formula prices corporate liabilities and quantifies the discount that default risk applies to debt. The empirical companion study found the model close to writer-side prices with buyer-side deviations traceable to transaction costs.
 
-![Black-Scholes model mindmap]({{site.url_complet}}/assets/article/finance/black-scholes-option-pricing-model.png)
+The diagram below links these claims: the riskless hedge replaces the forecast and leads to the formula, and the formula's implications, extensions and empirical test hang from it.
+
+![The forecast-and-discount approach is replaced by a rebalanced hedge whose riskless return equals r, giving the differential equation and the call formula, which omits the expected return, depends on the variance rate, prices corporate liabilities and was tested on option prices]({{site.url_complet}}/assets/article/finance/black-scholes-option-pricing-model-conclusion-concept.png)
+
+The mindmap below collects the paper's structure.
+
+![Mindmap of the 1973 Black-Scholes paper covering the valuation problem, ideal conditions, the hedging argument, the differential equation, the closed form, extensions and the empirical test]({{site.url_complet}}/assets/article/finance/black-scholes-option-pricing-model.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the paper's vocabulary in the article's notation, from the option contract to the tools of the derivation.
 
 | Term | Definition |
 |------|------------|
@@ -335,6 +354,21 @@ Merton showed that the value of a live call always exceeds its immediate exercis
 
 A put is different: if the stock price falls near zero, exercising the put early collects the exercise price sooner and earns interest on it, which can be worth more than waiting. Early exercise can therefore be optimal for an American put, its value exceeds the European put, and no closed-form formula for it was known when the paper was written.
 
+## Gaps
+
+The article follows the 1973 paper; the points below are where it relies on a source it does not reproduce, or on general knowledge, and should be checked.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The change of variables that turns the option equation into the heat equation $$y_2 = y_{11}$$ is described but not written out. | A reader cannot check the step from the equation to the closed form without the substitution. | The substitution is equation (9) of [Black and Scholes (1973)](https://www.jstor.org/stable/1831029) (May-June 1973, accessed 2026-12-29), p. 643; equations (10) to (12) on p. 644 give the heat equation, its boundary condition and Churchill's solution (no public URL known for Churchill). |
+| The corporate-liabilities section cites "equation (13)", a number from the paper that the article never shows. | The reference cannot be followed from the article alone. Checked: (13) is the closed-form call formula $$w(x,t) = xN(d_1) - c e^{r(t-t^*)} N(d_2)$$, so "the closed-form formula" would say the same thing in the article's own terms. | [Black and Scholes (1973)](https://www.jstor.org/stable/1831029) (May-June 1973, accessed 2026-12-29), equation (13), p. 644. |
+| The unadjusted hedge losing about 0.75 dollars on a 5-dollar move is read from the paper's figure. | A value read from a plotted curve is approximate and depends on the curve chosen ($$T_2$$). | The numerical example and its figure in [Black and Scholes (1973)](https://www.jstor.org/stable/1831029). |
+| Merton's results (value rising with maturity, rate and variance; no early exercise of an American call; an American put worth more than a European one) are reported as the 1973 paper cites them. | The conditions under which each result holds (for example, no dividends for the call) are set in Merton's paper, not here. | [Merton, "Theory of Rational Option Pricing" (1973)](https://doi.org/10.2307/3003143). |
+| The empirical findings (buyers paying above the formula, a wider spread for low-variance stocks) are summarised without the companion study's figures. | The size of the deviations and the sample period decide how much weight the summary can bear. | [Black and Scholes, "The Valuation of Option Contracts and a Test of Market Efficiency" (1972)](https://doi.org/10.2307/2978484). |
+| The statements that volatility "became the quantity option markets now trade around" and that markets "quote and trade implied volatility" have no cited source. | They describe market practice after 1973, outside what the paper can support. | A source on implied-volatility quoting in listed option markets. |
+| Sprenkle, Samuelson, Thorp and Kassouf, and Stoll are described through the 1973 paper's review of them. | The article's account of their formulas and of what Thorp and Kassouf did not pursue rests on that second-hand reading. | The original works listed in the References (no public URL known for them). |
+| The prerequisite bullets (short selling, discounting, lognormal prices, the normal cumulative function, partial differential equations, Itô's lemma) were written from general knowledge. | They are not drawn from a cited source; the name Itô's lemma does not appear in the paper as summarised here. | A derivatives or stochastic-calculus textbook. |
+
 ## References
 
 - [Black, Fischer, and Myron Scholes. "The Pricing of Options and Corporate Liabilities." *Journal of Political Economy* 81, no. 3 (1973): 637-654.](https://www.jstor.org/stable/1831029)
@@ -353,5 +387,6 @@ A put is different: if the stock price falls near zero, exercising the put early
 - [The Black-Scholes Model for Curious Kids — Pricing a Ticket to Buy Later]({{site.url_complet}}/2026/07/18/black-scholes-eli10/)
 - [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
 - [Random Walks in Python - Simulating the Drunkard's Walk and the Square-Root Law]({{site.url_complet}}/2026/10/26/random-walks-simulation-python/)
+- [Confidence Intervals and the Central Limit Theorem - MIT 6.0002 Lecture 7 in Python]({{site.url_complet}}/2026/10/26/confidence-intervals-central-limit-theorem/)
 - [QuantLib - Architecture of the Open-Source Quantitative Finance Library, with Python and C++ Examples]({{site.url_complet}}/2026/11/18/quantlib-architecture-pricing-library/)
 - [Velo - BTC chart Overview]({{site.url_complet}}/2025/10/21/velo-btc-chart/)

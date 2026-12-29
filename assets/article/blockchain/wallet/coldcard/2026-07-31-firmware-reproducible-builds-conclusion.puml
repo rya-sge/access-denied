@@ -1,0 +1,40 @@
+@startuml
+title Reproducible firmware: the bookkeeping that makes the check, and what stays outside it
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam package {
+  BackgroundColor #FAFCFF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+left to right direction
+
+package "Bookkeeping, not cryptography" {
+  component "Pin the toolchain" as P1
+  component "Refuse a dirty tree\nor drifting submodules" as P2
+  component "Remove clock reads\nor key them to the version" as P3
+  component "Exclude only the bytes\nthat cannot match" as P4
+}
+
+component "Byte-for-byte diff\nagainst the published binary" as DIFF
+component "Claim becomes a check:\nfalsifiable by anyone with the repository,\na container runtime and the published artefact" as CHECK
+
+package "Outside the mechanism" {
+  component "Bootloader:\nmeasured in place, not rebuilt" as O1 #FDEEEE
+  component "Hash list:\nsigned by the party\nthat ships the binaries" as O2 #FDEEEE
+  component "Hardware authenticity:\nseparate controls" as O3 #FDEEEE
+}
+
+P1 --> DIFF
+P2 --> DIFF
+P3 --> DIFF
+P4 --> DIFF
+DIFF --> CHECK : no discretion in the comparison
+CHECK ..> O1 : does not cover
+CHECK ..> O2 : does not cover
+CHECK ..> O3 : does not cover
+@enduml

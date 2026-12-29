@@ -1,0 +1,46 @@
+@startuml
+title Zero-knowledge in the Zama Protocol: one boundary, what it gives, what it costs
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 10
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "**Choice**\nZero-knowledge only at the input boundary,\nwhen a client hands an encrypted value to the network" as C
+
+rectangle "**Statement**\nPlaintext known, correct encryption\nunder the global public key,\nbound to user, contract and chain" as S
+rectangle "**Construction**\nTFHE-rs compact PKE proof\nfrom Libert's vector commitments,\none packed list of at most 2048 bits" as P
+
+rectangle "**Gives**\nA proof cheap enough\nto generate in a browser" as G1 #EAF6F0
+rectangle "**Gives**\nOne priced verification\nper packed call" as G2 #EAF6F0
+rectangle "**Costs**\nGroup-based assumptions:\nthe one non post-quantum component" as K1 #FDEEEE
+rectangle "**Limit**\nNo statement on balances:\nthe contract checks them homomorphically" as K2 #FDEEEE
+
+rectangle "Coprocessors verify\nthe proof off-chain" as V1
+rectangle "Gateway settles\nby majority consensus" as V2
+rectangle "InputVerifier checks EIP-712 signatures\n(inputProof holds signatures, not the proof)" as V3
+
+rectangle "**After the boundary**\nFHE computes, threshold MPC decrypts,\nsignatures carry cleartexts back" as O
+rectangle "**Roadmap**\nLattice-based proof, ZK-MPC, ZK-FHE" as R
+
+C --> S
+C --> P
+P --> G1
+P --> G2
+P --> K1
+S --> K2
+S --> V1
+V1 --> V2
+V2 --> V3
+V3 --> O
+K1 --> R
+
+legend right
+  Green: what the choice gives
+  Red: what it costs or leaves out
+  Purple: statement, path and roadmap
+endlegend
+@enduml

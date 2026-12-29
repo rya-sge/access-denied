@@ -1,0 +1,35 @@
+@startuml
+title caam: the operator's control plane for an ATM
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #DEEEF0
+  BorderColor #1F7A8C
+}
+skinparam ArrowColor #1F7A8C
+
+rectangle "ATM manager\n(back office, runs a fleet)" as mgr
+
+rectangle "Provision" as prov {
+  rectangle "Key download\nATM asks (caam.003),\nhost sends keys (caam.004)" as key
+  rectangle "Configuration\ncaam.013 / 014" as cfg
+  rectangle "Host-to-ATM request\ncaam.007 / 008" as host
+}
+rectangle "Monitor, check and repair" as mon {
+  rectangle "Device report / control\ncaam.001 / 002" as dev
+  rectangle "Diagnostic\ncaam.005 / 006\nATM checks the host\nis available" as diag
+  rectangle "Exception advice / ack\ncaam.011 / 012" as exc
+}
+rectangle "Reconciliation\ncaam.009 / 010, 015 / 016\nagree activity totals" as rec
+
+rectangle "ATM keyed, configured\nand healthy\n(caam moves no money)" as ok
+rectangle "catp transactions\n(withdrawals, deposits)\ncan run" as catp
+
+mgr --> prov
+mgr --> mon
+mgr --> rec
+prov --> ok
+mon --> ok
+rec --> ok
+ok --> catp : precondition
+@enduml

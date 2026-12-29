@@ -1,0 +1,46 @@
+@startuml
+title Which duress response still holds, by attacker
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam component {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam package {
+  BackgroundColor #FFFAFA
+  BorderColor #B54A4A
+}
+skinparam ArrowColor #B54A4A
+left to right direction
+
+package "Needs no presence of mind" {
+  component "Kill key pressed\nduring login" as P2
+  component "No microSD card inserted:\nlogin wipes the seed" as P1
+}
+
+package "What the responses depend on" {
+  component "Failure counter\nsuppressed after a decoy" as M4
+  component "Hidden flags stripped\nbefore the application" as M3
+  component "Local wipe with\nno external signal" as M2
+  component "Constant bus traffic\nwhatever the outcome" as M1
+}
+
+package "Attacker, least to most capable (top to bottom)" {
+  component "Keeps the user,\nnot the device" as A4
+  component "Probes on the board" as A3
+  component "Researched the target\n(knows the extended public key)" as A2
+  component "Opportunistic thief" as A1
+}
+
+package "Response that still holds" {
+  component "None of the mechanisms" as R4
+  component "Brick PIN:\ndestroy instead of deceive" as R3
+  component "Delta mode\nor destruction" as R2
+  component "Decoy wallet" as R1
+}
+
+A1 --> R1
+A2 --> R2
+A3 --> R3
+A4 --> R4
+@enduml

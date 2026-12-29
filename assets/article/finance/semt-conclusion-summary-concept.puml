@@ -1,0 +1,31 @@
+@startuml
+title semt in summary: the reporting layer of a securities account
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #EFF3E3
+  BorderColor #6E8B2E
+}
+skinparam ArrowColor #6E8B2E
+
+rectangle "sese\ninstructs what should\nhappen to the account" as SESE
+rectangle "semt\nreports the state of a\nsecurities account" as SEMT
+rectangle "camt\nthe same reporting role\nfor a cash account" as CAMT
+
+SESE -right-> SEMT : settled and pending\ntransactions reported in
+CAMT .left. SEMT : parallels
+
+rectangle "What it holds\nbalance statements" as BAL
+rectangle "Sub-balances\nfree, or blocked, pledged,\non loan" as SUB
+rectangle "What is moving\ntransaction statements" as TX
+rectangle "What was charged\npenalty report" as PEN
+rectangle "What the owner asks\nqueries on demand" as Q
+rectangle "Intra-position movements\nbetween sub-positions,\nthe securities stay in the account" as IPM
+
+SEMT -down-> BAL
+BAL -down-> SUB
+SEMT -down-> TX
+SEMT -down-> PEN
+SEMT -down-> Q
+SEMT -down-> IPM
+@enduml

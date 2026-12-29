@@ -1,0 +1,35 @@
+@startuml
+title catp: two phases and a three-part protected message
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam rectangle {
+  BackgroundColor #FBF0E4
+  BorderColor #C77D2E
+}
+skinparam ArrowColor #C77D2E
+
+rectangle "Two phases" as P {
+  rectangle "Request / response\nauthorise: funds reserved,\nno cash moved yet" as auth
+  rectangle "Physical outcome\ndispensed, partial or failed" as phys
+  rectangle "Completion advice / ack\nreports the true outcome:\nfinalise or reverse" as comp
+  rectangle "Withdrawal 001-004\nDeposit 012-015\n(value moves)" as full
+  rectangle "Inquiry, PIN management,\ntransfer: request and\nresponse only" as light
+}
+
+rectangle "Three-part message" as M {
+  rectangle "Header\nexchange identifier\ncorrelates the exchange" as hdr
+  rectangle "Clear or protected body\nencrypts PIN and card data" as body
+  rectangle "Security trailer\nMAC detects tampering" as mac
+}
+
+rectangle "ATMReject catp.005\nmessage could not be processed\n(not a business decline)" as rej
+
+full --> auth : phase 1
+light --> auth : the only phase
+auth --> phys
+phys --> comp : phase 2,\nwithdrawal and\ndeposit only
+hdr -[hidden]- body
+body -[hidden]- mac
+P -[hidden]- M
+M --> rej : parse or\nsecurity check fails
+@enduml

@@ -1,0 +1,43 @@
+@startuml
+title Medusa: what replaces the crash oracle, and what each part of the design gives
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+}
+skinparam ArrowColor #4A78B5
+left to right direction
+
+rectangle "No crash oracle:\na revert is not a bug" as Q
+rectangle "Invariants supplied\nby the developer" as I
+
+rectangle "Assertion test\nan enabled panic code fails" as A
+rectangle "Property test\nproperty_ returns false\nafter any transaction" as P
+rectangle "Optimization test\nlargest int256 from optimize_" as O
+
+rectangle "TestChain per worker\non medusa-geth" as T
+rectangle "Reference-client EVM,\nno shared state between workers" as Tg
+
+rectangle "Corpus of coverage-increasing\ncall sequences" as C
+rectangle "3 in 10 sequences random,\nthe rest mutate stored ones" as Cg
+
+rectangle "Shrinking loop\nshrinkLimit 5000" as S
+rectangle "Readable reproduction\nfrom a 100-call sequence" as Sg
+
+rectangle "Coverage and revert reports" as H
+rectangle "Expose a harness that clamps\ntoo much or targets the wrong contract" as Hg
+
+Q --> I : replaced by
+I --> A
+I --> P
+I --> O
+I --> T : checked on
+T --> Tg : gives
+I --> C : guided by
+C --> Cg : gives
+I --> S : on failure
+S --> Sg : gives
+I --> H : depends on the harness
+H --> Hg : gives
+@enduml

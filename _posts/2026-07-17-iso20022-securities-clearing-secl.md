@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Securities Clearing — The secl Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 swift securities clearing ccp post-trade
 series: iso20022
 series_order: 5
-description: How ISO 20022 models securities clearing through the secl business area, from trade leg notification and netting to margin, default fund, and buy-in messaging exchanged between a CCP and its clearing members.
+description: "How the ISO 20022 secl business area models securities clearing between a CCP and its members, from trade legs and netting to margin, default fund and buy-in."
 image: /assets/article/finance/iso20022-securities-clearing-secl.png
 isMath: true
 ---
@@ -21,6 +21,17 @@ ISO 20022 is the financial industry's common language for structured messaging. 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article recalls what ISO 20022 is in its first section, and assumes a few post-trade and XML notions that it uses without explaining them.
+
+- **The ISO 20022 map.** The series overview, [ISO 20022 — A Map of the Financial Messaging Standard]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/), places `secl` among the other business areas and covers the message identifier and the Business Application Header in more depth than the short recap below.
+- **XML Schema (XSD).** An XSD file declares which elements an XML document may contain, in which order and with which data types, so that a validator can reject a document that does not conform before any application reads it.
+- **ISIN and BIC.** An ISIN is the twelve-character identifier of a security, and a BIC identifies a financial institution; the `secl` messages typically identify an instrument by its ISIN, and can identify a clearing member by its BIC (`AnyBIC`).
+- **Initial and variation margin.** Initial margin is collateral held against the loss a CCP could face while closing out a defaulting member's positions; variation margin pays the daily change in the market value of those positions.
+- **CSD and delivery versus payment.** A central securities depository holds securities in book-entry form and settles transfers between accounts; delivery versus payment links the securities leg to the cash leg so that neither settles without the other.
+- **Settlement fail.** A delivery that does not take place on its intended settlement date; the buy-in described below is one remedy for it.
 
 ## What ISO 20022 is
 
@@ -85,7 +96,7 @@ with an analogous sum producing the net cash amount. Netting is what makes centr
 
 The diagram below places the `secl` traffic around the CCP, between trade capture upstream and settlement downstream.
 
-![Component view of secl message flows around a central counterparty]({{site.url_complet}}/assets/article/finance/secl-clearing-architecture-concept.png)
+![Matched trades flow from a trading venue to the CCP, which sends secl trade leg, net position, margin, default fund and settlement obligation messages to two clearing members, who post collateral over colr and instruct the CSD over sese]({{site.url_complet}}/assets/article/finance/secl-clearing-architecture-concept.png)
 
 ## The secl message catalogue
 
@@ -141,7 +152,7 @@ The receiving member's system validates this against `secl.005.001.02.xsd`, read
 
 The lifecycle below strings the `secl` messages together in the order a member typically sees them across a clearing day.
 
-![Sequence of secl messages across the clearing lifecycle]({{site.url_complet}}/assets/article/finance/secl-clearing-workflow.png)
+![Sequence in which the CCP novates a matched trade, sends trade leg, net position, margin, default fund and settlement obligation messages to a member, and after a settlement fail runs the secl.007 to secl.009 buy-in exchange]({{site.url_complet}}/assets/article/finance/secl-clearing-workflow.png)
 
 **Trade capture and novation.** Matched trades arrive at the CCP from trading venues. The CCP novates each one and issues a **TradeLegNotification** (`secl.001`) per leg, telling the member the trade has been accepted for clearing. If a leg is later withdrawn, a **TradeLegNotificationCancellation** (`secl.002`) reverses the specific notification. Periodically the CCP sends a **TradeLegStatement** (`secl.003`) so the member can reconcile the full set of legs it has been notified of.
 
@@ -175,13 +186,25 @@ It does, however, occupy a narrow slice of the securities post-trade stack, and 
 
 ## Conclusion
 
-The `secl` business area is a compact, self-contained illustration of how ISO 20022 turns a financial process into structured messages. Ten message types trace the arc of central clearing: novation and trade leg notification, netting into net positions, margin and default-fund cover, the handover to settlement, and the buy-in remedy for a fail. Each is an XML document backed by a schema and assembled from shared dictionary components, so the meaning is explicit and a receiver can validate it mechanically. It is a registered business area of the standard, packaged like every other in a downloadable `archive_business_area_` ZIP, and it remains an accurate map of the vocabulary of securities clearing.
+The `secl` business area is a compact, self-contained illustration of how ISO 20022 turns a financial process into structured messages.
 
-![Mindmap summarising ISO 20022 securities clearing with the secl message set]({{site.url_complet}}/assets/article/finance/iso20022-securities-clearing-secl.png)
+- **Ten messages, one clearing arc.** They trace novation and trade leg notification, netting into net positions, margin and default-fund cover, the handover to settlement, and the buy-in remedy for a fail.
+- **Reports, with one round trip.** Most messages go from the CCP to its members, the calculating party informing the member; only the buy-in exchange (`secl.007` to `secl.009`) runs both ways.
+- **Schema-backed and built from shared components.** Each message is an XML document backed by a schema and assembled from shared dictionary components, so the meaning is explicit and a receiver can validate it mechanically.
+- **Clear boundaries.** Collateral delivery belongs to `colr` and the movement of securities and cash to `sese`; the `secl.010` settlement obligation report is the handover point to settlement.
+- **A registered area.** `secl` is packaged like every other area in a downloadable `archive_business_area_` ZIP, a name that describes the package and not the status of the messages.
+
+The diagram summarises the clearing arc: the `secl` messages in the order a member receives them, the two flows handed to other areas, and the buy-in exchange after a fail.
+
+![The CCP novates a matched trade and sends trade legs, net positions, margin and default fund reports and a settlement obligation report, collateral goes over colr and settlement over sese, and a fail starts the three-message buy-in exchange]({{site.url_complet}}/assets/article/finance/2026-07-17-iso20022-securities-clearing-secl-conclusion.png)
+
+![Mindmap of ISO 20022 securities clearing covering the standard, the actors, the clearing functions, the ten secl messages and the related business areas]({{site.url_complet}}/assets/article/finance/iso20022-securities-clearing-secl.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article relies on, from ISO 20022 itself to the clearing functions the `secl` messages report on.
 
 | Term | Definition |
 |------|------------|
@@ -232,6 +255,21 @@ No. Every business area on the ISO 20022 message definitions catalogue is offere
 
 It does sit in a narrow part of the securities post-trade stack and overlaps with `colr`, `sese` and `semt`, and CCPs sometimes use proprietary interfaces as well, but that is a matter of scope and adoption, not of the messages being withdrawn from the standard.
 
+## Gaps
+
+The points below are not settled by the article or its cited sources, and are worth checking before relying on a message version, an element name or a market practice.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The schema release behind the catalogue | The article reads `secl.004.001.04` and `secl.005.001.02` from downloaded schemas but gives neither the release date nor the exact package. On 2026-12-29 both are still the current versions, the ten message names match, and the catalogue lists the submitters (Swift for `secl.001` to `secl.004` and `secl.010`, SWIFT and FPL for `secl.005` to `secl.009`). | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `secl` set (undated, accessed 2026-12-29). |
+| The `MarginReport` example | The XML is labelled illustrative; its element names (`MrgnRpt`, `RptDtAndTm`, `DfcitAmt`) and nesting were not validated against `secl.005.001.02.xsd` in the article. | Validate the snippet, wrapped in its `Document` element, against the `secl.005` schema from the [catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| "In many markets" the buy-in notification follows a grace period | No market, CCP rulebook or regulation is cited for the grace period. | Read the buy-in rules of a named CCP rulebook, or the CSDR settlement-discipline texts linked from the [ESMA settlement page](https://www.esma.europa.eu/policy-activities/post-trading/settlement). |
+| The buy-in cost formula | The formula is given "in essence"; the cost charged, including fees and penalties, is set by each CCP's rules, which the article does not cite. | Compare it with the buy-in and cash-compensation provisions of a CCP rulebook; none was read for this article. |
+| The suspension of the CSDR mandatory buy-in | The article states that mandatory application was suspended in favour of a discretionary regime but names no legal act or date. The amending act is Regulation (EU) 2023/2845 of 13 December 2023 (CSDR Refit): its new Article 7 "Mandatory buy-in process" lets the Commission impose buy-ins by implementing act only under conditions that Article 7 sets, after its recitals note that mandatory buy-ins "could have negative effects". | [Regulation (EU) 2023/2845](https://eur-lex.europa.eu/eli/reg/2023/2845/oj) (OJ L, 27 December 2023, accessed 2026-12-29). |
+| Production use of `secl` by CCPs | The article says a CCP may expose a proprietary interface alongside or instead of `secl`, but names no CCP that does one or the other. | Check the member interface documentation of a few European CCPs for `secl` support; none was opened for this article. |
+| The background in "What you need to know first" | The bullets come from general knowledge. The initial-margin, variation-margin, CSD, delivery-versus-payment and settlement-fail bullets match the CPMI glossary (which speaks of the contractual settlement date and of current exposures, not of a daily change); the XSD, ISIN and BIC bullets have no cited source. | [CPMI glossary](https://www.bis.org/committees/cpmi/glossary) (BIS, accessed 2026-12-29); ISO 6166 and ISO 9362 for ISIN and BIC (not opened). |
+| The Business Application Header section says a message "does not travel alone" and is "paired with" a header. ISO 20022 makes the header optional: each community agrees whether to use it. | A reader may wrap `secl` messages for a CCP whose interface does not use the header. | ISO 20022 Technical Support Group, [ISO 20022 Business Application Header, Frequently Asked Questions](https://www.iso20022.org/sites/default/files/2020-10/BAH_FAQ_v11.pdf), question 7 (2020-10-21, accessed 2026-12-29). |
+
 ## References
 
 - [ISO 20022 official site and message catalogue](https://www.iso20022.org/)
@@ -241,3 +279,8 @@ It does sit in a narrow part of the securities post-trade stack and overlaps wit
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [ESMA — CSDR settlement discipline and buy-in regime](https://www.esma.europa.eu/policy-activities/post-trading/settlement)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Credit Default Swaps - Overview]({{site.url_complet}}/2025/05/30/credit-default-swap-overview/)
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)

@@ -2,12 +2,12 @@
 layout: post
 title: "The IPsec and IKE Document Roadmap (RFC 6071)"
 date:   2026-07-20
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network security cryptography rfc
 tags: network ipsec ike vpn esp ah ikev2 rfc6071 roadmap
-description: A guided tour of RFC 6071, the roadmap that maps the sprawling IPsec and IKE RFC landscape - the seven document groups, IPsec-v2 vs v3, IKEv1 vs IKEv2, extensions, and crypto requirement levels.
+description: "A guided tour of RFC 6071, the IPsec and IKE roadmap: its seven document groups, IPsec-v2 vs v3, IKEv1 vs IKEv2, extensions and algorithm requirement levels."
 image: /assets/article/network/ipsec/2026-07-20-ipsec-ike-document-roadmap-rfc6071.png
 isMath: false
 ---
@@ -17,6 +17,18 @@ IPsec secures traffic at the IP layer, and IKE negotiates the keys that make it 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows what an IP packet, a VPN and symmetric encryption are; the concepts below are used without being explained.
+
+- **RFC categories and the "obsoletes" relation.** A published RFC is never edited: a revision gets a new number and declares that it obsoletes the old one. Most of the roadmap is a record of these relations, and of each document's category (Standards Track, Experimental, Best Current Practice, Informational).
+- **Diffie-Hellman key exchange.** Two parties each send a public value and derive the same shared secret, which an eavesdropper cannot compute; [Diffie-Hellman expliqué en python]({{site.url_complet}}/2021/10/28/diffie-hellman-python/) shows the arithmetic. IKE derives the keys of its SAs from such an exchange, and the roadmap surveys the Diffie-Hellman groups IKE can negotiate.
+- **Authenticated encryption.** A combined mode encrypts and integrity-protects data in one algorithm, as AES-GCM does ([Le mode opératoire GCM]({{site.url_complet}}/2022/04/22/galois-counter-mode-gcm/)). It is what the roadmap's "Combined Algorithm" group holds.
+- **Anti-replay with sequence numbers.** The sender numbers each packet and the receiver drops a number it has already accepted, so a captured packet cannot be sent again. Extended sequence numbers widen that counter for SAs that carry a lot of traffic.
+- **Network address translation (NAT).** A NAT device rewrites the addresses, and usually the ports, of packets crossing it, which conflicts with a protocol that protects or hides those fields. This is why IPsec needed the NAT-traversal extensions.
+- **Certificates and revocation checks.** A certificate binds a public key to an identity, signed by a certificate authority; OCSP lets a peer ask whether a certificate has been revoked. IKE peers can authenticate each other this way.
+- **EAP (Extensible Authentication Protocol).** A framework that carries many authentication methods, such as passwords, SIM cards or certificates, between a client and a server. IKEv2 can carry it, which is how remote-access VPNs reuse existing user credentials.
 
 ## Why a roadmap RFC exists
 
@@ -55,7 +67,7 @@ The roadmap's Figure 1 divides the IPsec protocol documents into seven groups, a
 - **Integrity-Protection Algorithm** documents, describing how each authentication algorithm is used with both ESP and AH.
 - **IKE** documents, the standards-track key management schemes that negotiate SAs for the other groups.
 
-![IPsec and IKE document groups]({{site.url_complet}}/assets/article/network/ipsec/ipsec-document-groups-concept.png)
+![Seven IPsec document groups: Architecture points to ESP and AH, which point to the encryption, combined and integrity-protection algorithm sets, while IKE negotiates for all of them]({{site.url_complet}}/assets/article/network/ipsec/ipsec-document-groups-concept.png)
 
 ## The base documents
 
@@ -93,7 +105,7 @@ IKEv2 folded in the same "lessons learned" spirit as IPsec-v3, replacing multipl
 - **Traffic selectors** distinct from peer identities and more flexible than IKEv1's.
 - **EAP-based and asymmetric authentication**, letting initiator and responder authenticate by different methods.
 
-![IKE negotiation establishing the IKE SA and IPsec SA]({{site.url_complet}}/assets/article/network/ipsec/ike-negotiation-workflow.png)
+![IKE exchange between initiator and responder that first sets up the IKE SA protecting the signalling, then the IPsec SA (CHILD_SA) protecting the data traffic]({{site.url_complet}}/assets/article/network/ipsec/ike-negotiation-workflow.png)
 
 ## Additions and extensions
 
@@ -152,13 +164,19 @@ RFC 6071 does not add to IPsec or IKE; it makes the existing pile navigable. It 
 
 It is a February 2011 snapshot, so some specifics have since moved on: IKEv2 has been re-published and algorithm requirements have shifted. The map it draws still matches how practitioners think about IPsec today. Read as a map rather than a specification, it turns a hundred scattered RFCs into a structure a reader can hold in their head.
 
+The diagram summarises what the roadmap contributes, what each contribution answers, and the limit that comes with its 2011 date.
+
+![RFC 6071 contributes the seven document groups, the version split and the SA vocabulary, which locate an RFC, and the requirement levels, which name current algorithms but date from February 2011]({{site.url_complet}}/assets/article/network/ipsec/ipsec-roadmap-conclusion-summary.png)
+
 The mindmap below summarizes the article's structure.
 
-![IPsec and IKE roadmap mindmap]({{site.url_complet}}/assets/article/network/ipsec/2026-07-20-ipsec-ike-document-roadmap-rfc6071.png)
+![Mindmap of the IPsec and IKE roadmap covering its purpose, core concepts, the seven document groups, versions, extensions, algorithm requirement levels and protocols beyond IPsec]({{site.url_complet}}/assets/article/network/ipsec/2026-07-20-ipsec-ike-document-roadmap-rfc6071.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol names and the IPsec vocabulary the roadmap assumes.
 
 | Term | Definition |
 |------|------------|
@@ -219,6 +237,21 @@ They are two different kinds of reuse the roadmap separates:
 
 The second category is evidence that IKE has become a general-purpose key exchange in its own right, not only the front end to IPsec.
 
+## Gaps
+
+The roadmap is a 2011 catalog, and the article summarises it; the table lists what a reader should check before relying on either today.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article says IKEv2 "has been re-published" and algorithm requirements "have shifted" since 2011, without naming the newer documents. | A reader who follows the base-document table stops at RFC 5996, RFC 4835 and RFC 4307, which are no longer current. RFC 7296 (October 2014) obsoletes RFC 5996; RFC 4835 was obsoleted by RFC 7321 (August 2014), itself obsoleted by RFC 8221 (October 2017); RFC 8247 (September 2017) obsoletes RFC 4307; RFC 9395 (April 2023) updates RFC 8221 and RFC 8247 and records that IKEv1 is deprecated. | The headers of [RFC 7296](https://www.rfc-editor.org/rfc/rfc7296.txt), [RFC 7321](https://www.rfc-editor.org/rfc/rfc7321.txt), [RFC 8221](https://www.rfc-editor.org/rfc/rfc8221.txt), [RFC 8247](https://www.rfc-editor.org/rfc/rfc8247.txt) and [RFC 9395](https://www.rfc-editor.org/rfc/rfc9395.txt), each accessed 2026-12-29. |
+| Work published after February 2011, such as post-quantum or hybrid key exchange in IKEv2, cannot appear in the roadmap. | The article's picture of IKE stops at the 2011 state, while key exchange is the part of IPsec most affected by the post-quantum migration. | [RFC 9370](https://www.rfc-editor.org/rfc/rfc9370.txt), Multiple Key Exchanges in IKEv2 (May 2023, accessed 2026-12-29), the framework for adding further key exchanges to an IKEv2 SA setup, and the IPsecME working group's later documents. |
+| The article gives the requirement-level vocabulary but not the level of any specific algorithm. | A reader cannot tell from the article whether, say, AES-CBC or a given Diffie-Hellman group was MUST or SHOULD in IKEv2 in 2011. | The algorithm requirement-level appendix of [RFC 6071](https://datatracker.ietf.org/doc/html/rfc6071). |
+| The FAQ states that AH does not work through NAT while ESP does, and gives that as a reason for AH's downgrade; the body only says that IPsec and NAT "interact badly". | The NAT half is right: RFC 6071 section 3.1.1.2 says "AH also does not work in the presence of Network Address Translation", because AH's integrity check covers the IP addresses a NAT rewrites (RFC 3715, section 2.1), and ESP crosses NAT devices with the UDP encapsulation of RFC 3948. The causal link is not in the sources: RFC 4301 section 3.2 explains the downgrade by "very few contexts in which ESP cannot provide the requisite security services", without naming NAT. | [RFC 6071](https://datatracker.ietf.org/doc/html/rfc6071) section 3.1.1.2 (February 2011), [RFC 3715](https://www.rfc-editor.org/rfc/rfc3715.txt) (March 2004), [RFC 3948](https://datatracker.ietf.org/doc/html/rfc3948) (January 2005) and [RFC 4301](https://www.rfc-editor.org/rfc/rfc4301.txt) section 3.2 (December 2005), each accessed 2026-12-29. |
+| The Conclusion speaks of "a hundred scattered RFCs" without a count from the source. | The number is rhetorical; the roadmap's actual number of entries is not stated anywhere in the article. | Count the entries of [RFC 6071](https://datatracker.ietf.org/doc/html/rfc6071). |
+| The outgrowths and the protocols that use or adapt IPsec and IKE are listed by name only. | A reader cannot find the document behind "KINK", "BTNS" or "Fibre Channel security" from the article alone. | The corresponding sections of [RFC 6071](https://datatracker.ietf.org/doc/html/rfc6071), which give each RFC number and status. |
+| The article does not mention two IPsecME topics the roadmap names: telling ESP-NULL packets from encrypted ones in middleboxes, and IKE and IPsec in high-availability clusters. | Both are part of the post-2005 maintenance work and are absent from the extension list. | The introduction of section 3.2 of [RFC 6071](https://datatracker.ietf.org/doc/html/rfc6071). |
+| The prerequisites recall the RFC process, Diffie-Hellman, authenticated encryption, anti-replay, NAT, certificates with OCSP, and EAP from general knowledge. | They frame the body and are not taken from RFC 6071. | [RFC 4303](https://datatracker.ietf.org/doc/html/rfc4303) for anti-replay, [RFC 3715](https://datatracker.ietf.org/doc/html/rfc3715) for NAT, and the RFCs listed in the extensions section. |
+
 ## References
 
 ### Roadmaps
@@ -243,3 +276,10 @@ The second category is evidence that IKE has become a general-purpose key exchan
 - [RFC 4835 — Cryptographic Algorithm Implementation Requirements for ESP and AH](https://datatracker.ietf.org/doc/html/rfc4835)
 - [RFC 4307 — Cryptographic Algorithms for Use in IKEv2](https://datatracker.ietf.org/doc/html/rfc4307)
 - [RFC 2119 — Key words for use in RFCs to Indicate Requirement Levels](https://datatracker.ietf.org/doc/html/rfc2119)
+
+### Related articles
+
+- [SIP - The Session Initiation Protocol (RFC 3261)]({{site.url_complet}}/2026/07/20/sip-session-initiation-protocol-rfc3261/)
+- [TLS 1.3 - Overview]({{site.url_complet}}/2024/11/04/TLS1.3-overview/)
+- [Diffie-Hellman expliqué en python]({{site.url_complet}}/2021/10/28/diffie-hellman-python/)
+- [Le mode opératoire GCM]({{site.url_complet}}/2022/04/22/galois-counter-mode-gcm/)

@@ -2,14 +2,14 @@
 layout: post
 title: "ISO 20022 for Securities Management — The semt Message Set"
 date:   2026-07-17
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: network programmation ISO20022
 tags: iso20022 securities semt custody statement reporting
 series: iso20022
 series_order: 7
-description: A tour of ISO 20022's semt (securities management) business area, the custody reporting layer that carries holdings statements, transaction statements, intra-position movements, penalties, and account queries between an account owner and its custodian or CSD.
+description: "ISO 20022's semt area, the custody reporting layer: holdings and transaction statements, CSDR penalties, intra-position movements and account queries."
 image: /assets/article/finance/iso20022-securities-management-semt.png
 isMath: false
 ---
@@ -21,6 +21,18 @@ If `camt` is how a bank reports your cash, `semt` is how a custodian reports you
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the following background on the standard and on securities custody.
+
+- **ISO 20022 message identifiers.** Every message type has a four-part identifier made of the business area, the message number, a variant and a version, as the [series overview]({{site.url_complet}}/2026/07/17/iso20022-standard-overview/) explains. This article names messages by area and number only, such as `semt.002`.
+- **Cash account reporting in camt.** In the [camt area]({{site.url_complet}}/2026/07/17/iso20022-cash-management-camt/), `camt.053` states the balance and the entries of a cash account. This article reads `semt` as the same function for a securities account.
+- **CSD and custodian.** A central securities depository (CSD) keeps the issuer-level record of a security and settles transfers between its participants; a custodian holds securities for its clients through an account at a CSD or at another custodian. Both act as the account servicer in `semt`.
+- **ISIN.** The International Securities Identification Number is the 12-character code, defined by ISO 6166, that identifies a security. A `semt` holdings statement lists one balance per ISIN.
+- **Pending and alleged transactions.** A settlement transaction is pending until the CSD settles it, and an allegement is a counterparty's instruction against the account that the owner has not yet matched with its own. The [sese article]({{site.url_complet}}/2026/07/17/iso20022-securities-settlement-sese/) describes that lifecycle; `semt` reports its states.
+- **CSDR.** The EU Central Securities Depositories Regulation sets the settlement-discipline regime whose cash penalties on settlement fails the `semt.044` report carries.
+- **Abbreviated XML tags.** ISO 20022 XML element names are abbreviations of the business names in the standard's dictionary, such as `Pgntn` for pagination and `StmtGnlDtls` for statement general details; the article quotes a few of them.
 
 ## What semt is for
 
@@ -47,7 +59,13 @@ The centre of the area is the securities balance statement, which comes in two v
 
 ### Transaction statements
 
-Alongside positions, `semt` reports movements. The **`semt.017` SecuritiesTransactionPostingReport** lists settled transactions, the **`semt.018` SecuritiesTransactionPendingReport** lists those still to settle, and the **`semt.019` SecuritiesSettlementTransactionAllegementReport** lists transactions a counterparty has alleged against the account. The **`semt.022` audit trail report** traces the history of a transaction, and the **`semt.044` SecuritiesTransactionPenaltiesReport** reports settlement penalties, the cash charges levied on settlement fails under the CSDR settlement-discipline regime.
+Alongside positions, five `semt` reports cover movements:
+
+- the **`semt.017` SecuritiesTransactionPostingReport** lists settled transactions;
+- the **`semt.018` SecuritiesTransactionPendingReport** lists those still to settle;
+- the **`semt.019` SecuritiesSettlementTransactionAllegementReport** lists transactions a counterparty has alleged against the account;
+- the **`semt.022` audit trail report** traces the history of a transaction;
+- the **`semt.044` SecuritiesTransactionPenaltiesReport** reports settlement penalties, the cash charges levied on settlement fails under the CSDR settlement-discipline regime.
 
 ### The other families
 
@@ -60,7 +78,7 @@ Alongside positions, `semt` reports movements. The **`semt.017` SecuritiesTransa
 
 The `semt.002` custody balance report shows the shape the statements share.
 
-![The structure of a semt.002 securities holdings report]({{site.url_complet}}/assets/article/finance/semt-holdings-report-concept.png)
+![Blocks of a semt.002 custody balance report: pagination, statement general details, account owner and safekeeping account, a balance per ISIN with quantity, price and market value, then sub-balances such as blocked, pledged or on loan]({{site.url_complet}}/assets/article/finance/semt-holdings-report-concept.png)
 
 It opens with two blocks:
 
@@ -75,23 +93,34 @@ That sub-balance detail is what makes the securities statement more than a list 
 
 An owner receives `semt` statements on a reporting cycle set with its servicer, and can also pull them on demand.
 
-![Requesting and receiving securities statements]({{site.url_complet}}/assets/article/finance/semt-query-report-workflow.png)
+![Sequence between account owner and account servicer: semt.021 statement query answered by semt.002, semt.017 and semt.018 reports, semt.044 penalties over the reporting cycle, or a semt.001 rejection]({{site.url_complet}}/assets/article/finance/semt-query-report-workflow.png)
 
 A `semt.021` **SecuritiesStatementQuery** asks the servicer for a statement. The servicer returns the holdings in a `semt.002` custody balance report, the settled movements in a `semt.017` posting report, and the outstanding ones in a `semt.018` pending report. Across the cycle it also sends penalty reports (`semt.044`) where fails have been charged. If a query cannot be processed, the servicer answers with a `semt.001` **SecuritiesMessageRejection** rather than a statement.
 
 ## How semt links to sese
 
-The securities management package ships with four `sese` messages (`sese.020` to `sese.023`), which is a useful reminder that reporting and settlement are two halves of one picture. `semt` reports what has happened to an account; `sese` instructs what should happen. When a `semt.018` pending report shows a transaction still to settle, the underlying instruction is a `sese.023` settlement instruction, and a `semt.019` allegement report echoes the `sese.028` allegement raised in the settlement area. Reading a `semt` statement often means following its entries back into the settlement messages that produced them.
+Reporting and settlement are two halves of one picture: `semt` reports what has happened to an account, while `sese` instructs what should happen. The securities management package reflects this by shipping four settlement messages, `sese.020` to `sese.023`. Statement entries point back to the settlement messages behind them:
+
+- a transaction still to settle on a `semt.018` pending report has a `sese.023` settlement instruction behind it;
+- an entry on a `semt.019` allegement report echoes the `sese.028` allegement raised in the settlement area.
+
+Reading a `semt` statement often means following its entries back into the settlement messages that produced them.
 
 ## Conclusion
 
 The `semt` business area is the custody world's reporting layer. Its forty-eight messages state what an account holds through the balance statements, what is moving through the transaction statements, what has been charged through the penalty report, and what an owner can query on demand, while the intra-position messages move securities between sub-positions without leaving the account. Its anchor is the securities balance statement, whose sub-balance detail distinguishes holdings that are free from those that are blocked, pledged, or on loan. Read next to the settlement area `sese` that it reports on and the cash-reporting area `camt` it parallels, `semt` completes the account-information picture for securities.
 
-![Mindmap summarising the ISO 20022 semt securities management area]({{site.url_complet}}/assets/article/finance/iso20022-securities-management-semt.png)
+The diagram summarises the area: what the statements report, the sub-balance detail of the holdings statement, and the two neighbouring areas.
+
+![Summary of semt: sese instructions reported in semt, camt as the cash parallel, and semt reporting holdings with sub-balances, transactions, penalties, on-demand queries and intra-position movements]({{site.url_complet}}/assets/article/finance/semt-conclusion-summary-concept.png)
+
+![Mindmap of the semt area covering holdings statements, transaction statements, intra-position movement, investment fund statements, queries and responses, and housekeeping messages]({{site.url_complet}}/assets/article/finance/iso20022-securities-management-semt.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for securities accounts, statements and their sub-balances.
 
 | Term | Definition |
 |------|------------|
@@ -136,6 +165,20 @@ A pending transaction on a `semt.018` report corresponds to a `sese.023` settlem
 
 Through the query family. Rather than only receiving scheduled statements, an owner can send targeted queries: `semt.021` for a statement, `semt.025` for an account position, `semt.026` for a settlement transaction, and others for conditions-modification and cancellation requests, each answered by a matching response. This lets the owner pull the precise slice of account state it needs on demand, and the servicer answers with the relevant statement or a `semt.001` rejection if the query cannot be processed.
 
+## Gaps
+
+These points are not settled by the article or its cited sources and should be checked before relying on it.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The article counts forty-eight `semt` messages but names 29 message numbers (`semt.001` to `semt.003`, `006`, `007`, `013` to `027`, `030` to `034`, `040` to `042` and `044`). On 2026-12-29 the catalogue lists 48 `semt` entries for 33 numbers: `semt.013` to `semt.022` each come in a `.001` and a `.002` variant, and `semt.001` to `semt.003` in more than one version. The four numbers the article leaves out are `semt.004` CustodyStatementOfHoldingsCancellation and `semt.005` AccountingStatementOfHoldingsCancellation (holdings statements) and `semt.028`/`semt.029` IntraPositionMovementQuery and QueryResponse (intra-position movement). The set also lists `sese.020` to `sese.023`. | A reader comparing the count with the families may look for twenty missing messages. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `semt` set (undated, accessed 2026-12-29). |
+| The query family pairs messages by role without giving their full names. The catalogue names `semt.025` SecuritiesAccountPositionQuery and `semt.040` SecuritiesAccountPositionResponse; `semt.030` SecuritiesSettlementConditionsModificationRequestQuery and `semt.031` SecuritiesSettlementConditionsModificationRequestReport (a query about modification requests and its report); `semt.032`/`semt.033` SecuritiesTransactionCancellationRequestQuery and Report. The 4CBs submitted `semt.025` to `semt.034`, `semt.040` and `semt.044`, which explains the non-adjacent numbers of the position pair. | A reader cannot tell from the article which of each pair is the query and which the response. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `semt` set (undated, accessed 2026-12-29). |
+| The article names messages without their variant and version. | Block names and sub-balance codes can change between versions, so a reader cannot tell which release the anatomy follows. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `semt` set (undated, accessed 2026-12-29): `semt.002` is listed as SecuritiesBalanceCustodyReportV12 (with V11 in the `.002` variant), `semt.044` as V01. |
+| The statement that the securities management package ships with `sese.020` to `sese.023` gives no download name or date. On 2026-12-29 the catalogue lists the `.001` variants of `sese.020` to `sese.023` (`sese.023.001.13` SecuritiesSettlementTransactionInstruction among them) in the `semt` message set; the download package itself was not opened. | Package contents change between releases. | ISO 20022 Registration Authority, [ISO 20022 Message Definitions](https://www.iso20022.org/iso-20022-message-definitions?page=1), `semt` set (undated, accessed 2026-12-29). |
+| The CSDR penalty regime is cited only through the [ESMA settlement page](https://www.esma.europa.eu/policy-activities/post-trading/settlement), not through the Regulation itself. | How penalties are computed and reported, which `semt.044` carries, is not shown in the article. | [Regulation (EU) No 909/2014](https://eur-lex.europa.eu/eli/reg/2014/909/oj) of 23 July 2014 on improving securities settlement in the EU and on central securities depositories (OJ L 257, 28 August 2014, accessed 2026-12-29), as amended by [Regulation (EU) 2023/2845](https://eur-lex.europa.eu/eli/reg/2023/2845/oj) of 13 December 2023 (accessed 2026-12-29). The penalty computation in the settlement-discipline technical standards was not read. |
+| `semt.041` is said to serve "transparency reporting" without naming the regime or the recipient. The catalogue names it SecuritiesBalanceTransparencyReport, with `semt.042` its status advice, both submitted by Clearstream; the regime is not stated there. | The purpose of the balance transparency report stays unclear. | The `semt.041` and `semt.042` definitions in the [ISO 20022 catalogue](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1). |
+| The prerequisites (CSD and custodian, ISIN and ISO 6166, CSDR, the XML abbreviation convention) are recalled from general knowledge. The CSD and custodian bullet matches the [CPMI glossary](https://www.bis.org/committees/cpmi/glossary) (BIS, accessed 2026-12-29); the CSDR title is confirmed by the EUR-Lex link above; ISIN and the abbreviation convention were not checked. | A wrong background definition would mislead the reader before the body starts. | ISO 6166 for the ISIN, and the CSDR text named above. |
+
 ## References
 
 - [ISO 20022 message definitions catalogue and downloads](https://www.iso20022.org/iso-20022-message-definitions?business-domain=1)
@@ -144,3 +187,8 @@ Through the query family. Rather than only receiving scheduled statements, an ow
 - [ESMA — CSDR settlement discipline and penalties](https://www.esma.europa.eu/policy-activities/post-trading/settlement)
 - [Business Application Header (head.001) specification](https://www.iso20022.org/catalogue-messages/additional-content-messages/business-application-header)
 - [Claude Code](https://claude.com/product/claude-code)
+
+### Related articles
+
+- [Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)]({{site.url_complet}}/2026/09/17/mica-casp-authorisation-capital-custody/)
+- [Tokenised Money Market Funds in the EU — What Regulation 2017/1131 Requires of an On-Chain Share Class]({{site.url_complet}}/2026/10/01/tokenised-money-market-funds-eu-mmf-regulation/)

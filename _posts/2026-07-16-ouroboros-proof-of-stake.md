@@ -2,12 +2,12 @@
 layout: post
 title: "Ouroboros: How Cardano Reaches Consensus with Proof of Stake"
 date:   2026-07-16
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
 tags: cardano ouroboros proof-of-stake consensus vrf staking ouroboros-praos
-description: A technical explanation of Ouroboros, Cardano's Proof-of-Stake consensus protocol. Covers epochs and slots, VRF-based slot-leader election, the stake snapshot, chain selection, KES keys, the reward model, and finality.
+description: "How Ouroboros, Cardano's proof-of-stake consensus, works: epochs and slots, VRF leader election, stake snapshots, chain selection, KES keys and rewards."
 image: /assets/article/blockchain/cardano/ouroboros-proof-of-stake.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ Ouroboros is the consensus protocol that lets Cardano's thousands of independent
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes you know what a blockchain, a block and a digital signature are; the points below are the mechanisms it uses without developing them.
+
+- **Crash faults and Byzantine faults.** A crash-faulty node simply stops, while a Byzantine node may behave arbitrarily, including lying or equivocating. Leader-based replication protocols such as Raft tolerate only crashes; a public blockchain must assume Byzantine participants, which is the threat model Ouroboros is built for.
+- **Stake pools and delegation.** On Cardano, block production is run by stake pools, nodes registered on chain by an operator. ADA holders delegate their stake to a pool without handing over their coins, and the pool's total delegated stake is what counts in the election and in the reward split.
+- **Forks and confirmations.** When two valid blocks extend the same parent, nodes temporarily see competing chains until a fork-choice rule picks one. A transaction's number of confirmations is the number of blocks built on top of the block that contains it; the more there are, the less likely the block is to be abandoned.
+- **Hot and cold keys.** A hot key is kept on an online machine so it can sign continuously, and a cold key is kept offline and used only to authorise the hot one. A pool operator's identity rests on the cold key, which is why the KES section treats a stolen block-signing key as recoverable.
+- **Sybil attack.** One party creating many identities to gain influence that the system means to give per participant. The reward section uses it for an operator splitting stake across many small pools.
+- **Nash equilibrium.** A state in which no participant can improve its own payoff by changing strategy alone. The article uses it for the pool sizes that rational operators and delegators converge to under the reward formula.
 
 ## The problem consensus solves
 
@@ -121,13 +132,19 @@ Cardano's Praos protocol provides **probabilistic finality**: the probability th
 
 Ouroboros secures Cardano by selecting block producers in proportion to staked ADA rather than computational work. Time is divided into one-second slots and five-day epochs; a VRF privately elects one or more leaders per slot; stake is snapshotted two epochs ahead to blunt rapid-stake attacks; and nodes converge on a single history through the longest-chain rule with a VRF tie-break, settling within the bound set by k = 2160. Block signing uses forward-secure KES keys so that a key compromise cannot rewrite past blocks, and the reward formula caps oversized pools so that decentralization arises from incentives rather than from an enforced limit.
 
-The protocol's defining property is that its security rests on economics and a formal proof: it holds as long as honest participants control the majority of staked ADA, and the cost of violating that assumption is self-destructive for an attacker. The mindmap below collects the pieces covered here.
+The protocol's defining property is that its security rests on economics and a formal proof: it holds as long as honest participants control the majority of staked ADA, and the cost of violating that assumption is self-destructive for an attacker. The mindmap at the end of this section collects the pieces covered here.
+
+The diagram summarises how the pieces fit: staked ADA feeds a snapshot and the per-slot VRF election, the elected leader signs with a KES key, chain selection settles the result, and the reward formula works on the side to spread stake across pools.
+
+![Ouroboros from staked ADA to a settled chain: a two-epoch stake snapshot and slots feed the VRF election, KES-signed blocks, longest-chain selection and settlement after k = 2160 blocks, with rewards capping oversized pools]({{site.url_complet}}/assets/article/blockchain/cardano/2026-07-16-ouroboros-proof-of-stake-conclusion.png)
 
 ![Mindmap summarizing Ouroboros: the consensus problem, PoW vs PoS, epochs and slots, VRF election, the stake snapshot, chain selection, block-production keys, incentives, and finality]({{site.url_complet}}/assets/article/blockchain/cardano/ouroboros-proof-of-stake.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the general Proof-of-Stake vocabulary to the parts specific to Ouroboros.
 
 | Term | Definition |
 |------|------------|
@@ -172,6 +189,21 @@ Through the reward formula rather than a hard rule. The formula defines a desira
 
 Pledge reinforces this by making one well-pledged pool more profitable than many tiny ones, which resists Sybil splitting. The result is an economic equilibrium tending toward roughly k0 evenly sized pools, so decentralization emerges from incentives rather than being imposed.
 
+## Gaps
+
+The points below are left open by the article's sources or rest on background added without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The opening claim that Ouroboros was the first Proof-of-Stake protocol published with a rigorous, peer-reviewed security proof has no quoted source. | A priority claim is easy to overstate and the article opens with it. | Check how [Kiayias, Russell, David and Oliynykov (ePrint 2016/889)](https://eprint.iacr.org/2016/889) and the [Cardano developer portal](https://developers.cardano.org/) phrase it. |
+| The equal-length tie-break by leader VRF value is attributed to Ouroboros Praos, but no source for it is cited. | A tie-break rule can belong to the node implementation rather than to the paper, and implementations change it over time. The developer portal states the same rule ("Praos breaks equal-length ties by the block's leader VRF value"), but neither it nor the article points to the paper or the code. | The portal's [consensus and Ouroboros page](https://developers.cardano.org/docs/developers/curriculum/fundamentals/consensus-and-ouroboros/) (undated, accessed 2026-12-29); then [Ouroboros Praos (ePrint 2017/573)](https://eprint.iacr.org/2017/573) and the Cardano consensus implementation's documentation (no URL opened). |
+| The parameter values (one-second slots, 432,000-slot epochs, a block about every 20 seconds, k = 2160, k0 = 500, a five-second diffusion target) are given as current without a source or a date. | Protocol parameters can change through governance, so "currently" needs a date to stay true. | Check the current mainnet parameters on the [Cardano developer portal](https://developers.cardano.org/) and record the date read. |
+| Practical finality appears as "about 5 to 10 minutes" in one section and "10 to 20 blocks" in another, and the finality table's Bitcoin and Ethereum figures have no source. | The figures feed the comparison table that readers will quote. | At the 20-second target, 10 to 20 blocks is about 3 to 7 minutes, so the two figures overlap without matching; the portal's [consensus and Ouroboros page](https://developers.cardano.org/docs/developers/curriculum/fundamentals/consensus-and-ouroboros/) (undated, accessed 2026-12-29) gives both. Source the Bitcoin and Ethereum rows, or label them as rules of thumb. |
+| The attack section says Ouroboros Genesis addresses long-range attacks "fully" by bootstrapping from chain density, and that the VRF election and the proof make nothing-at-stake unprofitable, without explaining either mechanism. | Both are strong security claims. Checked for deployment: Genesis "is available as an experimental feature from `cardano-node 10.2`, disabled by default", so a mainnet node does not use it unless its operator turns it on. | The portal's [topology page, Ouroboros Genesis section](https://developers.cardano.org/docs/operators/node/topology/) (undated, accessed 2026-12-29); for the mechanisms, [Ouroboros Genesis (ePrint 2018/378)](https://eprint.iacr.org/2018/378) and the [Ouroboros Praos paper](https://eprint.iacr.org/2017/573). |
+| The 15 to 20 day delay before a new delegation earns rewards is stated without a source. | It is the figure a delegator acts on, and it depends on when in an epoch the delegation is made. | Check the delegation and reward timing pages of the [Cardano developer portal](https://developers.cardano.org/). |
+| The reward section says incentives lead to a Nash equilibrium of roughly 500 evenly sized pools and that pledge resists Sybil splitting, without pointing to where the paper shows it. | The statement summarises a game-theoretic result whose assumptions are not given. | Read the equilibrium result and its assumptions in [Brünjes, Kiayias, Koutsoupias and Stouka (arXiv 1807.11218)](https://arxiv.org/abs/1807.11218). |
+| The prerequisites (crash and Byzantine faults, stake pools and delegation, forks and confirmations, hot and cold keys, Sybil attacks, Nash equilibrium) were added from general knowledge in a later revision. | Background stated without a source must still be correct. | Verify the Cardano-specific bullets against the [Cardano developer portal](https://developers.cardano.org/) and its [block producer keys page](https://developers.cardano.org/docs/operators/block-producer/block-producer-keys). |
+
 ## References
 
 - [Cardano developer portal](https://developers.cardano.org/)
@@ -188,3 +220,4 @@ Pledge reinforces this by making one well-pledged pool more profitable than many
 - [Cardano On-Chain Governance: The Voltaire Era and CIP-1694]({{site.url_complet}}/2026/07/16/cardano-voltaire-governance-cip-1694/)
 - [Malachite Consensus on Arc — How Circle's L1 Finalises a Block, Compared with CometBFT, HotStuff and Gasper]({{site.url_complet}}/2026/09/25/malachite-consensus-arc/)
 - [A Categorized Guide to Cardano Improvement Proposals]({{site.url_complet}}/2026/07/16/cardano-cip-categories/)
+- [Tendermint — BFT Consensus over Gossip, Locks and the validValue Termination Mechanism]({{site.url_complet}}/2026/10/01/tendermint-bft-consensus/)

@@ -1,0 +1,32 @@
+@startuml
+title HOTP (RFC 4226): what the code is made of and what keeps it safe
+skinparam shadowing false
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+left to right direction
+
+rectangle "Shared secret K\n+ event counter C" as IN
+rectangle "HMAC-SHA-1(K, C)\n160-bit MAC" as MAC
+rectangle "Dynamic truncation\noffset read from the MAC\n31-bit value" as DT
+rectangle "mod 10^6\nsix-digit code" as CODE
+rectangle "Bias is negligible:\nbrute force is the\nbest attack" as BF
+rectangle "Server limits guessing\nSec ~ s * v / 10^d" as SRV
+rectangle "Throttling T\n(caps attempts v)" as T
+rectangle "Bounded look-ahead\nwindow s" as S
+rectangle "Token counter drifts\n(cheap token, no clock)" as DRIFT
+rectangle "Time-derived\nmoving factor:\nTOTP (RFC 6238)" as TOTP
+
+IN --> MAC
+MAC --> DT
+DT --> CODE
+CODE --> BF
+BF --> SRV
+SRV --> T
+SRV --> S
+IN --> DRIFT
+DRIFT --> S : resynchronization
+IN --> TOTP : counter replaced\nby time step
+@enduml

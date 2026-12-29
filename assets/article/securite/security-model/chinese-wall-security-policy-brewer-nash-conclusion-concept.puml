@@ -1,0 +1,40 @@
+@startuml
+title Chinese Wall policy - what the rules enforce and where the model stands
+skinparam shadowing false
+skinparam ArrowColor #B54A4A
+skinparam rectangle {
+  BackgroundColor #FDEEEE
+  BorderColor #B54A4A
+}
+skinparam package {
+  BackgroundColor #FFF7F7
+  BorderColor #B54A4A
+}
+
+rectangle "Policy: no client's secrets\ncarried to that client's competitor" as P #FBE3E3
+
+package "Enforcement" {
+  rectangle "Access history\n(possession matrix N)" as N
+  rectangle "Simple security rule: read only\nthe same company dataset\nor another conflict class" as SS
+  rectangle "The *-property: no write while\nunsanitized data of another\ndataset is readable" as SP
+  rectangle "Unsanitized data stays\nin its company dataset" as U
+  rectangle "Sanitized data (y0)\ncirculates freely" as S
+  rectangle "Theorems: the wall holds;\nat least L analysts needed" as T
+}
+
+package "Place among models" {
+  rectangle "Needs free choice and\nmandatory control at once" as FC
+  rectangle "Bell-LaPadula supplies only one:\nnot reducible to it" as BLP
+  rectangle "Compatible with Clark and\nWilson's access rules" as CW
+}
+
+P --> SS : enforced by
+N --> SS : read decision uses
+SS --> SP : indirect flows remain
+SP --> U
+SP --> S
+SS --> T
+P --> FC : requires
+FC --> BLP
+P --> CW
+@enduml

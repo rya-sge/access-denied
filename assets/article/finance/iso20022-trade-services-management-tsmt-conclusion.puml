@@ -1,0 +1,40 @@
+@startuml
+title tsmt in one picture: from baseline to payment
+skinparam shadowing false
+skinparam ArrowColor #8A6D3B
+skinparam activity {
+  BackgroundColor #F0E9E1
+  BorderColor #8A6D3B
+  DiamondBackgroundColor #F0E9E1
+  DiamondBorderColor #8A6D3B
+}
+skinparam noteBackgroundColor #F0E9E1
+skinparam noteBorderColor #8A6D3B
+
+start
+:Initiating bank submits a baseline (tsmt.019);
+:Counterparty bank answers with its
+baseline (tsmt.012 re-submission);
+:Matching engine reports a match (tsmt.010)
+the BPO now exists;
+:Seller's bank submits invoice, transport,
+insurance data (tsmt.014);
+:Engine reports the result (tsmt.013);
+if (data matches the baseline?) then (yes)
+  :Payment is due
+  status moves on (tsmt.025);
+else (no)
+  :Mismatch acceptance (tsmt.020)
+  or rejection (tsmt.022);
+endif
+:Reports say where the transaction stands;
+stop
+note right
+  data against data,
+  no document examination
+end note
+floating note left
+  Outcome: limited uptake;
+  SWIFT retired the TSU in 2020
+end note
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+title Black-Scholes (1973) - from the riskless hedge to its consequences
+skinparam shadowing false
+skinparam ArrowColor #2E8B67
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor #F5FBF8
+  BorderColor #2E8B67
+}
+
+package "Pricing argument" {
+  rectangle "Forecast the expected return\nand discount the payoff" as F #FDEEEE
+  rectangle "Continuously rebalanced hedge:\nshare long, 1/w1 options short" as H
+  rectangle "Riskless, so its return\nmust equal r" as R
+  rectangle "Differential equation\n+ maturity payoff max(x - c, 0)" as E
+  rectangle "One solution:\nw = x N(d1) - c e^r(t-t*) N(d2)" as W #D5EFE3
+}
+
+package "What the formula implies" {
+  rectangle "Expected return never enters:\ndifferent forecasts, same price" as NE
+  rectangle "Variance rate v2: the only\nnon-observable input" as V
+}
+
+package "Extensions and test" {
+  rectangle "Stock, bonds, warrants, convertibles\nare options on the firm's assets" as CL
+  rectangle "Discount that default risk\napplies to debt" as D
+  rectangle "Empirical study: close to writer prices,\nbuyer deviations from transaction costs" as T
+}
+
+F ..> H : replaced by
+H --> R
+R --> E
+E --> W
+W --> NE
+W --> V
+W --> CL : same formula prices
+CL --> D
+W --> T : tested against\nOTC option prices
+@enduml

@@ -2,13 +2,13 @@
 layout: post
 title: "COLDCARD Firmware - Architecture and Security Model"
 date:   2026-07-31
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security wallet
 tags: blockchain wallet coldcard bitcoin hardware
 series: firmware-security
-description: How the COLDCARD hardware wallet firmware works - the bootloader/MicroPython split, dual secure elements, PIN key stretching, trick PINs, signed firmware, and reproducible builds.
+description: How COLDCARD firmware guards the seed, with a bootloader and MicroPython split, two secure elements, PIN stretching, trick PINs, signed and reproducible builds.
 image: /assets/article/blockchain/wallet/coldcard/2026-07-31-coldcard-firmware-security-mindmap.png
 isMath: false
 ---
@@ -20,6 +20,21 @@ The reading is based on the `master` branch at version 5.6.0 (Q firmware 1.5.0Q)
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+------
+
+## What you need to know first
+
+The article reads one hardware wallet's firmware and assumes the following mechanisms, which it uses without deriving them.
+
+- **Secure element.** A small tamper-resistant chip that stores keys and performs a fixed set of operations (MAC, ECDH, signature, counters) behind an authenticated interface. COLDCARD uses two of them, from different vendors.
+- **STM32 flash protection.** On the STM32, the firewall resets the core when a protected region is accessed from outside it. Write protection (WRP) locks flash pages, and readout protection at level 2, written RDP=2, permanently disables debug access to the chip.
+- **HMAC and key stretching.** HMAC-SHA256 is a keyed hash. Key stretching repeats a computation so that each PIN guess costs time; in COLDCARD the cost comes from the secure element's bus rather than from processor work.
+- **BIP-32, BIP-39 and BIP-85.** BIP-39 writes a seed as words from a 2,048-word list, BIP-32 derives a tree of keys from the seed, and BIP-85 derives child seeds deterministically from a BIP-32 key. The duress wallets below are BIP-85 children of the real seed.
+- **PSBT.** The BIP-174 format carries an unsigned transaction plus metadata, such as input values and derivation paths, between the software that builds it and the device that signs it. The signer has to treat that metadata as claims to check.
+- **Code signing and downgrade protection.** The vendor signs a firmware image and the bootloader checks the signature against trusted public keys before running it. Downgrade protection additionally refuses an older image even when its signature is valid.
+- **Reproducible build.** A build that produces the same bytes from the same source and toolchain, so a third party can confirm that a published binary came from the published source.
+- **Evil maid attack.** An attacker who gets brief physical access to an unattended device, modifies it and puts it back, hoping the owner will not notice.
 
 ------
 
@@ -68,7 +83,7 @@ The practical consequence, spelled out in the PIN design document, is that a dev
 
 Marks 1 through 3 used a single secure element. If that part had an undisclosed weakness, the seed was at risk. Mk4 changed the model by splitting the decryption key across three components from two different vendors plus the main processor, so that all three must fall before the seed is readable.
 
-![COLDCARD key architecture: MCU, SE1 and SE2]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-key-architecture-concept.png)
+![Key architecture: the STM32 bootloader alone talks to SE1 (encrypted seed, stretch key, attempt counter, world checksum) and SE2 (trick PIN slots, easy and hard keys)]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-key-architecture-concept.png)
 
 | Component | Part | What it holds |
 |---|---|---|
@@ -100,7 +115,7 @@ Both secure elements also authenticate their traffic. Most commands and response
 
 PINs are numeric, split into a prefix and a suffix, each between two and six digits. The path from those digits to a usable seed involves both secure elements and is deliberately slow.
 
-![COLDCARD login workflow]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-pin-login-workflow.png)
+![Login flow: the prefix becomes two anti-phishing words, the full PIN is tested against every trick slot, then the attempt counter, key rebuild and seed decryption follow]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-pin-login-workflow.png)
 
 ### Hashing and key stretching
 
@@ -141,7 +156,7 @@ The bootloader defines the following behaviour flags:
 | Flag | Effect |
 |---|---|
 | `TC_WIPE` | Clear the replaceable MCU key, destroying access to the seed. |
-| `TC_BRICK` | Roll the SE1 pairing secret to a value nobody knows, permanently. |
+| `TC_BRICK` | Roll the SE1 pairing secret to an unrecorded value, permanently. |
 | `TC_FAKE_OUT` | Report the PIN as incorrect while performing other configured effects. |
 | `TC_WORD_WALLET` / `TC_XPRV_WALLET` | Log in to a duress wallet whose seed is stored in SE2. |
 | `TC_DELTA_MODE` | Reconstruct the true PIN from the entered one and run in a restricted mode. |
@@ -203,7 +218,7 @@ Physical bit-flipping attacks are addressed by the memory rather than by the fir
 
 Since Mk4 the external SPI flash chip is gone, and firmware images are staged in an 8 MB PSRAM chip which forgets everything at power down. That creates an obvious hazard: a power cut during the 15 seconds of flash programming would leave no complete copy of the firmware anywhere. The recovery design is arranged so this is survivable without opening a hole.
 
-![Firmware upgrade and recovery sequence]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-firmware-upgrade-sequence.png)
+![Upgrade sequence: the bootloader checks header, signature and timestamp, writes the new world checksum to SE1 before erasing flash, and recovery accepts only an image matching it]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/coldcard-firmware-upgrade-sequence.png)
 
 The ordering is the security-relevant part. The world checksum for the *new* image is computed and written into SE1 **before** any flash is erased. Every recovery path then requires a candidate image to reproduce that stored value.
 
@@ -307,19 +322,30 @@ The build now fails if upstream's `rng.o` defines any symbol at all, or if the b
 
 ## Conclusion
 
-The COLDCARD firmware organises its defences around one arrangement: the code that decides whether to release the seed is not the code that runs the wallet, and neither of them holds the seed key alone. The bootloader sits behind a hardware firewall with a narrow callgate; the key material is split across two secure elements from different vendors and the processor itself; and the processor's share can be destroyed faster than an attacker with probes on both buses can react.
+The COLDCARD firmware organises its defences around one arrangement: the code that decides whether to release the seed is not the code that runs the wallet, and neither of them holds the seed key alone.
 
-Around that core, the remaining mechanisms are mostly about verification rather than secrecy. Signed headers and a whole-flash checksum held in a secure element establish what is running, downgrade protection through OTP timestamps bounds which versions can run, an ordering rule on the upgrade path ensures recovery can only finish an interrupted install, and reproducible builds let a user connect the published binary back to the published source.
+- **Separation.** The bootloader sits behind a hardware firewall and is reached only through a narrow, range-checked callgate, so replacing the Python layer cannot weaken the PIN policy.
+- **Split key.** The seed key is split across two secure elements from different vendors and the processor itself. The processor's share can be destroyed by one local flash write, faster than an attacker with probes on both buses can react.
+- **PIN path.** Stretching inside SE1 (about four seconds per login) and a counter that bricks SE1 after 13 failures bound guessing, and the anti-phishing words expose a substituted device.
+- **What is running.** Signed headers and a whole-flash checksum held in SE1 establish what is running, and OTP timestamps refuse older signed images.
+- **Upgrade ordering.** The new world checksum is written to SE1 before any flash is erased, so recovery can only finish an interrupted install.
+- **Source to binary.** Reproducible builds connect the published binary to the published source; the factory bootloader is checked instead by a nonce-based hash through the callgate.
+- **Documented limits.** Bus traffic analysis can distinguish a duress login, temporary seeds deliberately step outside the secure elements, and finite MCU key and trick PIN slots bound how often some defences can be used.
+- **The 5.6.0 release.** Low-entropy seed generation arrived through the link step rather than through any of the cryptography above, and the fix adds a build-time check for that class of defect.
 
-The documentation is candid about what remains outside the model: bus traffic analysis can distinguish a duress login, temporary seeds deliberately step outside the secure elements, and finite resources such as MCU key slots and trick PIN slots bound how often some defences can be used. The 5.6.0 release is a reminder that the weak point is not always in the parts a threat model examines closely, since low-entropy seed generation arrived through the link step rather than through any of the cryptography described above.
+The diagram summarises these claims in three groups: what stands between the wallet code and the seed, what proves which firmware is running, and the limits the project documents.
 
-![COLDCARD firmware mindmap]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-coldcard-firmware-security-mindmap.png)
+![COLDCARD summary: wallet code reaches the seed only through the callgate, bootloader PIN policy and a three-share key; signatures, OTP timestamps and the SE1 world checksum prove the firmware; four documented limits]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-coldcard-firmware-security-conclusion.png)
+
+![Mindmap of the COLDCARD firmware covering the code base, the three secret holders, the PIN path, duress features, code authenticity, recovery and known limits]({{site.url_complet}}/assets/article/blockchain/wallet/coldcard/2026-07-31-coldcard-firmware-security-mindmap.png)
 
 ------
 
 ## Annex
 
 ### Key Terms
+
+The table defines the COLDCARD-specific terms the article uses, from the bootloader's secrets to the duress features.
 
 | Term | Definition |
 |------|------------|
@@ -342,6 +368,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 
 #### Secret storage and key separation
 
+These rows cover where the seed key lives and how its parts are kept apart.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | No single component holds a key sufficient to decrypt the seed on its own. | Compromise of one secure element or of the processor yields the seed outright. |
@@ -351,6 +379,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 | ☐ | Destruction of the processor's key share is a single local write with no external bus traffic. | An attacker probing the buses can block or interrupt the wipe and retry PINs freely. |
 
 #### PIN handling
+
+These rows cover the path from an entered PIN to an accepted or refused login.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -362,6 +392,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 
 #### Duress and covert response
 
+These rows cover what an observer of the device or its buses can learn from a trick PIN.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every entered PIN is tested against all trick slots, with constant bus traffic. | Timing or traffic differences reveal to a probing attacker that a duress PIN was used. |
@@ -370,6 +402,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 | ☐ | Signatures produced in a hobbled mode are invalid rather than merely restricted. | An attacker who reaches that mode can move real funds. |
 
 #### Firmware authenticity
+
+These rows cover the checks that decide whether an image may run.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -381,6 +415,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 
 #### Upgrade and recovery
 
+These rows cover an interrupted install and the recovery path.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The expected post-upgrade integrity value is committed before any flash is erased. | An interrupted upgrade leaves no way to distinguish a legitimate resume from an injected image. |
@@ -388,6 +424,8 @@ Derived from the mechanisms described above. Each row is a property that separat
 | ☐ | No user-accessible key sequence enters recovery mode. | The recovery path becomes a routine attack surface rather than a fault handler. |
 
 #### Randomness
+
+These rows cover the generator behind seeds and keys, the subject of the 5.6.0 fix.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -439,6 +477,24 @@ By combining two checks:
 
 ------
 
+## Gaps
+
+The article reads the firmware tree and its documentation at the pinned commit; the points below are what that reading leaves open.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The [Dual Secure Elements](https://github.com/Coldcard/firmware/blob/master/docs/secure-elements.md) document credits PCROP, the lockdown code says it sets `WRP1AR` and the RDP level instead, and the key-architecture diagram above still labels the bootloader "firewall + PCROP". Checked at commit `3238f6f`: `flash_lockdown_hard()` writes `WRP1AR` and the RDP level in `OPTR` and no PCROP register, so the diagram label contradicts the code; the body is right. | A reader cannot tell from the article which flash protections a shipped Mk4, Mk5 or Q has enabled. | Read `flash_lockdown_hard()` in `stm32/mk4-bootloader/storage.c` at the [pinned commit](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb), and the option bytes of a production device. |
+| The body says write protection covers "the first 14 flash pages". Checked: the code writes 14 as the end page of `WRP1AR`, and the end page is inclusive ("WRP1A_END contains the last page of WRP first area"), so 15 pages of 8 KB are locked, pages 0 to 14: the 112 KB bootloader and its secrets page. | The count decides whether the bootloader's secrets page is write-protected, which it is. | [RM0432 Rev 9](https://www.st.com/resource/en/reference_manual/rm0432-stm32l4-series-advanced-armbased-32bit-mcus-stmicroelectronics.pdf) (June 2021, accessed 2026-12-29), section 3.7.11; [`storage.c`](https://github.com/Coldcard/firmware/blob/3238f6fd9977eed786012d0034a04d888c3263bb/stm32/mk4-bootloader/storage.c) at commit `3238f6f` (2026-07-31, accessed 2026-12-29). |
+| The "about 30 ms per iteration" and "roughly four seconds" login figures come from the [PIN design document](https://github.com/Coldcard/firmware/blob/master/docs/pin-entry.md), which does not say on which model they were measured. | The Q and the Mk line share the processor but not every peripheral, so the delay that bounds guessing may differ by model. | Time a login on each model, or find the measurement conditions in the PIN design document's history. |
+| The article says brute force of every PIN remains the last line of defence if all three components fall, without giving the size of the PIN space or the cost of a search. | The residual risk of a full hardware compromise depends on that number, and short prefixes and suffixes shrink it. | Compute the space for 2-to-6-digit prefixes and suffixes and compare it with the per-guess cost once the stretching key is extracted. |
+| One of the fourteen trick-PIN slots "is avoided on Mk4", and the [limitations document](https://github.com/Coldcard/firmware/blob/master/docs/limitations.md) as quoted gives no reason. | The number of usable duress slots, and whether the reason applies to Mk5 and Q, is left open. | Read the slot allocation in `stm32/mk4-bootloader/se2.c` and the limitations document. |
+| Statements about SE2 behaviour rest on Coinkite's own documents; the Maxim DS28C36B datasheet is not cited, while the [ATECC608 product page](https://www.microchip.com/en-us/product/ATECC608B) is. | The second-vendor argument depends on what the DS28C36B guarantees on its own. | Read the DS28C36B datasheet (no URL is cited in this article) for its page protection and authentication modes. |
+| The 72-bit and 40-bit entropy figures are quoted from the change log, and the article does not show how they follow from the fallback generator. | Whether an affected seed is practically searchable depends on that derivation, not on the headline figure. | Read `releases/ChangeLog.md` at the [pinned commit](https://github.com/Coldcard/firmware/tree/3238f6fd9977eed786012d0034a04d888c3263bb) and the companion article on the entropy incident in this series. |
+| Key Teleport stretches an 8-character password with 5,000 rounds of PBKDF2-SHA512, and the article does not assess what that costs an attacker who captures the QR or NFC payload. | The password layer is the only protection if the ECDH layer is bypassed. | Read the [Key Teleport](https://github.com/Coldcard/firmware/blob/master/docs/key-teleport.md) document for the password alphabet and the threat model it states. |
+| The prerequisites recall secure elements, STM32 flash protection, HMAC stretching, BIP-32/39/85, PSBT, code signing, reproducible builds and the evil maid attack from general knowledge. | These definitions frame the body and were not checked against the article's cited sources. | Verify them against the cited BIPs, [FIPS 198-1](https://csrc.nist.gov/csrc/media/publications/fips/198/1/final/documents/fips-198-1_final.pdf) and STM32 reference documentation. |
+
+------
+
 ## References
 
 ### Analyzed source
@@ -474,7 +530,9 @@ By combining two checks:
 - [Microchip ATECC608 product page](https://www.microchip.com/en-us/product/ATECC608B)
 - [Key Teleport web component](https://keyteleport.com/)
 
-### Related articles on this site
+### Related articles
 
-- [Trezor Crypto Wallet - Cryptography and Security]({{site.url_complet}}/2024/10/15/trezor-wallet-security/)
-- [Hardware Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Trezor Crypto Wallet – Cryptography and Security]({{site.url_complet}}/2024/10/15/trezor-wallet-security/)
+- [Hardware Security - Understanding Fault Injection Attack]({{site.url_complet}}/2024/12/30/hardware-fault-injection-attack/)
+- [Designing for Coercion - Duress PINs, Decoy Wallets and Plausible Deniability]({{site.url_complet}}/2026/07/31/hardware-wallet-duress-coercion-design/)
+- [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)

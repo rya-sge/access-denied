@@ -2,12 +2,12 @@
 layout: post
 title: "The Extended UTXO Model, and How It Differs from Bitcoin"
 date:   2026-07-16
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
 tags: cardano bitcoin eutxo utxo smart-contracts datum validator
-description: A technical comparison of Cardano's Extended UTXO (eUTXO) model with Bitcoin's original UTXO model. Covers the shared coin-based foundation and the three extensions (datum, redeemer, script context) that enable expressive validators and stateful contracts.
+description: "How Cardano's Extended UTXO model differs from Bitcoin's: the same coin foundation, plus datum, redeemer and script context for stateful contracts."
 image: /assets/article/blockchain/cardano/eutxo-vs-bitcoin-utxo.png
 isMath: false
 ---
@@ -17,6 +17,17 @@ Cardano's ledger is built on the same idea as Bitcoin's: value is held in discre
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes you know what a transaction, a signature and a hash are; the points below are the Cardano and Bitcoin mechanisms it relies on without developing them.
+
+- **Script address.** On Cardano, an address whose payment credential is the hash of a validator script rather than of a public key. Coins sent there can be spent only by a transaction the script approves, which is what "locked at a script" means in the sections below.
+- **Hash commitment.** Publishing only the hash of some data and revealing the data itself later, when it is needed; anyone can check the revealed value against the hash. Bitcoin's pay-to-script-hash and Cardano's datum hash both work this way.
+- **Slots and validity intervals.** Cardano measures time in slots, and a transaction can declare a slot range outside which it is invalid. A validator reads that range from the script context to enforce time conditions; the [Ouroboros article]({{site.url_complet}}/2026/07/16/ouroboros-proof-of-stake/) explains where slots come from.
+- **Execution budget.** Every Cardano script runs within a budget of CPU steps and memory units that the transaction declares and pays for in its fee, and a script that exceeds it fails. This budget is what bounds validation.
+- **Two-phase validation and collateral.** Cardano checks a transaction's structure first (inputs exist, signatures, balance) and runs its scripts second. A transaction that runs a script also names collateral, UTXOs that the node takes only if a script fails in that second phase. Under the original Alonzo rules collateral had to be ADA-only; since the Vasil upgrade (CIP-40) it may also hold tokens when the transaction names a collateral return output.
+- **Gas in the account model.** On Ethereum-style chains, execution is metered in gas while it runs, and a transaction that runs out of gas reverts but still pays for the work done. The article contrasts this with Cardano's fees, fixed before submission.
 
 ## The shared foundation: tracking value as coins
 
@@ -133,6 +144,8 @@ These are design patterns rather than protocol changes, and they exist precisely
 
 ## Side-by-side comparison
 
+The table sets the two models against each other row by row; the first and the last two rows are where they agree.
+
 | Aspect | Bitcoin UTXO | Cardano eUTXO |
 |---|---|---|
 | Value representation | Discrete immutable coins | Discrete immutable coins |
@@ -153,13 +166,19 @@ Neither model is strictly better than the other. Bitcoin's narrower script keeps
 
 Cardano's eUTXO model and Bitcoin's UTXO model share a foundation: value as discrete, immutable, single-spend coins, transactions that consume whole inputs and create outputs, and an exact input-equals-output-plus-fee balance. On that base, Bitcoin runs a small, stateless, stack-based script that sees little beyond its unlocking data. Cardano adds three elements to each output and its spend, a datum, a redeemer, and the script context, and hands the validator a view of the entire transaction. That visibility is what turns a spending predicate into a mechanism for stateful contracts, covenants, and native multi-asset transfers.
 
-The trade-off is deliberate. Cardano gains expressiveness without reading mutable global state, so it keeps the determinism, fail-fast validation, atomicity, and exact fees that the coin model provides and the account model does not. A developer moving from Bitcoin will find the coin mechanics familiar and the extensions new; a developer moving from an account chain will find the programmability familiar and the consume-and-recreate discipline new. The mindmap below collects the shared foundation, the Bitcoin baseline, and the extensions.
+The trade-off is deliberate. Cardano gains expressiveness without reading mutable global state, so it keeps the determinism, fail-fast validation, atomicity, and exact fees that the coin model provides and the account model does not. A developer moving from Bitcoin will find the coin mechanics familiar and the extensions new; a developer moving from an account chain will find the programmability familiar and the consume-and-recreate discipline new. The mindmap at the end of this section collects the shared foundation, the Bitcoin baseline, and the extensions.
+
+The diagram summarises what each model builds on the shared coin foundation: Bitcoin's narrow script on the left, and on the right Cardano's extensions, what the whole-transaction view enables, and the boundary that keeps it deterministic.
+
+![Bitcoin and Cardano both start from immutable single-spend coins; Bitcoin adds a stateless script, Cardano a datum, redeemer and transaction-wide context that enable stateful contracts while keeping determinism]({{site.url_complet}}/assets/article/blockchain/cardano/2026-07-16-eutxo-vs-bitcoin-utxo-conclusion.png)
 
 ![Mindmap summarizing the eUTXO model against Bitcoin's UTXO model: shared foundation, Bitcoin output, the datum/redeemer/context extensions, and preserved properties]({{site.url_complet}}/assets/article/blockchain/cardano/eutxo-vs-bitcoin-utxo.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the shared coin model to the eUTXO extensions.
 
 | Term | Definition |
 |------|------------|
@@ -212,6 +231,21 @@ Because the added visibility stops at the transaction boundary. A Cardano valida
 Since a transaction names its exact inputs by reference and fixes all script arguments at build time, its outcome is fully determined before submission: it either produces exactly the result the builder saw or fails with no effect. This is why fees can be computed exactly, scripts can be evaluated off-chain before submitting, and a transaction that references an already-spent input simply fails rather than executing against changed state.
 
 Cardano keeps the coin model's determinism while extending its expressiveness precisely because it declined to give scripts access to global state.
+
+## Gaps
+
+The points below are left open by the article's sources or rest on background added without a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The comparison table describes Plutus Core and Aiken scripts as having "no loops". | Checked: neither language has a loop construct, but both iterate by recursion, so a validator can repeat work as often as its execution budget allows. The bound comes from the budget, as the body says, not from the language. | The developer portal's [Choose a language](https://developers.cardano.org/docs/developers/curriculum/smart-contracts/choose-a-language/) page (undated, accessed 2026-12-29) says UPLC has "No loops"; Aiken replaces loops with recursion. |
+| The foundation section says the exact input-equals-output-plus-fee balance holds identically on both chains, while the FAQ says Bitcoin leaves the fee implicit and Cardano's balance also counts minting, withdrawals and deposits. | A reader of the body alone takes the two balance rules for the same rule. Checked: the FAQ is right. In Bitcoin the fee is whatever the inputs leave over ("the full value of the included UTXOs must be spent or given to a miner as a transaction fee"); Cardano states the fee and checks an exact balance that also counts minting, withdrawals and deposits. | [Bitcoin developer guide on transactions](https://developer.bitcoin.org/devguide/transactions.html) (undated, accessed 2026-12-29) against the [Ogmios ValueNotConserved error](https://ogmios.dev/typescript/api/interfaces/_cardano_ogmios_schema.SubmitTransactionFailureValueNotConserved.html); align the body with the FAQ. |
+| The statement that the eUTXO design gives expressive power comparable to the account model is attributed to "formal research" without a quote or section. | It is the article's main argument for the design, and its exact scope (which contracts, which guarantees) is not stated. | Read the claim and its conditions in [The Extended UTXO Model (Chakravarty et al.)](https://iohk.io/en/research/library/papers/the-extended-utxo-model/). |
+| The Bitcoin side, including that a script cannot in general read its transaction's other inputs and outputs, is described from the developer guide, which does not mention Taproot or tapscript at all (checked). | A later script version could change what a Bitcoin script can observe, and the comparison would be out of date. | Check the date and Taproot coverage of the [Bitcoin developer guide on transactions](https://developer.bitcoin.org/devguide/transactions.html) and the BIPs that define tapscript (no URL opened for them). |
+| Bitcoin covenants are said to be "the subject of ongoing proposals", but no proposal is named or cited. | The reader cannot tell which proposals are meant or what their status is. | Look up the covenant proposals and their status in the Bitcoin BIPs repository (no URL opened). |
+| The three contention patterns (fan-out, batching, reference inputs) have no cited source, and the body calls all three "design patterns rather than protocol changes". | Reference inputs are a ledger feature, not a design pattern: CIP-31 introduced them and they went live with the Vasil protocol upgrade. Fan-out and batching remain design patterns. | [CIP-31, Reference inputs](https://cips.cardano.org/cip/CIP-0031) (created 2021-11-29, accessed 2026-12-29), "Path to Active": "Fully implemented in Cardano as of the Vasil protocol upgrade". |
+| The [eUTXO handbook (PDF)](https://ucarecdn.com/3da33f2f-73ac-4c9b-844b-f215dcce0628/EUTXOhandbook_for_EC.pdf) is listed in the references, but no sentence of the body points to it. | Which claims it supports, and whether it agrees with the developer portal, is not known. | Read the handbook against the sections on datum forms, script context and concurrency. |
+| The prerequisites (script addresses, hash commitments, slots and validity intervals, execution budgets, two-phase validation with collateral, gas in the account model) were added from general knowledge in a later revision. | Background stated without a source must still be correct. The collateral bullet was corrected after review: tokens in collateral are allowed since Vasil ([CIP-40, Collateral Output](https://cips.cardano.org/cip/CIP-0040), created 2022-02-10, accessed 2026-12-29), although some developer-portal pages still say "ADA-only". | Verify each bullet against the [Cardano developer portal](https://developers.cardano.org/) core-concept pages on addresses, transactions and fees. |
 
 ## References
 
