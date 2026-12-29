@@ -2,12 +2,12 @@
 layout: post
 title: "EIP-7251: Increasing the Maximum Effective Balance to 2,048 ETH"
 date:   2026-11-20
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum
 tags: ethereum staking pectra validator consensus EIP-7251
-description: "EIP-7251 lets a validator hold up to 2,048 ETH of effective balance with 0x02 credentials, merges validators in protocol and makes the initial slashing penalty negligible."
+description: "EIP-7251 lets a 0x02 validator hold up to 2,048 ETH of effective balance, merges validators in protocol and cuts the initial slashing penalty to 1/4,096."
 image: /assets/article/blockchain/ethereum/staking/2026-11-20-eip-7251-max-effective-balance-consolidation-mindmap.png
 isMath: true
 isMermaid: true
@@ -328,11 +328,30 @@ EIP-7251 separates the two roles that 32 ETH played before Pectra: it stays the 
 
 The trade-offs are explicit in the specification: only the source is authenticated, the request contract keeps any excess fee, requests that fail the consensus-layer checks are dropped without notice or refund, and consolidations stop entirely when the total active balance is below about 18.94 million ETH.
 
+The diagram summarises each change with the cost the specification accepts for it, as the bullets and the paragraph above state them.
+
+```mermaid
+flowchart TD
+    E["EIP-7251: 32 ETH stays the activation minimum<br/>and stops being the maximum"]
+    E --> C["0x02 credential: cap of 2,048 ETH,<br/>rewards raise the effective balance in 1 ETH steps"]
+    C --> CC["No automatic partial sweep below the cap"]
+    CC --> P["Partial withdrawals through EIP-7002 requests,<br/>down to 32 ETH, charged to the exit churn"]
+    E --> K["Consolidation: the request contract queues requests<br/>authorised by the source withdrawal address"]
+    K --> KB["The beacon chain exits the source through the consolidation churn<br/>and moves its balance to a 0x02 target"]
+    K --> KC["Only the source is authenticated, any excess fee is kept,<br/>failed requests are dropped without notice or refund"]
+    E --> W["Churn by weight: ETH per epoch,<br/>deposits and top-ups through a pending queue"]
+    W --> WC["Consolidations get only the churn above the 256 ETH cap,<br/>none below about 18.94 million ETH staked"]
+    E --> S["Slashing: immediate penalty of 1/4,096<br/>of the effective balance"]
+    S --> SC["The correlation penalty stays proportional"]
+```
+
 ![Mindmap of EIP-7251 covering the 0x02 compounding credential, the consolidation request contract and its fee, the consensus-layer checks, balance-based churn, partial withdrawals and the reduced slashing penalty]({{site.url_complet}}/assets/article/blockchain/ethereum/staking/2026-11-20-eip-7251-max-effective-balance-consolidation-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the staking and request terms the article uses on both layers.
 
 | Term | Definition |
 |------|------------|
@@ -359,6 +378,8 @@ The trade-offs are explicit in the specification: only the source is authenticat
 
 ### Invariants
 
+Each row states a property the specification keeps, the code that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |---|---|---|
 | A `0x01` validator's effective balance never exceeds 32 ETH; a `0x02` validator's never exceeds 2,048 ETH. | `get_max_effective_balance` in `process_effective_balance_updates` and `get_validator_from_deposit` | A code path sets the effective balance without the per-validator cap. |
@@ -369,6 +390,8 @@ The trade-offs are explicit in the specification: only the source is authenticat
 | A consolidation cannot be used as a disguised exit. | The `source == target` refusal, and the checks that the target is active and not exiting | A validator could exit through consolidation churn and skip the exit queue, either into itself or into an exiting target, whose exit churn was charged before the moved stake arrived. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of the request contract or of the beacon chain with what a staking contract or operator should do about it.
 
 | Behaviour | What an integrator should do |
 |---|---|

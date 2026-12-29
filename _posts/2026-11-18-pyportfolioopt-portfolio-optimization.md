@@ -2,7 +2,7 @@
 layout: post
 title: "PyPortfolioOpt - How a Python Library Turns Price History into Portfolio Weights"
 date:   2026-11-18
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance
@@ -498,7 +498,7 @@ The library is a candidate dependency of anything that manages money, so the pac
 
   *Implementation:* `Makefile`, `curl -LsSf https://astral.sh/uv/install.sh | ... sh` (line 33).
 
-The verdict is that the package at this commit is safe to use. What it does not cover: the wheels published on PyPI were not compared with the source, the dependencies (cvxpy and its native solvers, scikit-learn) were not reviewed, and a later commit needs its own review. Installing from the reviewed source tree at the pinned commit closes the first and the last of these gaps; pinning dependency versions limits the second without closing it.
+The review found nothing in the package at this commit that argues against using it. What it does not cover: the wheels published on PyPI were not compared with the source, the dependencies (cvxpy and its native solvers, scikit-learn) were not reviewed, and a later commit needs its own review. Installing from the reviewed source tree at the pinned commit closes the first and the last of these gaps; pinning dependency versions limits the second without closing it.
 
 The larger risk is not malicious code but silent numerical error. The pitfalls above produce plausible weights and a plausible spend with no exception, which is the failure mode that reaches an order ticket. A check that the share counts times the prices stay within the budget, and that inputs have no NaN-heavy columns, catches the cases found here.
 
@@ -520,11 +520,33 @@ PyPortfolioOpt turns a DataFrame of prices into weights through four separable s
 
 The library computes what it is asked to compute. The work left to the user is the input data and the check that the output respects the budget.
 
+The diagram summarises the path from prices to an order ticket. Solid arrows are the library's steps, dashed arrows mark where a pitfall found in the code or the runs changes or breaks the result, and the two diamonds are the checks left to the user.
+
+```mermaid
+flowchart TD
+    P["Price DataFrame<br/>supplied by the caller"] --> C1{"User check<br/>no NaN-heavy columns"}
+    C1 --> EST["Estimators<br/>CAGR, EMA or CAPM returns<br/>sample, shrinkage or downside covariance"]
+    EST --> BLM["Black-Litterman<br/>market prior blended with views"]
+    EST --> OPT["Optimisers<br/>EfficientFrontier and subclasses on cvxpy<br/>HRP and CLA without cvxpy"]
+    BLM -->|"posterior returns"| OPT
+    OPT --> W["Weights<br/>cvxpy and CLA agree on the sample"]
+    W --> DA["DiscreteAllocation<br/>whole shares"]
+    DA --> C2{"User check<br/>shares times prices within the budget"}
+    C2 --> ORD["Order ticket"]
+    LW["Ledoit-Wolf treats missing prices as zero returns<br/>headline 10.3 % volatility, in-sample"] -.-> EST
+    RF["Default risk-free rate 0.0"] -.-> OPT
+    SCI["HRP depends on a private SciPy name"] -.-> OPT
+    PERF["Performance functions use different estimators"] -.-> W
+    POS["lp_portfolio pairs weights and prices by position"] -.-> DA
+```
+
 ![Mindmap of PyPortfolioOpt covering its inputs, class architecture, objectives, pitfalls, the limits of in-sample evidence and the security review]({{site.url_complet}}/assets/article/finance/pyportfolioopt/2026-11-18-pyportfolioopt-portfolio-optimization-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the portfolio-theory terms and the PyPortfolioOpt methods that the body uses.
 
 | Term | Definition |
 |------|------------|
@@ -551,6 +573,8 @@ The library computes what it is asked to compute. The work left to the user is t
 | **Survivor bias** | The distortion caused by selecting assets that still exist at the end of the period, which omits the failures. |
 
 ### Integration Notes
+
+Each row pairs a default or behaviour found in the code or the runs with what a caller should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -683,8 +707,8 @@ These points were not settled by the source and the runs; check them before rely
 
 ### Timeline sources
 
-- PyPortfolioOpt, [Roadmap and Changelog](https://pyportfolioopt.readthedocs.io/en/latest/Roadmap.html), project documentation, consulted 2026-11-25
-- Python Package Index, [pyportfolioopt release metadata (JSON API)](https://pypi.org/pypi/pyportfolioopt/json), upload dates of every release, consulted 2026-11-25
+- PyPortfolioOpt, [Roadmap and Changelog](https://pyportfolioopt.readthedocs.io/en/latest/Roadmap.html), project documentation — undated, accessed 2026-11-25
+- Python Package Index, [pyportfolioopt release metadata (JSON API)](https://pypi.org/pypi/pyportfolioopt/json), upload dates of every release — undated, accessed 2026-11-25
 - Beliavsky (2024), [Use of 0.02 default risk-free rate can surprise users](https://github.com/PyPortfolio/PyPortfolioOpt/issues/594), PyPortfolioOpt issue #594, closed 2024-12-01
 - fkiraly (2025), [[MNT] fix all URLs and main branch references after move to new org](https://github.com/PyPortfolio/PyPortfolioOpt/pull/641), PyPortfolioOpt pull request #641, merged 2025-11-08
 

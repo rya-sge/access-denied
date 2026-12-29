@@ -2,6 +2,7 @@
 layout: post
 title: "Cardano Smart Contracts in Twelve Cards — The Definitions to Memorise"
 date:   2026-09-22
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
@@ -142,6 +143,8 @@ Twelve cards, each with a plain-words definition, a precise one, one line to rem
 **Reference:** [Cardano developer portal — eUTXO](https://developers.cardano.org/docs/developers/curriculum/fundamentals/core-concepts/eutxo)
 
 ## Flashcard table
+
+The table repeats every card in deck order, with its plain-words line and its line to remember, as a sheet to revise from.
 
 | # | Term | In plain words | One thing to remember |
 |:---:|------|----------------|------------------------|

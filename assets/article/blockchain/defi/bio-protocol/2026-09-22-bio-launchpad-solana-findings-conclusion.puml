@@ -1,0 +1,38 @@
+@startuml
+title Every promised amount needs an instruction that can deliver it
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+  RoundCorner 8
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "A sale program promises amounts\nto buyers, refunders and the admin" as Q #FDEEEE
+
+rectangle "Claims pay exactly tokens_purchased;\nrefunds keep tokens counted as claimed" as A
+rectangle "sale_supply - claimed_supply and\nrefunded tokens stay in the vault\nwith no exit" as A1 #F4CCCC
+rectangle "deposited = claimable\n+ returnable + paid,\nevery term movable" as A2
+
+rectangle "Admin revenue and user refunds\ndraw on one vault, no ordering rule" as B
+rectangle "Whichever moves first\nstarves the other" as B1 #F4CCCC
+rectangle "The outcome opens exactly\none set of instructions" as B2
+
+rectangle "u16 curator counter,\none-unit minimum contribution" as C
+rectangle "Anyone closes a curation\nfor cents" as C1 #F4CCCC
+rectangle "Price the capacity:\nmin x max >= threshold" as C2
+
+rectangle "Solana specifics: no f64 in token math,\ntransfer_checked, restart-aware config,\nexplicit ATA policy" as S #FDEEEE
+
+Q --> A
+Q --> B
+Q --> C
+Q --> S
+A --> A1 : fails as
+A --> A2 : rule
+B --> B1 : fails as
+B --> B2 : rule
+C --> C1 : fails as
+C --> C2 : rule
+@enduml

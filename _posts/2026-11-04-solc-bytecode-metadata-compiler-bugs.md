@@ -2,7 +2,7 @@
 layout: post
 title: "What's Really in Your Bytecode? solc Metadata, Comparing Builds, and Known Compiler Bugs"
 date:   2026-11-04
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity security
@@ -592,11 +592,30 @@ Deployed Solidity bytecode is executable code plus a data trailer, and each of t
 - **A bug listing** is an upper bound. `bugs_by_version.json` ignores `conditions`, and `conditions` omit the code pattern, which lives in `description`.
 - **`TransientStorageClearingHelperCollision`** was reproduced on 0.8.33 via-IR in both directions, with an `owner` wiped by a transient `delete`. Legacy 0.8.33 and via-IR 0.8.34 behaved correctly, and three trigger-free contracts compiled to bytes identical to 0.8.34.
 
+The diagram summarises the method for each of the three questions an auditor asks of the bytes. The dashed arrow marks the shortcut that fails.
+
+```mermaid
+flowchart TD
+    Q["Deployed bytes: code plus a CBOR trailer, found from the two-byte length suffix"] --> T{"Which question?"}
+    T -->|"Deployment against a reviewed commit"| V["Rebuild from the normalised settings recorded in the metadata"]
+    V --> V2["Sourcify exact match covers the source text, match covers the code without the hash"]
+    T -->|"Did the logic change between two builds?"| S{"Same compiler?"}
+    S -->|"Yes"| N["Rebuild both with --metadata-hash none"]
+    S -->|"No"| NC["Rebuild both with --no-cbor-metadata, from 0.8.18"]
+    S -.->|"shortcut"| X["Hand-stripping fails on factories and on creation code"]
+    T -->|"Does a listed compiler bug apply?"| B["bugs_by_version.json is an upper bound: it ignores conditions"]
+    B --> C["conditions omit the code pattern, which lives in description"]
+    C --> R["Trigger-free contracts: bytes identical to 0.8.34"]
+    C --> W["Trigger present: collision reproduced on 0.8.33 via-IR, owner wiped"]
+```
+
 ![Mindmap of solc bytecode analysis covering runtime structure, the CBOR trailer, metadata JSON, verification, comparing builds and testing known compiler bugs]({{site.url_complet}}/assets/article/blockchain/solidity/2026-11-04-solc-bytecode-metadata-compiler-bugs-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the compiler, encoding and verification terms used across the sections above.
 
 | Term | Definition |
 |------|------------|
@@ -633,6 +652,8 @@ Each row was observed on the versions named in the body.
 | A `delete` on a transient variable and a persistent clear use distinct helpers from 0.8.34. | The location in the helper name. | The compiler is 0.8.28 to 0.8.33 under via-IR. |
 
 ### Integration Notes
+
+Each row pairs a behaviour observed in the runs with what a tool or a build script should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -731,7 +752,7 @@ These points were not settled by the sources or the runs.
 
 ### Analyzed source
 
-- [argotorg/solidity](https://github.com/argotorg/solidity) — analyzed at commit [`3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6`](https://github.com/argotorg/solidity/tree/3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6) (committed 2026-10-22), read on 2026-11-04. This commit is 11 commits after [v0.8.38](https://github.com/argotorg/solidity/releases/tag/v0.8.38). Files read: `docs/metadata.rst`, `docs/bugs.rst`, `docs/bugs.json`, `docs/bugs_by_version.json`, `Changelog.md`, `libsolidity/interface/CompilerStack.cpp`, `libsolidity/codegen/ir/IRGenerator.cpp`, `libsolutil/IpfsHash.cpp`, `docs/using-the-compiler.rst`.
+- [argotorg/solidity](https://github.com/argotorg/solidity) — analyzed at commit [`3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6`](https://github.com/argotorg/solidity/tree/3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6), committed 2026-10-22, accessed 2026-11-04. This commit is 11 commits after [v0.8.38](https://github.com/argotorg/solidity/releases/tag/v0.8.38). Files read: `docs/metadata.rst`, `docs/bugs.rst`, `docs/bugs.json`, `docs/bugs_by_version.json`, `Changelog.md`, `libsolidity/interface/CompilerStack.cpp`, `libsolidity/codegen/ir/IRGenerator.cpp`, `libsolutil/IpfsHash.cpp`, `docs/using-the-compiler.rst`.
 
 ### Solidity documentation
 

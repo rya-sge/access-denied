@@ -2,7 +2,7 @@
 layout: post
 title: "Across Protocol - How an Intent Bridge Settles Through UMA"
 date:   2026-11-23
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi security
@@ -441,6 +441,8 @@ The relayer ends with 999.50 USDC repaid for 999.00 paid, a margin of 0.50 USDC 
 
 ## Versions
 
+The table lists each protocol version, what it changed, and the trace it left in the current code.
+
 | Version | What changed | Trace in the current code |
 |---|---|---|
 | V1 (launched 2021) | One `BridgePool` per L1 token on Ethereum, filling deposits made on L2s (L2-to-L1 only); LPs later migrated to V2. | `contracts-v1` repository, `user-docs/additional-info/migrating-from-v1.md` |
@@ -573,11 +575,40 @@ Across splits a cross-chain transfer into a fast leg the user sees and a slow le
 - **Tracing.** `FundsDeposited` and `FilledRelay` share the deposit id and the pair of chain ids in their topics, which is enough to join the two legs; the relayer's repayment is aggregated and does not link to a single fill.
 - **Risks.** The user's exposure is short; relayers and LPs carry settlement risk, which rests on an honest disputer during a 30-minute window, on canonical bridges, and on a Safe that owns the HubPool and, through it, can upgrade every EVM SpokePool with no timelock in the contracts. That Safe acts through 3 of 5 signers or through an UMA oSnap module driven by Snapshot votes; the Solana program has its own Squads multisig, and the Universal and Tron spokes have a local owner fallback.
 
+The diagram summarises these claims: the fast leg the user sees, the slow settlement leg that relayers and LPs carry, and what that settlement leg depends on.
+
+```mermaid
+flowchart TB
+    D["Deposit: the origin SpokePool locks the input and emits FundsDeposited, the fee is the gap between input and output"]
+    F["Fill: a relayer pays the recipient from its inventory, the destination records the relay hash and refuses a second fill"]
+    U["User paid within the fill transaction, short exposure"]
+    FB["Fallbacks: depositor-signed speed-ups, slow fills from SpokePool reserves, expiry refund in a later bundle"]
+    S["Settlement: one bonded root bundle at a time, challengeable during liveness"]
+    DSP["Dispute: the bundle is deleted and the question goes to UMA"]
+    P["On chain, 23 November 2026: 30-minute liveness and 0.45 ABT bond, two hours in the code and docs"]
+    T["Tracing: deposit id and chain ids join FundsDeposited and FilledRelay, refunds are aggregated"]
+    O["HubPool owner Safe: 3 of 5 signers or oSnap, upgrades every EVM SpokePool, no timelock"]
+    R["Relayer and LP risk: one honest disputer within 30 minutes, canonical bridges, the owner Safe"]
+    D -->|"fast leg"| F
+    F --> U
+    D --> FB
+    F -->|"slow leg: relayer repayment"| S
+    FB --> S
+    S -->|"dispute in time"| DSP
+    S --> P
+    D --> T
+    F --> T
+    P --> R
+    O --> R
+```
+
 ![Mindmap of Across Protocol covering the origin-chain deposit, the destination fill, HubPool settlement through UMA, refunds, fees and versions, Solana and Tron, fund tracing, and security with the HubPool owner Safe]({{site.url_complet}}/assets/article/blockchain/defi/across/across-protocol-intent-bridge-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the article's vocabulary, from the general settlement terms (intent, optimistic oracle, liveness, bond) to the Across contracts, roles and fill states.
 
 | Term | Definition |
 |------|------------|
@@ -608,6 +639,8 @@ An intent bridge with optimistic settlement is a pattern other teams build too. 
 
 #### Deposits and fills
 
+These checks concern the deposit on the origin chain and the fill on the destination chain.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The relay identifier hashes every field the fill depends on, including the origin and the destination chain. | A field left out can be changed by the filler, or one deposit can be filled on several chains. |
@@ -620,6 +653,8 @@ An intent bridge with optimistic settlement is a pattern other teams build too. 
 
 #### Settlement
 
+These checks concern how a bundle is proposed, disputed and executed.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every Merkle leaf delivered to several chains commits to its destination chain id, and the executing contract compares it with its own. | A leaf meant for one chain is executed on another (the 2022 Critical finding). |
@@ -630,6 +665,8 @@ An intent bridge with optimistic settlement is a pattern other teams build too. 
 
 #### Refunds and adapters
 
+These checks concern payouts on the SpokePools and the chain adapters the HubPool calls.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Payouts in a loop use a no-revert transfer and record failures for a later claim. | One blacklisted recipient reverts the leaf for every other recipient. |
@@ -639,6 +676,8 @@ An intent bridge with optimistic settlement is a pattern other teams build too. 
 | ☐ | Each spoke's admin check verifies both the calling messenger and the cross-domain sender. | A spoofed message gains admin rights, including upgrades, on that spoke. |
 
 #### Signatures
+
+These checks concern depositor speed-ups and other typed-data signatures.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -703,6 +742,8 @@ This section looks at what can go wrong for each party: the depositor, the relay
 - None specific found in the sources. The bridge has no KYC gate in the contracts and moves existing tokens; questions about the tokens themselves (USDC freezes, for example) apply unchanged, and the deferred-refund path exists precisely because such freezes happen.
 
 #### Summary
+
+The table condenses the categories above: each risk, its origin, what the design does about it and what is left to the parties.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|

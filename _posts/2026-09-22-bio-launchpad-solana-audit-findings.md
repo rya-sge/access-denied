@@ -2,7 +2,7 @@
 layout: post
 title: "Three Launchpad Bugs from the Bio Protocol Solana Audits - Stranded Supply, Refund Races and Dust Denial of Service"
 date:   2026-09-22
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solana security
@@ -21,7 +21,20 @@ This article explains three of those findings from the code up, chosen because e
 
 [TOC]
 
+## What you need to know first
+
+The three findings rest on a few Solana and audit-report conventions that the body uses without deriving them.
+
+- **Anchor instruction handlers.** Each instruction of an Anchor program is a Rust function that receives a `Context` holding accounts Anchor has already validated against a `#[derive(Accounts)]` struct. `require!` aborts the instruction with a custom error, and `?` returns early when a call fails; [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/) covers both.
+- **PDA-owned vaults and signed CPIs.** The sale vaults are SPL token accounts whose authority is the `stats` PDA. To move tokens out, the program calls the SPL Token program through a cross-program invocation and signs for the PDA with its seeds (`CpiContext::new_with_signer`), so only the program's own instructions can empty a vault. Finding 1 depends on this: tokens no instruction moves are lost.
+- **Token amounts in base units.** An SPL amount is an integer count of the mint's smallest unit; a mint with 6 decimals counts one token as 1,000,000 units. The refund formula divides by `10^decimals` for that reason, and Finding 3's cost figures depend on it.
+- **Fixed-width counters in account state.** An account field has a fixed Rust type, so a `u16` holds at most 65,535. `checked_add` returns `None` instead of wrapping when the sum would exceed it, and the program turns that into an error.
+- **Floats in token math.** An `f64` represents integers exactly only up to 2^53, and `as u64` drops the fractional part, so an amount that passes through floating point can lose precision and is rounded down. Both code paths in Finding 1 compute amounts this way.
+- **Severity in the reports.** Pashov Audit Group rates each finding's impact and likelihood as High, Medium or Low and reads the severity from a matrix: High impact with High likelihood gives Critical, with Medium likelihood High, with Low likelihood Medium. Its identifiers carry the severity letter (C-01, H-01, M-01). FYEO weighs impact, ease of exploitation and probability of attack.
+
 ## The two reports
+
+The table lists the two reports, with the scope and result of each.
 
 | Report | Date | Scope | Result |
 |--------|------|-------|--------|
@@ -85,7 +98,7 @@ Claims pay out `claimed_supply` in total. The difference, `sale_supply - claimed
 
 ![Activity flow of the stranded-supply findings: the vault is funded with sale_supply, purchases add to claimed_supply, claims pay exactly tokens_purchased so the difference stays in the vault forever, and refunds below the threshold return the payment token without restoring claimed_supply or the purchased tokens]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/bio-desci-launchpad-accounting-activity.png)
 
-The sibling finding H-01 is the same leak from the refund side. When a sale misses its threshold, `withdraw_tokens` refunds the buyer's payment:
+The sibling finding H-01, refunded buyers' tokens locked in the vault, is the same leak from the refund side. When a sale misses its threshold, `withdraw_tokens` refunds the buyer's payment:
 
 ```rust
 user_stats.is_claimed = true;
@@ -134,11 +147,11 @@ Consider a sale that ended below `min_threshold`, so buyers are entitled to refu
 - **Admin first.** `claim_revenue` moves the entire recorded revenue to the admin. Every subsequent `withdraw_tokens` passes its own checks, then fails at the SPL transfer because the vault is empty. Users who were promised a refund get nothing, and the admin holds payment for a sale that did not happen. This is the High finding: an admin action, malicious or merely hasty, voids every user's refund.
 - **User first.** One buyer refunds. The vault now holds less than `token_stats.revenue`, so when the admin calls `claim_revenue` the transfer of the recorded amount fails. The admin can never sweep the remainder; it is stuck unless the program is upgraded.
 
-Either side can starve the other because the two instructions share a resource and neither knows about the other's state. The Medium finding M-01 is the same conflict on the token side: below the threshold, `claim_token` was still callable, so some buyers could take tokens while others took refunds, leaving the sale's accounts inconsistent in both directions.
+Either side can starve the other because the two instructions share a resource and neither knows about the other's state. The Medium finding M-01, token claims left open below the threshold, is the same conflict on the token side: below the threshold, `claim_token` was still callable, so some buyers could take tokens while others took refunds, leaving the sale's accounts inconsistent in both directions.
 
 ### The fix and the lesson
 
-Pashov proposed either disabling `claim_revenue` when `revenue < min_threshold`, so that only refunds are possible, or a cooldown after the sale during which only users may act, after which `claim_revenue` transfers the *remaining balance* rather than the recorded figure. For M-01, `claim_token` gained the check `revenue >= min_threshold`.
+Pashov proposed either disabling `claim_revenue` when `revenue < min_threshold`, so that only refunds are possible, or a cooldown after the sale during which only users may act, after which `claim_revenue` transfers the *remaining balance* rather than the recorded figure. To close token claims below the threshold (M-01), `claim_token` gained the check `revenue >= min_threshold`.
 
 The lesson is that **a sale's outcome must be a single branch**: once the threshold is evaluated, exactly one of {claim tokens, claim revenue} or {refund payment, return tokens} is open, and the two sets never overlap. Where two parties draw on one vault, the second mover must take "what is left", never a figure recorded before the first mover acted; that is the mirror image of the EVM article's one-wei donation, where a recorded figure was compared for equality against a live balance.
 
@@ -175,19 +188,25 @@ The recommendation is a single inequality that every crowdfund with a participan
 
 ## Conclusion
 
-Three findings, none of them about Solana's account model as such, all about what a sale program promises and whether every promised amount has an instruction that can deliver it:
+The three findings concern what a sale program promises and whether every promised amount has an instruction that can deliver it, rather than Solana's account model:
 
-- **Stranded supply.** Pro-rata claim math paid buyers exactly, and left `sale_supply - claimed_supply` in a vault with no exit; refunds compounded it by leaving purchased tokens counted as claimed. The identity *deposited = claimable + returnable + paid* had a term nobody could move.
+- **Stranded supply.** Pro-rata claim math paid buyers exactly, and left `sale_supply - claimed_supply` in a vault with no exit; refunds compounded it by leaving purchased tokens counted as claimed. The identity *deposited = claimable + returnable + paid* had a term that no instruction of the program could move.
 - **Refund race.** Admin revenue and user refunds drew from one vault with no ordering rule, so whichever moved first starved the other. A sale outcome must open exactly one set of instructions.
 - **Dust denial of service.** A `u16` participant counter and a one-unit minimum contribution let anyone close a curation for cents. Capacity has to be priced.
 
 The Solana-specific lessons sit alongside: no floating point in token math, `transfer_checked` over `transfer`, restart-aware configuration, and an explicit policy on ATA authority. All the Critical, High and Medium findings were resolved before the programs went live, and the EVM V2 launchpad that replaced them was reviewed in turn.
+
+The diagram summarises the three findings: what each program promised, how the promise failed, and the rule that prevents it.
+
+![Summary diagram: from a sale program that promises amounts to buyers, refunders and the admin, three branches and a Solana box; exact pro-rata claims and refunds that keep tokens counted strand supply in the vault, prevented by an accounting identity whose every term an instruction can move; admin revenue and refunds drawing on one vault let the first mover starve the other, prevented by opening exactly one set of instructions; a u16 counter with a one-unit minimum lets anyone close a curation for cents, prevented by pricing the capacity; the Solana box lists no f64, transfer_checked, restart-aware config and an explicit ATA policy]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-22-bio-launchpad-solana-findings-conclusion.png)
 
 ![Mindmap of the three Solana findings: stranded undersubscription supply, the revenue-sweep versus refund race, the u16 dust denial of service, the Solana-specific lessons, and the two reports they come from]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-22-bio-launchpad-solana-findings-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Solana terms and the sale-state fields the three findings use.
 
 | Term | Definition |
 |------|------------|
@@ -208,6 +227,8 @@ For any on-chain sale or crowdfund program with a threshold, a claim path and a 
 
 #### Supply accounting
 
+These checks cover the sale tokens from deposit to claim, refund or return.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every token deposited for a sale is reachable by exactly one of: a buyer claim, a return to the authority, or a documented burn. | Undersubscription remainder stranded in the vault (DeSci C-01). |
@@ -217,6 +238,8 @@ For any on-chain sale or crowdfund program with a threshold, a claim path and a 
 
 #### Outcome exclusivity
 
+These checks cover the threshold decision and the instructions it opens or closes.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The threshold is evaluated once and gates both sides: `claim_token` and `claim_revenue` require `revenue >= min_threshold`; `withdraw_tokens` requires the negation. | Buyers and admin drain the same vault in conflicting directions (DeSci H-02, M-01). |
@@ -225,6 +248,8 @@ For any on-chain sale or crowdfund program with a threshold, a claim path and a 
 
 #### Capacity and bounds
 
+These checks cover the limits on participants and on user-supplied parameters.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | `min_contribution × max_participants ≥ funding_threshold`, or no bounded participant counter. | Curation filled with dust for cents (FYEO v0.1-01). |
@@ -232,6 +257,8 @@ For any on-chain sale or crowdfund program with a threshold, a claim path and a 
 | ☐ | Zero-amount purchases and withdrawals are rejected on the clamped amount, not the requested one. | Zero purchases pass the check (DeSci L-01, FYEO v0.1-04). |
 
 #### Solana specifics
+
+These checks cover token transfers, keys, cluster restarts and builds.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -243,11 +270,11 @@ For any on-chain sale or crowdfund program with a threshold, a claim path and a 
 
 ## Frequently Asked Questions
 
-**Q: If every buyer received exactly what they bought, why is C-01 a Critical finding?**
+**Q: If every buyer received exactly what they bought, why is the stranded-supply finding C-01 rated Critical?**
 
 Because the loss is on the protocol's side and is total for the unsold portion. The authority deposited `sale_supply`; buyers can only ever withdraw `claimed_supply`; no instruction moves the difference. For an undersubscribed sale the unsold tokens are gone as surely as if they had been burned, without anyone deciding to burn them. Pashov's matrix puts a certain, unrecoverable loss of protocol funds at Critical.
 
-**Q: What is the difference between C-01 and H-01?**
+**Q: What is the difference between C-01 (unsold supply stranded) and H-01 (refunded tokens stranded)?**
 
 They strand tokens by two routes. C-01 is the undersubscription case in a successful sale: tokens never bought stay in the vault. H-01 is the failed-sale case: a refunded buyer's tokens stay in the vault *and* remain counted in `claimed_supply`, so the other buyers' pro-rata shares are computed over a total that includes tokens nobody can take. Fixing C-01 alone (return the unsold remainder) would not fix H-01, because the refunded tokens are not part of `sale_supply - claimed_supply`.
 
@@ -269,6 +296,20 @@ A property test over the accounting identity after every instruction sequence: f
 
 The EVM reports found the same two families, accounting drift and admin-versus-user conflicts on a shared balance, plus a unit mismatch at a contract boundary. The Solana reports add the chain-specific items: floating point in money paths, `transfer_checked`, bounded integer counters in account state, and rollback awareness. The Critical findings were an accounting error on Solana and a unit mismatch on the EVM side, neither of them an access-control or reentrancy bug.
 
+## Gaps
+
+The points below are not settled by the two reports, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| Neither program is open source, so every code excerpt comes from the reports, and "resolved" is the status in the Pashov report, not a check of deployed code. | A fix described in a report can differ from what was deployed. | The fix commit `e41b734` named in the [Pashov DeSci Launchpad report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2Ff5zTFrmYvglsJ6WAXZxM%2FDesciLaunchpad-security-review_2025-02-07.pdf?alt=media&token=fb866405-1e2a-4035-b8f7-71aabae3841d) against the deployed program, whose address the article does not give. |
+| The FYEO findings were all open at report time; the article does not say whether they were fixed later. | Finding 3 and the FYEO items under "Other findings" may still apply to a deployed curation program. | The status table of the [FYEO Bio Launchpad v0.1 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FwUCj5OeWCmIpLizDug9d%2FBio%20-%20Security%20Code%20Review%20of%20Bio%20Launchpad%20v0.1.pdf?alt=media&token=388bf344-686f-47f6-8b56-996b19aacf23) and any later Bio audit listed in the [audits index](https://docs.bio.xyz/bio/developers/audits). |
+| The introduction says Bio ran its token sales on Solana in early 2025 before the EVM V2 launchpad took over, and the Conclusion that the resolved findings were fixed "before the programs went live"; neither statement is backed by a cited source. | The dating and the deployment status rest on the review dates alone. | Bio's own announcements or documentation of the Solana sales; the [audits index](https://docs.bio.xyz/bio/developers/audits) gives the reports, not the launch dates. |
+| The body says the `f64` casts can "overflow silently when cast back to `u64`". A float-to-integer `as` cast does not overflow: per the [Rust Reference, Numeric cast](https://doc.rust-lang.org/reference/expressions/operator-expr.html#numeric-cast) (undated, accessed 2026-12-29), it rounds toward zero, "`NaN` will return `0`", and values outside the integer's range "saturate" to its maximum or minimum. This has been the rule since [Rust 1.45.0](https://blog.rust-lang.org/2020/07/16/Rust-1.45.0/) (2020-07-16, accessed 2026-12-29). The `u64 as f64` cast on the way in rounds to the nearest representable value. | The real risks are silent clamping, truncation and lost precision above 2^53, with no wrap-around and no error. | The cast rules at the Rust Reference link; the article's checklist row ("silent truncation on cast back to `u64`") already states the risk correctly. |
+| FYEO writes that "the minimum contribution is currently 1 token", while the article reads it as one base unit of the mint; a few lines earlier the same finding says it "could be 1 token unit". | The cost of the dust attack is a factor of 10^6 or 10^9 larger if the minimum is one whole token. | The finding text in the [FYEO report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FwUCj5OeWCmIpLizDug9d%2FBio%20-%20Security%20Code%20Review%20of%20Bio%20Launchpad%20v0.1.pdf?alt=media&token=388bf344-686f-47f6-8b56-996b19aacf23); its own cost figure (0.065 USD for 65,535 contributions of a 6-decimal token) matches one base unit. |
+| The property test in the FAQ that would have caught Findings 1 and 2 is the article's construction; it was not written or run against the programs. | A reader may take it as a tested invariant. | Write it as a Trident or LiteSVM fuzz property against an open-source fixed-price sale program with the same instructions. |
+| The prerequisites on Anchor handlers, base units, `checked_add` and `f64` precision come from outside the two reports; the signed-CPI point is in the Pashov report's own excerpts, which call `CpiContext::new_with_signer` with the `stats` account as authority and `STATS_SEED` as seed. | Background stated without a source can drift from the current Anchor and Rust behaviour. | Checked on 2026-12-29 against Anchor's [Program Structure](https://www.anchor-lang.com/docs/basics/program-structure) page (`Context<T>`, `#[derive(Accounts)]`), and the Rust documentation for [`u16`](https://doc.rust-lang.org/std/primitive.u16.html) (`checked_add` returns `None` on overflow, `MAX` is 65,535) and [`f64`](https://doc.rust-lang.org/std/primitive.f64.html) (`MANTISSA_DIGITS` is 53), all undated, accessed 2026-12-29. |
+
 ## References
 
 ### Audit reports
@@ -288,3 +329,5 @@ The EVM reports found the same two families, accounting drift and admin-versus-u
 - [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)
 - [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
+- [Rust for Solana - Basic knowledge]({{site.url_complet}}/2025/02/10/rust-solana-programming/)
+- [Solana SPL token - Command]({{site.url_complet}}/2025/10/13/solana-spl-cli/)

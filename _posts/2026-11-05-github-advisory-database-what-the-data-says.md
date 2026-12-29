@@ -2,7 +2,7 @@
 layout: post
 title: "Inside the GitHub Advisory Database: What the Data Says and What It Does Not"
 date:   2026-11-05
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -100,7 +100,7 @@ This is the reviewed advisory `GHSA-fv2p-qj5p-wqq4`, a path traversal in LF Edge
 
 Several details matter when processing these files:
 
-- **`severity` holds a vector, not a score.** The word `HIGH` is in `database_specific.severity`.
+- **`severity` holds a CVSS vector string.** The field stores no computed score, and the word `HIGH` is in `database_specific.severity`.
 - **`aliases` can be empty.** In reviewed advisories only CVE aliases appear, and 3,692 live advisories (10.2%) have none. A join on CVE identifiers silently loses them.
 - **One advisory can cover many packages.** 10,734 live advisories (29.6%) have more than one `affected` entry, with a maximum of 406, and 309 span more than one ecosystem.
 - **`nvd_published_at` is null here**, which is common for advisories that originate on GitHub as repository security advisories, described in [The 2026 rise is real, and narrow](#the-2026-rise-is-real-and-narrow).
@@ -225,7 +225,7 @@ A comparison of numeric scores would therefore mix two scoring versions.
 
 CWE counts have a similar limit. The most common live values are [CWE-79](https://cwe.mitre.org/data/definitions/79.html) with 4,861, [CWE-22](https://cwe.mitre.org/data/definitions/22.html) with 2,158 and [CWE-200](https://cwe.mitre.org/data/definitions/200.html) with 1,632. An advisory can carry several, 1,419 carry none, and the sum therefore does not equal the number of advisories. A ranking shows what reporters assigned, in ecosystems that GitHub covers. It is a ranking of reports, not of weaknesses in software at large.
 
-The same goes for ecosystems. npm has the most live advisories, with 7,664, ahead of Maven with 7,107 and PyPI with 6,562. That does not make npm the least secure ecosystem, because the counts are not divided by anything: not the number of packages, not usage, not scrutiny. They also overlap: an advisory is counted once in each ecosystem it names, and 309 advisories name more than one.
+The same goes for ecosystems. npm has the most live advisories, with 7,664, ahead of Maven with 7,107 and PyPI with 6,562. That does not make npm the least secure ecosystem, because the counts are not divided by the number of packages, by usage or by scrutiny. They also overlap: an advisory is counted once in each ecosystem it names, and 309 advisories name more than one.
 
 ### Malicious packages
 
@@ -280,11 +280,30 @@ The GitHub Advisory Database is a curated record of reported vulnerabilities, an
 - **The 2026 rise is concentrated in repository advisories.** The share linked to one went from 54.5% to 85.0%, across 1,986 repositories, a share inflated by not-linked advisories still awaiting review. The data does not show the cause.
 - **Counts measure reporting.** Without a denominator, they do not rank ecosystems or years by security.
 
+The diagram summarises how the Conclusion's findings follow from the two trees and the two dates of each reviewed advisory.
+
+```mermaid
+flowchart TD
+    DB["Advisory Database snapshot of 2026-11-04"] --> R["Reviewed: 37,522 files with package data"]
+    DB --> U["Unreviewed: 362,041 files, 3 with package data"]
+    R --> RG["A range is a list of events"]
+    RG --> NF["13.5% of live advisories have no fix event"]
+    RG --> GO["Go major versions are separate packages"]
+    R --> D{"Which date?"}
+    D -->|"published"| S22["2022 spike: 95.8% of May 2022 have older CVEs"]
+    D -->|"both clocks"| S26["2026 rise: repository-advisory share 54.5% to 85.0%"]
+    S26 --> C["Cause not shown by the data"]
+    R --> CNT["Counts measure reporting"]
+    CNT --> N["No denominator, so no ranking by security"]
+```
+
 ![Mindmap of the GitHub Advisory Database covering its sources, advisory anatomy, version ranges, dating effects, the 2026 rise, and limits of counts]({{site.url_complet}}/assets/article/outil-securite/dependabot/2026-11-05-github-advisory-database-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are used in the article with the meaning given here.
 
 | Term | Definition |
 |------|------------|
@@ -304,6 +323,8 @@ The GitHub Advisory Database is a curated record of reported vulnerabilities, an
 | **Live advisory** | In this article, a reviewed advisory that is not withdrawn. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of the data described above with what a tool or script that consumes the files should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -389,13 +410,13 @@ The points below remain open after this analysis.
 
 ### Analyzed source
 
-- [github/advisory-database](https://github.com/github/advisory-database) — analyzed at commit [`b6d0ec57e5561f66c3121af72e24871d1d7f2902`](https://github.com/github/advisory-database/tree/b6d0ec57e5561f66c3121af72e24871d1d7f2902) of 2026-11-04, read 2026-11-05
+- [github/advisory-database](https://github.com/github/advisory-database) — analyzed at commit [`b6d0ec57e5561f66c3121af72e24871d1d7f2902`](https://github.com/github/advisory-database/tree/b6d0ec57e5561f66c3121af72e24871d1d7f2902) of 2026-11-04, accessed 2026-11-05
 - [Analysis script and results](https://github.com/rya-sge/access-denied/tree/main/verification/github-advisory-database-what-the-data-says)
 
 ### Specifications and documentation
 
-- [About the GitHub Advisory Database](https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database), read 2026-11-05
-- [About Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts), read 2026-11-05
+- [About the GitHub Advisory Database](https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database) — undated, accessed 2026-11-05
+- [About Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) — undated, accessed 2026-11-05
 - [Open Source Vulnerability schema](https://ossf.github.io/osv-schema/)
 - [CVE programme](https://www.cve.org/)
 - [Common Vulnerability Scoring System](https://www.first.org/cvss/)
@@ -417,5 +438,5 @@ The points below remain open after this analysis.
 
 ### Related articles
 
-- [How GitHub Dependabot Works: From an Update Job to a Pull Request]({{site.url_complet}}/2026/11/05/how-github-dependabot-works/)
 - [Crypto Hacks of 2026 So Far - January to September, from Truebit to Bitget]({{site.url_complet}}/2026/10/07/crypto-hacks-2026-year-to-date/)
+- [Jenkins Security - Threat Model, Permissions, Groovy, Credentials and Nine Years of Advisories]({{site.url_complet}}/2026/11/17/jenkins-security/)

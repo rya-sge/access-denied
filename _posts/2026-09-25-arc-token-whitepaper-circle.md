@@ -2,7 +2,7 @@
 layout: post
 title: "The ARC Token Whitepaper — Circle's Coordination Asset Read Against the Arc Node"
 date:   2026-09-25
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -21,6 +21,19 @@ This article covers what the whitepaper proposes, then compares each proposal wi
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The comparison relies on a few mechanisms from Ethereum, BFT consensus and token design that the article uses without explaining them:
+
+- **EIP-1559 base fee and priority fee.** Under EIP-1559 every block has a base fee per unit of gas that the protocol raises or lowers with demand, and the sender adds an optional priority fee (a tip) for the block producer. On Ethereum the base fee is burned and only the tip reaches the producer, so Arc's choice to pay out the base fee is where the fee comparison starts.
+- **Consensus layer and execution layer.** An Arc node, like a post-Merge Ethereum node, is two programs joined by the Engine API: a consensus client that agrees on the order of blocks and an execution client that runs the EVM. Proposer selection belongs to the first and fee routing to the second, which is why the article sorts the whitepaper's proposals by layer.
+- **Tendermint-style BFT.** In the [Tendermint algorithm]({{site.url_complet}}/2026/10/01/tendermint-bft-consensus/), a known set of validators votes in rounds, a rotating proposer suggests each block, and a block is final once validators holding more than two thirds of the voting power have committed it. The proposer-selection function is a parameter of the algorithm: the Tendermint paper assumes a round-robin weighted by voting power, and an implementation may pick a rule that ignores the weights.
+- **Proof-of-Authority and Proof-of-Stake.** Under Proof-of-Authority an administrator chooses the validators and their weight. Under Proof-of-Stake the weight comes from tokens that validators and their delegators lock up (stake), which earn rewards and are put at risk by misbehaviour.
+- **Issuance, burn and net inflation.** A protocol that mints new tokens to pay validators grows the supply, and burning part of the fees removes tokens again. Net supply growth is issuance minus burn, the quantity that the whitepaper's "inflation neutrality" sets to zero.
+- **Price oracle.** Smart contracts cannot see offchain prices, so a rule that converts one asset into another at a given moment needs an oracle that publishes the rate onchain, or an onchain market or auction that sets it.
+- **MEV and proposer-builder separation.** Maximal extractable value (MEV) is the profit a block producer can take by ordering, inserting or excluding transactions, for example by front-running or sandwiching a trade. Under proposer-builder separation, specialised builders assemble blocks and bid for the right to have them proposed; the whitepaper's builder auctions assume such a role.
+- **Trusted execution environment (TEE).** A TEE is an isolated area of a machine whose memory the host cannot read and which can produce a signed attestation of the code it runs. An [AWS Nitro Enclave]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/) is one: a virtual machine that the Nitro Hypervisor walls off from its parent instance. Arc uses one to hold validator keys; the whitepaper would use one to build blocks.
 
 ## Arc as it runs today
 
@@ -106,7 +119,7 @@ The revenue sources are listed in order. Base fees and priority fees come at lau
 
 Set against the implementation, three points stand out:
 
-- **Today the base fee is paid out, not burned.** The documentation agrees with the code: "Unlike standard EIP-1559, Arc doesn't burn the base fee. Both the base fee and the priority fee are credited to the block's beneficiary." Nothing goes to a treasury or to stakers, and nothing is burned. The burn therefore cannot be added as a small change to an existing EIP-1559 burn, because the implementation removed that burn on purpose. It would be a new routing rule in the EVM handler.
+- **Today the base fee goes to the proposer.** The documentation agrees with the code: "Unlike standard EIP-1559, Arc doesn't burn the base fee. Both the base fee and the priority fee are credited to the block's beneficiary." Nothing goes to a treasury or to stakers, and nothing is burned. The burn therefore cannot be added as a small change to an existing EIP-1559 burn, because the implementation removed that burn on purpose. It would be a new routing rule in the EVM handler.
 - **The conversion needs a price, and the whitepaper does not say where it comes from.** Converting USDC fees into ARC at block settlement requires an exchange rate, whether from an oracle, an onchain market or an auction. The documentation lists avoiding that kind of dependency as a reason for the current design: a single gas denomination "avoids oracle dependencies for gas price conversion" (`stablecoin-native-model.md`). A protocol-level conversion brings back the dependency the documentation says was removed.
 - **Priority fees are small by design.** The whitepaper names priority fees as a launch revenue source. The documentation advises wallets to set `maxPriorityFeePerGas` to 0 for most transactions and states that "validators don't require tips". Early on, fee revenue is therefore almost entirely the base fee, which the smoothed curve keeps near its 20 gwei floor.
 
@@ -221,11 +234,17 @@ The ARC whitepaper describes a token economy for a chain that currently has none
   - reconciling "native coordination asset" with the documentation's "no volatile native token".
 - **Timeline:** mainnet exists as a private, permissioned phase (chain ID 5042), which is consistent with the whitepaper's "summer 2026" date but not yet with its description of a public, open network.
 
+The diagram summarises, for each group of proposals, what the node does today and whether the missing part only waits for the PoS phase or still needs a design.
+
+![Five rows linking a whitepaper proposal to the current arc-node behaviour and to what it needs: a price source for fee conversion, a stake-aware proposer selector, proposer-builder separation and a reconciled meaning of native, while issuance, staking, discounts and voting only wait for the PoS phase]({{site.url_complet}}/assets/article/blockchain/circle/arc-token-whitepaper-conclusion-concept.png)
+
 ![Mindmap of the ARC token whitepaper covering Arc today, the five functions of ARC, supply and allocation, governance roles and the gaps with the documentation and the node code]({{site.url_complet}}/assets/article/blockchain/circle/2026-09-25-arc-token-whitepaper-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Arc components and whitepaper concepts that the comparison relies on, from the chain and its token to the contracts that hold its parameters.
 
 | Term | Definition |
 |------|------------|
@@ -241,6 +260,8 @@ The ARC whitepaper describes a token economy for a chain that currently has none
 | **Inflation neutrality** | The long-term state in which ARC burned from fees equals ARC issued to validators and stakers. |
 
 ### Integration Notes
+
+The table lists behaviours of Arc today that differ from what an Ethereum developer, or a reader of the whitepaper, would assume.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -293,6 +314,24 @@ Token holders would decide fees, inflation and burn parameters. Today those econ
 
 Only at the RPC level. Nodes hide pending-transaction RPCs by default and remove the bundle and private-transaction methods from public endpoints. The mempool is not encrypted, blocks are built by the rotating proposer, and no builder auction exists. The whitepaper's encrypted mempools, TEE block building and sealed-bid auctions are future components.
 
+## Gaps
+
+The comparison rests on one copy of the whitepaper, the documentation as read in September 2026 and one commit of the node, and several of the whitepaper's numbers are left open by the paper itself:
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article was published without a URL for the whitepaper. Circle's ARC whitepaper page links a PDF created on 9 May 2026, and the quoted sentences were matched against it on 29 December 2026. | Circle can replace the file at the same address, and the quotations would then no longer match. | The [ARC whitepaper page](https://www.arc.io/arc-token-whitepaper) on arc.io and the PDF it links. |
+| The introduction dates the documentation to 16 September 2026, but the pages read include versions last modified later: the post-quantum page on 18 September, others up to 23 September 2026. On the live pages, accessed 29 December 2026, the fee-display guide still works with a 500,000 gwei base fee and "0.00000084 USDC", and the fee pages still say "sequencer". | The read date in the introduction is a few days early, and three of the four documentation inconsistencies are still present. | The live [Stable fee design](https://docs.arc.io/arc/concepts/stable-fee-design) and [fee-display](https://docs.arc.io/integrate/wallets/fee-display) pages. |
+| The fourth documentation inconsistency is not one. The "In progress" row of the post-quantum roadmap is the milestone "Post-quantum wallet signatures", whose scope says that Arc mainnet supports SLH-DSA-SHA2-128s verification and that native wallet signing is a future milestone. The version read for the article, last modified 18 September 2026, already had this row, and so does the live page, last modified 17 December 2026 and accessed 29 December 2026. | "Live on Arc mainnet" and "In progress" describe two parts of one milestone, so the divergence section counts an error the page does not contain. | The [Post-quantum security](https://docs.arc.io/arc/concepts/post-quantum-security) page, roadmap table. |
+| Privacy was "not yet available" in the documentation read. The live opt-in privacy page, last modified 17 December 2026 and accessed 29 December 2026, says the Arc Privacy Sector is available on Devnet, with access on request to Circle. | The privacy row of the divergence table describes September 2026; APS is still absent from mainnet. | The [Arc Privacy Sector](https://docs.arc.io/arc/concepts/opt-in-privacy) page. |
+| The node was read at commit `6e76402` (ten commits after v0.8.0). At release v0.9.0 (tag of 3 December 2026) the fee crediting in `handler.rs` and the round-robin formula in `proposer.rs` are unchanged. The release adds the `Zero9` hardfork, active on mainnet from 15 December 2026, so the list `Zero3` to `Zero8` in the governance section is out of date. | Every "the code does" statement is tied to `6e76402`; the fee and proposer findings still hold at v0.9.0. | The v0.9.0 section of [`CHANGELOG.md`](https://github.com/circlefin/arc-node/blob/v0.9.0/CHANGELOG.md) in circlefin/arc-node. |
+| The whitepaper names no price source for converting fees into ARC and does not say who carries ARC's price risk between collection and conversion. | This decides whether the fee path depends on an oracle, an onchain market or an auction, and what each one can break. | A later Circle specification of the conversion; Figure 4 of the whitepaper for the current description. |
+| The burn ratio (50% only in the illustrative Figure 3), the issuance decay schedule and the unlock schedules are not fixed. | The supply path and the date of inflation neutrality cannot be computed from the paper. | Circle's announcement of the unlock schedules, which the whitepaper says will follow "in the coming months". |
+| The reading of the disclaimer as addressing the Howey "efforts of others" criterion, and the statement that an EU offer would need a MiCA crypto-asset white paper, are the article's own inferences. | Neither is a statement by Circle or by a regulator. | [Regulation (EU) 2023/1114 (MiCA)](https://eur-lex.europa.eu/eli/reg/2023/1114/oj), Title II, and a legal reading of the whitepaper's disclaimer. |
+| The recipient of the "10% to Arc" share of custom App Kit bridge fees is not defined in the documentation. | It is unclear whether that share would join the ARC fee path or go to Circle. | The App Kit fee pages on docs.arc.io. |
+| Mainnet was in a "private mainnet phase" in the documentation read. The live RPC endpoints page, last modified 11 November 2026 and accessed 29 December 2026, says Circle's primary mainnet endpoint "accepts anonymous requests" and needs no API key or credentials. The date on which access opened was not found. | The Conclusion's timeline bullet and the Integration Notes row on a permissioned mainnet RPC describe September 2026, not the current network. | [Arc documentation, RPC endpoints](https://docs.arc.io/arc/references/rpc-endpoints), live version. |
+| The prerequisites recall general background that the article's own sources do not state. They were checked on 29 December 2026: the base-fee burn against EIP-1559, MEV and proposer-builder separation against ethereum.org, the oracle point against ethereum.org, the TEE description against the AWS Nitro Enclaves User Guide, and the weighted proposer function against the Tendermint paper. | These points frame the comparison and are not statements about Arc. | The sources listed under Background in the References. |
+
 ## References
 
 ### Analyzed source
@@ -302,13 +341,26 @@ Only at the RPC level. Nodes hide pending-transaction RPCs by default and remove
 
 ### Whitepaper and documentation
 
-- *ARC: The Native Asset of the Economic OS*, Circle, May 2026 (whitepaper, published through [arc.network](https://arc.network))
-- [Arc documentation — Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer)
-- [Arc documentation — Stable fee design](https://docs.arc.io/arc/concepts/stable-fee-design)
-- [Arc documentation — Stablecoin-native model](https://docs.arc.io/arc/concepts/stablecoin-native-model)
-- [Arc documentation — Opt-in privacy](https://docs.arc.io/arc/concepts/opt-in-privacy)
-- [Arc documentation — Deterministic finality](https://docs.arc.io/arc/concepts/deterministic-finality)
-- [Arc documentation — RPC endpoints](https://docs.arc.io/arc/references/rpc-endpoints)
+- *ARC: The Native Asset of the Economic OS*, Circle, May 2026 (PDF created 2026-05-09), accessed 2026-12-29. [PDF](https://6778953.fs1.hubspotusercontent-na1.net/hubfs/6778953/PDFs/arc_whitepaper.pdf), linked from the [ARC whitepaper page](https://www.arc.io/arc-token-whitepaper)
+- [Arc documentation — Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer) — version read for the article last modified 2026-09-16; live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — Stable fee design](https://docs.arc.io/arc/concepts/stable-fee-design) — version read for the article last modified 2026-09-14; live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — Stablecoin-native model](https://docs.arc.io/arc/concepts/stablecoin-native-model) — version read for the article last modified 2026-09-08; live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — Opt-in privacy](https://docs.arc.io/arc/concepts/opt-in-privacy) — version read for the article last modified 2026-07-31; live page last modified 2026-12-17, accessed 2026-12-29
+- [Arc documentation — Deterministic finality](https://docs.arc.io/arc/concepts/deterministic-finality) — version read for the article last modified 2026-07-31; live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — RPC endpoints](https://docs.arc.io/arc/references/rpc-endpoints) — version read for the article last modified 2026-09-16; live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — Post-quantum security](https://docs.arc.io/arc/concepts/post-quantum-security) — version read for the article last modified 2026-09-18; live page last modified 2026-12-17, accessed 2026-12-29
+- [Arc documentation — Display transaction fees](https://docs.arc.io/integrate/wallets/fee-display) — version read for the article last modified 2026-09-08; live page last modified 2026-11-11, accessed 2026-12-29
+
+### Release notes
+
+- [circlefin/arc-node `CHANGELOG.md`, v0.9.0](https://github.com/circlefin/arc-node/blob/v0.9.0/CHANGELOG.md), release tagged 2026-12-03, accessed 2026-12-29
+
+### Background
+
+- [The latest gossip on BFT consensus](https://arxiv.org/abs/1807.04938) (Buchman, Kwon, Milosevic), 2018, accessed 2026-12-29, the Tendermint algorithm and its proposer function
+- [Maximal extractable value (MEV)](https://ethereum.org/en/developers/docs/mev/), ethereum.org, undated, accessed 2026-12-29
+- [Oracles](https://ethereum.org/en/developers/docs/oracles/), ethereum.org, undated, accessed 2026-12-29
+- [What is Nitro Enclaves?](https://docs.aws.amazon.com/enclaves/latest/user/nitro-enclave.html) and [Cryptographic attestation](https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html), AWS Nitro Enclaves User Guide, undated, accessed 2026-12-29
 
 ### Standards
 
@@ -320,7 +372,6 @@ Only at the RPC level. Nodes hide pending-transaction RPCs by default and remove
 
 - [Issuing a Token Under MiCA — The Crypto-Asset White Paper and Its Exemptions (Title II)]({{site.url_complet}}/2026/09/17/mica-crypto-asset-white-paper-token-issuers/)
 - [Stablecoins Under MiCA — Asset-Referenced Tokens and E-Money Tokens (Titles III and IV)]({{site.url_complet}}/2026/09/17/mica-stablecoins-asset-referenced-tokens-e-money-tokens/)
-- [BIO Tokenomics - Supply, Unlocks, Demand and Value Capture of Bio Protocol's Token]({{site.url_complet}}/2026/09/18/bio-protocol-tokenomics-analysis/)
 - [Inside Circle's SponsorPaymaster — How a Verifying Paymaster Is Built]({{site.url_complet}}/2026/09/09/circle-sponsor-paymaster-erc4337/)
 - [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
 - [Blockchain gas price]({{site.url_complet}}/2025/11/10/blockchain-gas-price/)

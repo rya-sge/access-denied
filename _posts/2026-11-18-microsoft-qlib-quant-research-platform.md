@@ -2,7 +2,7 @@
 layout: post
 title: "Microsoft qlib - Architecture, Alpha Research Workflow, Backtesting and Security Review"
 date:   2026-11-18
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance ai security
@@ -489,11 +489,31 @@ qlib turns stock-selection research into a reproducible machine-learning pipelin
 - **The worked example** produced an IC of 0.063 and a gross excess return of 13.0 % a year that fell to 3.6 % after costs, with t-statistics too low to claim any edge, on data that is synthetic by construction.
 - **The main risks** are by design: configurations, YAML files and pickles execute code, the bundled dataset download is unverified, and MLflow stores the local `git diff` and host name.
 
+The diagram summarises how a signal travels from the data folder to the cost-adjusted result. Solid arrows follow the pipeline, and dashed arrows mark where a risk by design enters it.
+
+```mermaid
+flowchart TD
+    D["Data folder<br/>float32 files by calendar index<br/>no checksum, no publication date"] --> F["Features<br/>expressions, whitelisted parser"]
+    F --> REF{"Sign of N in Ref(x, N)"}
+    REF -->|"positive"| LAG["Lagged feature"]
+    REF -->|"negative"| LEAK["Leak into the future"]
+    LAG --> H["Alpha158 for tree models<br/>Alpha360 for sequence models<br/>label two days ahead"]
+    H --> W["Workflow<br/>MLflow recorder: predictions, IC, backtest"]
+    W --> B["Backtest<br/>strategy, executor, exchange<br/>trades on the previous step's signal"]
+    B --> R["Excess return with and without cost<br/>summed, x238 scale"]
+    R --> EX["Worked example<br/>IC 0.063, 13.0 % gross, 3.6 % net a year<br/>no edge shown, synthetic data"]
+    DL["Bundled dataset download<br/>unverified"] -.-> D
+    CFG["Configurations, qrun YAML, pickles<br/>execute code"] -.-> W
+    W -.-> GIT["MLflow stores the local git diff<br/>and the host name"]
+```
+
 ![Mindmap of Microsoft qlib covering the data layer, datasets, models, workflow, backtest, evaluation, online and RL modules, and security risks by design]({{site.url_complet}}/assets/article/finance/qlib/2026-11-18-microsoft-qlib-quant-research-platform-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the qlib components and the signal-evaluation terms that the body uses.
 
 | Term | Definition |
 |------|------------|
@@ -519,6 +539,8 @@ qlib turns stock-selection research into a reproducible machine-learning pipelin
 | **Look-ahead bias** | Use of data that did not exist at the simulated decision time, which inflates IC and backtest results. |
 
 ### Integration Notes
+
+Each row pairs a qlib default or behaviour found in the code with the setting or habit that avoids a wrong result.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -632,7 +654,7 @@ The following points were not settled by the sources read for this article and s
 - Microsoft, [qlib pull request #343, *Support Point-in-time Data Operation*](https://github.com/microsoft/qlib/pull/343), merged 10 March 2022
 - Microsoft, [qlib release v0.9.0](https://github.com/microsoft/qlib/releases/tag/v0.9.0), 9 December 2022
 - Microsoft, [qlib release v0.9.7](https://github.com/microsoft/qlib/releases/tag/v0.9.7), 15 August 2025
-- Python Package Index, [*pyqlib* release history](https://pypi.org/project/pyqlib/#history), read 25 November 2026
+- Python Package Index, [*pyqlib* release history](https://pypi.org/project/pyqlib/#history) — undated, accessed 2026-11-25
 - Microsoft, [qlib pull request #2339, *fix(security)!: harden artifact serialization and loading*](https://github.com/microsoft/qlib/pull/2339), merged 8 October 2026
 - Microsoft, [qlib pull request #2340, *fix(security): constrain config-driven code execution*](https://github.com/microsoft/qlib/pull/2340), merged 8 October 2026
 - Microsoft, [qlib release v0.9.8](https://github.com/microsoft/qlib/releases/tag/v0.9.8), 8 October 2026
@@ -644,3 +666,4 @@ The following points were not settled by the sources read for this article and s
 - [Machine Learning - Supervised vs. Unsupervised Learning]({{site.url_complet}}/2025/01/22/supervised-unsupervised-learning/)
 - [Sampling and Standard Error - Estimating a Population Mean from One Random Sample]({{site.url_complet}}/2026/10/26/sampling-standard-error-mean/)
 - [A Threat Model of the Dependency Update Path: What Dependabot Protects and What It Exposes]({{site.url_complet}}/2026/11/05/dependency-update-path-threat-model/)
+- [Portfolio Optimisation Concepts - From Returns and Covariance to Markowitz, Black-Litterman and HRP]({{site.url_complet}}/2026/11/18/portfolio-optimization-concepts-markowitz-black-litterman/)

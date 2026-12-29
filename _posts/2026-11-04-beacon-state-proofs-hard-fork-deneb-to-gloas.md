@@ -2,7 +2,7 @@
 layout: post
 title: "When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas"
 date:   2026-11-04
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum security
@@ -76,7 +76,7 @@ Gloas keeps the same semantics in the current draft: `specs/gloas/builder.md` se
 
 ### From the block root to a Validator field
 
-`BeaconBlockHeader` has five fields and `Validator` has eight, and neither has changed since phase0. [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688), the Gloas SSZ change described below, keeps both as plain containers, so these two tables are stable:
+`BeaconBlockHeader` has five fields and `Validator` has eight, both unchanged since phase0. [EIP-7688](https://eips.ethereum.org/EIPS/eip-7688), the Gloas SSZ change described below, keeps both as plain containers, so these two tables are stable:
 
 | `BeaconBlockHeader` field | gindex |
 |---------------------------|--------|
@@ -268,6 +268,8 @@ Each cell gives the gindex inside `BeaconState`, then the gindex from the beacon
 *Source:* `specs/electra/beacon-chain.md`, at the pinned `consensus-specs` commit.
 
 ### Validator and balance leaves
+
+The table gives, for each fork, the proof length of a validator field and of a balance chunk from the block root, then three sample gindices; the Gloas column shows that the length starts to depend on the index.
 
 | Leaf, from the block root | Deneb | Electra and Fulu | Gloas (draft) |
 |---------------------------|-------|------------------|---------------|
@@ -647,11 +649,34 @@ Beacon proofs tie a contract to a container layout that the protocol changes for
 - **Design.** Select the layout from the proven `header.slot`, derive the length from the gindex, keep old layouts while their roots are readable, and decide in advance how the verifier behaves at an unknown fork.
 - **Findings.** The Code4rena finding shows why the length has to be exact, and the Cantina finding shows how a one-character comparison at a boundary loses a withdrawal.
 
+The diagram summarises these claims: the proof chain, what each fork does to it, what a stale verifier then returns, and the design checks that close each failure.
+
+```mermaid
+flowchart TD
+    R["EIP-4788 parent block root, 3 siblings to state_root"] -->|"fork-dependent path"| F["Validator field: 53 siblings on Fulu"]
+    F -->|"at each hard fork"| K["The BeaconState layout changes"]
+    K --> E["Electra: 32 + i becomes 64 + i, one more sibling"]
+    K --> U["Fulu: one field added, nothing moved"]
+    K --> G["Gloas draft: progressive tree, length depends on the index"]
+    E --> ST{"Verifier keeps stale constants"}
+    G --> ST
+    ST -->|"deep validator and balance paths"| RV["Revert until the verifier is upgraded"]
+    ST -->|"shallow paths"| WV["Verify an internal hash or zero"]
+    WV --> D["Design checks"]
+    D --> D1["Select the layout from the proven header.slot"]
+    D --> D2["Derive the length from the gindex: Code4rena H-01"]
+    D --> D3["Keep old layouts while their roots are readable"]
+    D --> D4["Decide the behaviour at an unknown fork"]
+    D --> D5["Check each boundary comparison: Cantina 3.1.1"]
+```
+
 ![Mindmap of beacon state proofs across hard forks covering the proof chain, generalized index rules, per-fork layouts, stale proof outcomes, verifier design and the two findings]({{site.url_complet}}/assets/article/blockchain/ethereum/staking/2026-11-04-beacon-state-proofs-hard-fork-deneb-to-gloas-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the consensus and SSZ terms that the article relies on, then the two terms it introduces for stale proofs and fork detection.
 
 | Term | Definition |
 |------|------------|
@@ -681,6 +706,8 @@ These properties apply to any contract that verifies beacon data, in the wording
 
 #### Root source
 
+These checks concern where the beacon block root comes from and how long it stays readable.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The root is read from the EIP-4788 contract or from a documented trusted relay, never from calldata alone. | A prover supplies a root of their own and any proof verifies. |
@@ -689,6 +716,8 @@ These properties apply to any contract that verifies beacon data, in the wording
 | ☐ | A revert for a root outside the buffer leaves no partial state. | A multi-step flow that stored partial state cannot complete once its root leaves the buffer, after about 27.3 hours. |
 
 #### Proof structure
+
+These checks concern the shape of the proof itself: its length, its hash function and the bits of its index.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -699,6 +728,8 @@ These properties apply to any contract that verifies beacon data, in the wording
 | ☐ | The SHA-256 precompile call is checked in assembly verifiers. | A failed call leaves a stale buffer that is treated as a hash. |
 
 #### Fork handling
+
+These checks concern which layout the verifier applies, and what it does at a fork it does not know.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -711,6 +742,8 @@ These properties apply to any contract that verifies beacon data, in the wording
 
 #### Values and accounting
 
+These checks concern how a verified leaf is decoded and what the contract does with the value.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | `uint64` leaves are decoded as little-endian, and the balance lane comes from `i % 4`. | A wrong value or another validator's balance is used. |
@@ -720,6 +753,8 @@ These properties apply to any contract that verifies beacon data, in the wording
 | ☐ | Electra queues (`pending_deposits`, `pending_partial_withdrawals`, `pending_consolidations`) are part of the accounting model. | Amounts are double counted or omitted. |
 
 #### Ordering and replay
+
+These checks concern comparisons between proven times and stored ones, and the keys that stop a proof from being used twice.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -765,7 +800,7 @@ The difference is whether the stale path stays inside the new tree:
 
 The root stored for that block is the parent block's root. On mainnet, execution block 22,431,084 at timestamp 1746612311 stores the root of slot 11,649,023, a Deneb block. The verifier selects gindex 715 for a state that needs 363. The fix is to prove `header.slot` at gindex 8 and compare it with the fork slot 11,649,024.
 
-**Q: Does a `require(proof.length >= 32)` fix the Code4rena H-01 finding?**
+**Q: Does a `require(proof.length >= 32)` fix the Code4rena H-01 finding, where an empty slot proof verified?**
 
 It stops only the empty proof. On a header, one-sibling and two-sibling proofs with index 0 also verify, by presenting an internal node as the slot leaf. Only the exact depth of three returns the slot, so the check has to be `proof.length == 32 * depth`, or a walk driven by the gindex.
 
@@ -865,10 +900,5 @@ The points below are open, and should be checked before relying on the correspon
 - [Ethereum Upgrade Pectra - Overview]({{site.url_complet}}/2025/05/02/ethereum-pectra-upgrade/)
 - [Ethereum Upgrade Fusaka - Overview]({{site.url_complet}}/2026/10/23/ethereum-fusaka-upgrade-overview/)
 - [Ethereum Upgrade Glamsterdam - Overview]({{site.url_complet}}/2026/10/23/ethereum-glamsterdam-upgrade-overview/)
-- [Ethereum Staking - How It Works]({{site.url_complet}}/2024/03/28/ethereum-staking/)
 - [Ethereum's Hidden Contracts: The System Contracts Behind Every Block]({{site.url_complet}}/2026/11/04/ethereum-system-contracts/)
-- [How Ethereum Finalises Blocks: LMD GHOST and Casper FFG]({{site.url_complet}}/2026/11/04/ethereum-finality-lmd-ghost-casper-ffg/)
 - [SSZ vs RLP: How Ethereum Serialises Data on Each Layer]({{site.url_complet}}/2026/11/04/ssz-vs-rlp-ethereum-serialization/)
-- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
-- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
-- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)

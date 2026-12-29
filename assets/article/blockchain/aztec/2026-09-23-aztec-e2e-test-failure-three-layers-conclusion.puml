@@ -1,0 +1,30 @@
+@startuml
+title One assertion, three layers: what failed and what caused it
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "**Visible error**\nCannot resolve a constrained tagging secret\nfor an invalid recipient" as E #FDEEEE
+
+rectangle "**Layer 1, independent**\nunpinned transitive zod, newer than\nthe framework, broke deployment\n-> pinned to 4.4.3" as L1 #FFFFFF
+rectangle "**Layer 2, a real defect**\nthe test slept longer than its timeout\n-> timeout derived from the delay;\nthe mints still failed" as L2 #FFFFFF
+
+rectangle "**Cause**: the chain never advanced\nanvil's clock does not follow wall time;\nan L2 block needs a transaction" as C
+rectangle "Public getter, evaluated now:\nissuer address set" as PUB
+rectangle "Private read, anchored to the tip:\nissuer address still zero" as PRIV
+rectangle "Auditability change: the mint also sends\nthe issuer a constrained Transfer event\n(before: only an offchain copy, readable by nobody)" as A
+rectangle "Constrained delivery to zero,\nnot a curve point -> abort" as D
+
+L1 -[dashed]-> E : blocked the run first,\nunrelated
+L2 -[dashed]-> E : fixed, not the cause
+C --> PUB
+C --> PRIV
+PRIV --> D
+A --> D
+D --> E
+@enduml

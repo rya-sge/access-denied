@@ -1,0 +1,37 @@
+@startuml
+title BIO tokenomics on 18 September 2026: supply side against demand side
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam component {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor white
+  BorderColor #2E8B67
+}
+
+package "Supply: 3.32 B fully minted, no inflation, no burn" as S {
+  [Insiders\n49 % of supply] as ins
+  [Treasury-discretionary\n25 %] as tre
+  [Public, sold or airdropped\nat most 26 %] as pub
+  [909 M in vesting contracts\n278 M to 320 M a year, linear\nto about 2028 and May 2030] as vest
+}
+
+package "Market" as M {
+  [2.15 B circulating\nMC 57.7 M USD, FDV 89.3 M USD\nMC / TVL 16.3, no revenue ratio] as mkt
+}
+
+package "Demand and value capture" as D {
+  [veBIO\n115.4 M BIO locked, flat over a year\nlaunch priority, project-token airdrops] as ve
+  [Bio treasury\n30 % of a 1 % swap tax\nin the traded pair] as bt
+}
+
+ins --> vest
+vest --> mkt : unlocks
+tre ..> mkt : governance votes
+pub --> mkt
+mkt --> ve : lock
+bt ..> mkt : no documented path\nto BIO
+@enduml

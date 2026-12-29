@@ -2,7 +2,7 @@
 layout: post
 title: "How Pendle V2 Works - SY, PT and YT, the Rate AMM, Oracles and PT as Collateral"
 date:   2026-11-16
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ethereum
@@ -285,7 +285,7 @@ Practical points from the integration guide and the code:
 
 - **Cardinality starts at 1.** A window older than the oldest observation reverts with `OracleTargetTooOld`. Anyone can call `increaseObservationsCardinalityNext(n)`, and the integrator then waits `D` seconds. `getOracleState(market, duration)` reports readiness and the number of slots needed, about one per block over the window: the integration guide's table gives 85 slots for 900 s on Ethereum. The formula behind that count is in the Integration Notes.
 - **Recommended windows** are 900 s or 1800 s. A window of 0 returns the spot `lastLnImpliedRate`, which is manipulable within a block and should not price collateral.
-- **Price to SY, not to asset.** Pendle guarantees PT to SY; SY to asset (sUSDe to USDe, ezETH to ETH) happens outside Pendle and may trade at a discount. The docs advise `getPtToSyRate` times the yield token's price over `getPtToAssetRate` times the asset's price.
+- **Price PT in SY.** Pendle guarantees PT to SY; SY to asset (sUSDe to USDe, ezETH to ETH) happens outside Pendle and may trade at a discount. The docs advise `getPtToSyRate` times the yield token's price over `getPtToAssetRate` times the asset's price.
 - **`PendleChainlinkOracle`**, the wrapper with Chainlink's interface, reports `updatedAt = block.timestamp` and `roundId = 0`, so a staleness check on it tests nothing. Its answer reads as whole tokens with 18 decimals: answer / 1e18 is the number of output tokens one input token is worth. For an 18-decimal PT worth 0.95 of a 6-decimal output token, the raw rate per raw unit, scaled by 1e18, is 950,000; the wrapper multiplies it by $$10^{18}/10^{6}$$ and reports $$0.95 \times 10^{18}$$. Pendle's FAQ gives a different reading of the decimals, noted in the Integration Notes.
 
 *Implementation:* `PendleChainlinkOracle._descalePrice`.
@@ -367,11 +367,29 @@ Pendle V2 turns a yield-bearing token into a fixed-maturity bond and a yield str
 - **The two oracles** trade accuracy for liveness: the TWAP follows the market and can be moved by it, while the linear discount ignores the market and overprices PT when rates rise far enough above its discount.
 - **As collateral**, a PT depends on the pool's depth before expiry, the SY's exit after it, the solvency of the yield token, and Pendle's and the SY's admin keys.
 
+The diagram summarises the chain from the yield token to a lending market: solid arrows are the path a PT takes, dashed arrows the dependencies a lender against PT carries.
+
+```mermaid
+flowchart TD
+    YT0["Yield token"] --> SY["SY: exchangeRate, narrow redemption set, owner pause"]
+    SY --> PY["PT and YT minted at a PY index that never decreases"]
+    PY --> MK["PT/SY market: logit curve, anchor keeps the implied rate"]
+    MK --> TW["TWAP oracle: follows the market, can be moved by it"]
+    LD["Linear-discount oracle: ignores the market"] --> LM["Lending market with PT collateral"]
+    TW --> LM
+    MK -.->|"pool depth before expiry, reverts past 96% PT"| LM
+    SY -.->|"exit after expiry, solvency of the yield token"| LM
+    AK["Pendle and SY admin keys"] -.-> LM
+    LD -.->|"overprices PT when rates rise above its discount"| LM
+```
+
 ![Mindmap of Pendle V2 covering the SY wrapper, the PT and YT split, the market AMM, the PT price, the oracles, the router and PT as collateral]({{site.url_complet}}/assets/article/blockchain/defi/pendle/2026-11-16-pendle-v2-pt-yt-amm-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the yield-bearing token it starts from to the oracles and the lending threshold.
 
 | Term | Definition |
 |------|------------|
@@ -397,6 +415,8 @@ Pendle V2 turns a yield-bearing token into a fixed-maturity bond and a yield str
 
 ### Invariants
 
+Each row states a property the Pendle contracts keep, the code that enforces it, and what would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | The PY index never decreases. | `_pyIndexCurrent` takes the max of the SY rate and the stored index. | Never by design; a falling SY rate is absorbed by redeeming fewer SY, not by lowering the index. |
@@ -407,6 +427,8 @@ Pendle V2 turns a yield-bearing token into a fixed-maturity bond and a yield str
 | Without trades, the implied rate stays constant over time. | The anchor is re-solved from `lastLnImpliedRate` before each trade. | A trade, which moves `lastLnImpliedRate`. |
 
 ### Integration Notes
+
+The rows list behaviours of the contracts and oracles that differ from what a caller would assume, with what an integrator should do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -439,7 +461,7 @@ The risks below are those a PT holder or a lender against PT carries. They start
 
 #### Depeg
 
-- **PT = 1 asset only if the SY is solvent.** The PY index does not fall, so a drop in the SY rate passes to PT holders in full. The documentation's example returns 115 asset for 120 PT.
+- **PT = 1 asset only if the SY is solvent.** The PY index does not fall, so PT holders bear the whole fall of the SY rate. The documentation's example returns 115 asset for 120 PT.
 - **Asset versus yield token.** PT's asset, such as USDe or stETH, can itself trade away from its target, and the yield token can trade below its exchange rate (an exit queue, a cooldown). A feed priced in asset hides both.
 
 #### Collateral and market risk
@@ -470,6 +492,8 @@ The risks below are those a PT holder or a lender against PT carries. They start
 - None found in the sources specific to Pendle's design; the regulatory profile follows the underlying yield token.
 
 #### Summary
+
+The table gathers the risks above, with what the design does about each and what is left to the PT holder or the lender.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |------|---------------------|-------------------------------|--------------|
@@ -557,27 +581,27 @@ The points below were not settled by the sources read for this article.
 
 ### Documentation
 
-- [Pendle V2 developer documentation](https://docs.pendle.finance/pendle-v2-dev/), read 2026-11-16
+- [Pendle V2 developer documentation](https://docs.pendle.finance/pendle-v2-dev/) — undated, accessed 2026-11-16
 - [Pendle Oracle Overview](https://docs.pendle.finance/pendle-v2-dev/Oracles/OracleOverview)
 - [PT as Collateral in a Money Market](https://docs.pendle.finance/pendle-v2-dev/Oracles/PTAsCollateral)
 - [Linear Discount Oracle](https://docs.pendle.finance/pendle-v2-dev/Oracles/DeterministicOracles/LinearDiscountOracle) and [Choosing Linear Discount Parameters](https://docs.pendle.finance/pendle-v2-dev/Oracles/DeterministicOracles/ChoosingLinearDiscountParams)
 - [How to Integrate PT and LP Oracle](https://docs.pendle.finance/pendle-v2-dev/Oracles/HowToIntegratePtAndLpOracle)
-- [Vu Nguyen, A study on AMMs for trading fixed yield and Pendle V2's Principal Token AMM](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/whitepapers/AMM.pdf), 14 October 2022 (`whitepapers/AMM.pdf` in the analyzed repository), read 2026-11-18
+- [Vu Nguyen, A study on AMMs for trading fixed yield and Pendle V2's Principal Token AMM](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/whitepapers/AMM.pdf) — `whitepapers/AMM.pdf` in the analyzed repository, 2022-10-14, accessed 2026-11-18
 - [Pendle API Overview](https://docs.pendle.finance/pendle-v2-dev/Backend/ApiOverview) and [Router Types and Utility Functions](https://docs.pendle.finance/pendle-v2-dev/Contracts/PendleRouter/ApiReference/Types)
-- [Spark forum, June 26 2025 proposed changes to Spark](https://forum.sky.money/t/june-26-2025-proposed-changes-to-spark-for-upcoming-spell/26663) (linear discount rates for PT listings), cited by Pendle and read 2026-11-25 for the timeline
+- [Spark forum, June 26 2025 proposed changes to Spark](https://forum.sky.money/t/june-26-2025-proposed-changes-to-spark-for-upcoming-spell/26663) — linear discount rates for PT listings, cited by Pendle, 2025-06-13, accessed 2026-11-25
 - [Uniswap V3 oracle concepts](https://docs.uniswap.org/concepts/protocol/oracle)
 - [ERC-4626: Tokenized Vaults](https://eips.ethereum.org/EIPS/eip-4626)
 - [Claude Code](https://claude.com/product/claude-code)
 
 ### Timeline sources
 
-- [ERC-5115: SY Token](https://eips.ethereum.org/EIPS/eip-5115), Vu Nguyen, Long Vuong and Anton Buenavista, created 30 May 2022, read 2026-11-25
-- [WatchPug, Pendle PT Oracle Audit Report](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/audits/LpPtoracle/WatchPug-PtOracle.pdf), 26 May 2023, read 2026-11-25
-- [WatchPug, Pendle MarketV6 Audit Report](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/audits/marketV6/WatchPug.pdf), 23 October 2025, read 2026-11-25
-- [Pendle, Post Mortem](https://x.com/pendle_fi/status/1831168623634993402) (on X), Penpie incident, 4 September 2024, read 2026-11-25
-- [Aave governance, ARFC Onboard Pendle PT tokens to Aave V3 Core Instance](https://governance.aave.com/t/arfc-onboard-pendle-pt-tokens-to-aave-v3-core-instance/20541), ACI, 7 January 2025 (Snapshot result 11 April 2025), read 2026-11-25
-- [Sky forum, June 26 2025 proposed changes to Spark](https://forum.skyeco.com/t/june-26-2025-proposed-changes-to-spark-for-upcoming-spell/26663), Phoenix Labs, 13 June 2025, read 2026-11-25
-- [pendle-core-v2-public commit 7bde3ec, Deprecate voting escrow](https://github.com/pendle-finance/pendle-core-v2-public/commit/7bde3ecbec38082b5c00f73a4ef142ed0f71cdb8), Pendle, 20 January 2026, read 2026-11-25
+- [ERC-5115: SY Token](https://eips.ethereum.org/EIPS/eip-5115) — Vu Nguyen, Long Vuong and Anton Buenavista, created 2022-05-30, accessed 2026-11-25
+- [WatchPug, Pendle PT Oracle Audit Report](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/audits/LpPtoracle/WatchPug-PtOracle.pdf) — 2023-05-26, accessed 2026-11-25
+- [WatchPug, Pendle MarketV6 Audit Report](https://github.com/pendle-finance/pendle-core-v2-public/blob/87685c89d05087535e9b9647eeda0e3d297d1f06/audits/marketV6/WatchPug.pdf) — 2025-10-23, accessed 2026-11-25
+- [Pendle, Post Mortem](https://x.com/pendle_fi/status/1831168623634993402) (on X), Penpie incident — 2024-09-04, accessed 2026-11-25
+- [Aave governance, ARFC Onboard Pendle PT tokens to Aave V3 Core Instance](https://governance.aave.com/t/arfc-onboard-pendle-pt-tokens-to-aave-v3-core-instance/20541), ACI — 2025-01-07 (Snapshot result 2025-04-11), accessed 2026-11-25
+- [Sky forum, June 26 2025 proposed changes to Spark](https://forum.skyeco.com/t/june-26-2025-proposed-changes-to-spark-for-upcoming-spell/26663), Phoenix Labs — 2025-06-13, accessed 2026-11-25
+- [pendle-core-v2-public commit 7bde3ec, Deprecate voting escrow](https://github.com/pendle-finance/pendle-core-v2-public/commit/7bde3ecbec38082b5c00f73a4ef142ed0f71cdb8), Pendle — 2026-01-20, accessed 2026-11-25
 - Contract creation blocks and transactions for the market factories, the linear-discount oracle factory and the timelock, read from Ethereum on 2026-11-25. Powered by [Etherscan.io APIs](https://etherscan.io)
 
 ### Related articles
@@ -588,4 +612,3 @@ The points below were not settled by the sources read for this article.
 - [The PT-reUSD Liquidations on Morpho - How a 320,000 SY Trade Liquidated 36M, Replayed from On-Chain State]({{site.url_complet}}/2026/10/11/pt-reusd-morpho-liquidations-pendle-twap-replay/)
 - [Pricing Yield Collateral on Morpho - Huma's PST Exchange Rate and Ojo's Pendle PT Feed]({{site.url_complet}}/2026/10/11/huma-pst-ojo-pt-oracle-morpho-collateral-pricing/)
 - [Risk of Ethena's USDe and sUSDe - Backing Venues, Depeg Priors and a Leveraged PT Position]({{site.url_complet}}/2026/10/11/ethena-usde-risk-backing-venues-leveraged-positions/)
-- [The Unified Risk Layer for DeFi - From Price Oracles to Protocol-Owned Risk Oracles]({{site.url_complet}}/2026/07/02/defi-unified-risk-layer-llama-guard/)

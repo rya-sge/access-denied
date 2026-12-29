@@ -2,6 +2,7 @@
 layout: post
 title: "The Bybit Hack of February 2025 - One Blind-Signed delegatecall and the Largest Exchange Thefts Compared"
 date: 2026-10-30
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security
@@ -33,6 +34,8 @@ The attack combines a standard multisig wallet with a feature of that wallet tha
 - **TraderTraitor.** The North Korean unit, part of what is usually called the Lazarus Group, that the FBI named for this theft. It is also behind DMM Bitcoin (2024) and, according to TRM Labs, the Binance drain of 2026.
 
 ## Key facts
+
+The table gathers the incident's main figures and addresses, each with the source it was taken from.
 
 | Item | Value | Source |
 |------|-------|--------|
@@ -203,11 +206,28 @@ Bybit lost 1.46 billion USD because three humans approved a transaction they cou
 - **Recovery.** About 5.3% was recovered or frozen after 18 months. Bybit stayed solvent by replacing the ETH within three days.
 - **Comparison.** The largest exchange hacks since 2024 all compromised the signing process rather than the keys, and all five are attributed to North Korea. The asset stolen, more than the method, determines how much can be frozen.
 
+The diagram summarises the chain from the compromised interface to the low recovery. Dashed arrows link the two findings of the comparison to the step they explain.
+
+```mermaid
+flowchart TD
+    R["Safe{Wallet} front end compromised through a developer's machine and AWS tokens"] --> S["Signers approve a transaction they cannot read"]
+    S --> M["One execTransaction with DelegateCall runs the Trojan"]
+    M --> W["Slot 0 holds the backdoor, so the sweeps need no signature"]
+    W --> L["1.46 billion USD in ETH and staking tokens taken"]
+    L --> TH["About 361,255 ETH through THORChain and 79,655 ETH through eXch in about ten days"]
+    TH --> RC["About 5.3% recovered or frozen after 18 months"]
+    L --> SV["ETH replaced within three days, Bybit stays solvent"]
+    C["Since 2024 the largest exchange hacks hit the signing process, all five attributed to North Korea"] -.-> S
+    A["The asset stolen decides how much can be frozen"] -.-> RC
+```
+
 ![Mindmap of the Bybit hack covering the attack chain from the Safe developer's machine to the delegatecall, the on-chain sweeps, the laundering through THORChain and eXch, the recovery, and the comparison with other exchange hacks](/assets/article/blockchain/hack/2026-10-30-bybit-hack-february-2025-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the contract and attack vocabulary that the article uses without stopping to define it.
 
 | Term | Definition |
 |------|------------|
@@ -221,6 +241,8 @@ Bybit lost 1.46 billion USD because three humans approved a transaction they cou
 | **THORChain** | A cross-chain DEX that swaps native assets, such as ETH for BTC, without identity checks. |
 
 ### Addresses and transactions
+
+The table lists the on-chain addresses and transaction hashes the article refers to, so a reader can look them up on a block explorer.
 
 | Role | Address / hash |
 |------|----------------|
@@ -285,6 +307,11 @@ The following points could not be verified from the sources used here.
 | The loss figures of older incidents come from this site's yearly articles, not re-checked here | The comparison table depends on them | The yearly articles' own sources |
 | The HTX attribution comes from Elliptic through the press, and Poloniex has none in this site's 2023 article | The North Korea count in the patterns section | FBI or Treasury statements on those incidents |
 | The Binance 2026 root cause is an initial finding | The comparison row may change | Binance's detailed post-mortem |
+| The body never gives the cold wallet's threshold or owner count, while the Conclusion speaks of three signers | The cold wallet was a 3-of-6 Safe, and the `masterCopy`-change transaction carries exactly three owner signatures (195 bytes, all of `eth_sign` type with v = 31), so "three humans" is the minimum quorum the wallet required | [The `masterCopy`-change transaction](https://etherscan.io/tx/0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882) (2025-02-21, accessed 2026-12-29); threshold, owner count and owners read from [the wallet's](https://etherscan.io/address/0x1Db92e2EeBC8E0c075a02BeA49a2935BcD2dFCF4) storage on 2026-12-29, unchanged since the attack (nonce 72) |
+| The body and Key Terms say guards exist in "Safe versions after 1.1.1" and call a guard a module | Transaction guards (`setGuard`, `checkTransaction`, `checkAfterExecution`) first appeared in Safe v1.3.0, so v1.2.0 has none; a guard is set with `setGuard`, separate from modules (`enableModule`) | [Safe Smart Account v1.3.0 release](https://github.com/safe-fndn/safe-smart-account/releases/tag/v1.3.0) (2021-05-06, accessed 2026-12-29) and its [CHANGELOG, "Add transaction guard"](https://github.com/safe-fndn/safe-smart-account/blob/v1.3.0/CHANGELOG.md) (accessed 2026-12-29) |
+| The recommended transaction guard is presented without its limits | A guard that refuses `delegatecall` would have stopped this transaction only on Safe v1.3.0 or later: v1.1.1 can also change `masterCopy` with a plain self-call to `changeMasterCopy`. The same three signers can remove the guard with `setGuard(address(0))`, a plain call it lets through unless it also restricts self-calls. Before v1.5.0, module transactions skip it, and a faulty guard can lock the wallet | Safe Smart Account [v1.3.0 `GuardManager.sol`](https://github.com/safe-fndn/safe-smart-account/blob/v1.3.0/contracts/base/GuardManager.sol) and [`DelegateCallTransactionGuard.sol`](https://github.com/safe-fndn/safe-smart-account/blob/v1.3.0/contracts/examples/guards/DelegateCallTransactionGuard.sol) (release of 2021-05-06), [v1.1.1 `MasterCopy.sol`](https://github.com/safe-fndn/safe-smart-account/blob/v1.1.1/contracts/common/MasterCopy.sol), the [v1.4.1 `GuardManager.sol` warning](https://github.com/safe-fndn/safe-smart-account/blob/v1.4.1/contracts/base/GuardManager.sol) and the [v1.5.0 module guard](https://github.com/safe-fndn/safe-smart-account/blob/v1.5.0/contracts/base/ModuleManager.sol), all accessed 2026-12-29 |
+| The Trojan code shown is a reconstruction from the transaction trace, not verified source | The function the signers approved may differ in name or body | The bytecode at `0x96221423681A6d52E184D440a8eFCEbB105C7242`, decompiled, against the reconstruction in the [evm-hack-registry](https://github.com/sanbir/evm-hack-registry) write-up |
+| The second Safe address that the malicious JavaScript targeted is not named | It would show whether another wallet was exposed the same way | The Safe, Sygnia and Verichains findings reported by [The Block](https://www.theblock.co/post/343530) |
 
 ## References
 
@@ -310,8 +337,8 @@ The following points could not be verified from the sources used here.
 
 ### On-chain data and code
 
-- [Etherscan - change-`masterCopy` transaction](https://etherscan.io/tx/0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882) and [ETH sweep](https://etherscan.io/tx/0xb61413c495fdad6114a7aa863a00b2e3c28945979a10885b12b30316ea9f072c); timestamps and current slot 0 read with Blockscout and an Ethereum RPC on 30 October 2026
-- [DeFiHackLabs](https://github.com/SunWeb3Sec/DeFiHackLabs) Bybit entry and the [evm-hack-registry](https://github.com/sanbir/evm-hack-registry) write-up `2025-02-Bybit_exp` (local copy, read 30 October 2026): figures from the transaction trace, the Trojan reconstruction and the remediation list
+- [Etherscan - change-`masterCopy` transaction](https://etherscan.io/tx/0x46deef0f52e3a983b67abf4714448a41dd7ffd6d32d32da69d62081c68ad7882) and [ETH sweep](https://etherscan.io/tx/0xb61413c495fdad6114a7aa863a00b2e3c28945979a10885b12b30316ea9f072c) — transactions of 2025-02-21, accessed 2026-10-30. The timestamps and the current slot 0 were read with Blockscout and an Ethereum RPC.
+- [DeFiHackLabs](https://github.com/SunWeb3Sec/DeFiHackLabs) Bybit entry and [evm-hack-registry](https://github.com/sanbir/evm-hack-registry) write-up `2025-02-Bybit_exp` — undated, accessed 2026-10-30. The write-up is the source of the figures from the transaction trace, the Trojan reconstruction and the remediation list.
 
 ### Related articles
 
@@ -320,5 +347,4 @@ The following points could not be verified from the sources used here.
 - [Crypto Hacks of 2026 So Far - January to September, from Truebit to Bitget]({{site.url_complet}}/2026/10/07/crypto-hacks-2026-year-to-date/)
 - [Crypto Hacks of 2018 - Coincheck, BitGrail and the Year of Exchange Breaches]({{site.url_complet}}/2026/10/07/crypto-hacks-2018/)
 - [How to create a multisig wallet with Gnosis Safe]({{site.url_complet}}/2022/08/12/multisig-wallet-gnosis/)
-- [Security of Cryptocurrency Exchanges - Overview]({{site.url_complet}}/2025/11/06/crypto-exchange-security-overview/)
 - [Multicall in Solidity: CALL vs DELEGATECALL Explained]({{site.url_complet}}/2025/04/03/solidity-multicall/)

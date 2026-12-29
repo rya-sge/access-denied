@@ -2,25 +2,36 @@
 layout: post
 title: "Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security zama
 tags: zama fhe fhevm mpc privacy security confidential-smart-contract
-description: "How the Zama Confidential Blockchain Protocol splits work between host contracts, coprocessors, a Gateway rollup and a threshold KMS, and which of them you trust."
+description: "How the Zama Confidential Blockchain Protocol splits work between host contracts, coprocessors, a Gateway rollup and a threshold KMS, and which ones you trust."
 image: /assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-architecture-mindmap.png
 isMath: false
 ---
 
 [Zama](https://www.zama.ai/) builds the Confidential Blockchain Protocol, a way to run smart contracts on encrypted data on an ordinary EVM chain. Its core technology, FHEVM, lets a Solidity contract add, compare and select over ciphertexts with Fully Homomorphic Encryption (FHE), while the chain itself never learns the plaintext. The property this article depends on is that the chain does not run the FHE either: the expensive work is done off-chain by a set of operators, and the chain only records what should be computed and who may read the result.
 
-That split raises the questions a security-minded reader asks first. Which component holds which key? When a contract calls `FHE.add`, what exactly happens on-chain, and what happens elsewhere? If the computation runs off-chain, how does anyone know it was performed, and performed correctly? And when a value is finally decrypted, who had to be honest for the plaintext to be right and for nobody else to have seen it?
+That split raises the questions a security-minded reader asks first. Which component holds which key? When a contract calls `FHE.add`, what exactly happens on-chain, and what happens off-chain? If the computation runs off-chain, how does anyone know it was performed, and performed correctly? And when a value is finally decrypted, who had to be honest for the plaintext to be right and for nobody else to have seen it?
 
 This article answers those questions from the protocol documentation and the `zama-ai/fhevm` repository. It walks through the six components, follows one encrypted value from a user's browser to a decrypted result, and ends with a trust table: for each component, what it can do if it misbehaves, and what stops it. [An earlier article]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/) covered the zero-knowledge proof attached to encrypted inputs; this one takes the rest of the system.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The trust analysis below leans on a few mechanisms from cryptography and from Ethereum infrastructure that it names without explaining.
+
+- **Threshold secret sharing and MPC.** A key can be split into shares so that any set of parties above a threshold can use it together while a smaller set learns nothing about it. Multi-party computation (MPC) lets those parties compute with the shared key, here to decrypt, without ever rebuilding it; [an earlier article]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/) covers MPC in general.
+- **EIP-712 signatures checked with `ecrecover`.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how to hash and sign typed structured data, so that a contract can recompute the hash and recover the signer's address with `ecrecover`. The two verifier contracts at the chain boundary check their attestations that way.
+- **Transient storage.** [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) adds storage slots that are cleared at the end of each transaction. The ACL keeps its per-transaction grants there.
+- **Rollups.** A rollup executes transactions off the base chain and posts them to it; an optimistic rollup is secured by the possibility for anyone to recompute and challenge a wrong result. The Gateway is an [Arbitrum](https://arbitrum.io/) rollup, which [an earlier article]({{site.url_complet}}/2024/01/31/arbitrum-introduction/) introduces, and the litepaper borrows the optimistic argument for the coprocessors.
+- **Trusted execution environments.** An enclave runs code in memory that the host operating system and its administrator cannot read, and can produce an attestation of the software it runs. The KMS nodes run in [AWS Nitro Enclaves]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/).
+- **Upgradeable contracts.** A proxy contract forwards calls to an implementation that its owner can replace. Whoever holds that upgrade right can change the contract's rules, which is why the trust table lists the owner's keys.
 
 ## Two ideas that make FHE fit on a blockchain
 
@@ -52,8 +63,8 @@ Every encrypted type is a `bytes32` handle underneath; the library forwards each
 The host contracts are deployed once per supported chain and are the only trusted on-chain component. In the repository they are `FHEVMExecutor`, `ACL`, `InputVerifier`, `KMSVerifier`, `HCULimit`, `KMSGeneration` and `ProtocolConfig`. Three of them carry the security logic:
 
 - **`FHEVMExecutor`** implements symbolic execution. For a binary operation it checks that `msg.sender` is allowed on both input handles, checks the types match, derives the result handle, grants the caller transient access to it, and emits the operation event. It also enforces a per-transaction budget of *Homomorphic Complexity Units* through `HCULimit`, so that a transaction cannot queue unbounded off-chain work.
-- **`ACL`** is the authority on who may use or decrypt a handle. It stores persistent grants, transient grants (in transient storage, per [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153)), and the list of handles marked publicly decryptable. Every grant emits an event, which the coprocessors relay to the Gateway.
-- **`InputVerifier`** and **`KMSVerifier`** are the two doors through which off-chain attestations enter the chain. The first accepts a user's encrypted input only with a threshold of coprocessor signatures over it; the second accepts a public decryption result only with a threshold of KMS signatures. Both are [EIP-712](https://eips.ethereum.org/EIPS/eip-712) verifications against a signer set the protocol configures.
+- **`ACL`** is the authority on who may use or decrypt a handle. It stores persistent grants, transient grants (in transient storage, per EIP-1153), and the list of handles marked publicly decryptable. Every grant emits an event, which the coprocessors relay to the Gateway.
+- **`InputVerifier`** and **`KMSVerifier`** are the two doors through which off-chain attestations enter the chain. The first accepts a user's encrypted input only with a threshold of coprocessor signatures over it; the second accepts a public decryption result only with a threshold of KMS signatures. Both are EIP-712 verifications against a signer set the protocol configures.
 
 ### Coprocessors
 
@@ -69,7 +80,7 @@ Several coprocessors run the same work independently. At genesis the operators a
 
 ### Gateway
 
-The Gateway is a dedicated [Arbitrum](https://arbitrum.io/) rollup that runs only the protocol's own contracts; third parties cannot deploy on it. Its contracts are the meeting point of the off-chain operators:
+The Gateway is a dedicated Arbitrum rollup that runs only the protocol's own contracts; third parties cannot deploy on it. Its contracts are the meeting point of the off-chain operators:
 
 - **`InputVerification`** collects coprocessor signatures on new inputs.
 - **`CiphertextCommits`** collects their commitments to computed ciphertexts and records when a majority agree.
@@ -214,11 +225,17 @@ The Zama protocol keeps FHE off the host chain and replaces it with two on-chain
 - **Confidentiality is a threshold of more than one third of 13 nodes plus enclaves**, with ZK-MPC as the announced replacement for the hardware assumption.
 - **The Gateway and the relayer are trusted for liveness only.**
 
+The diagram summarises the conclusion: which key or check each component holds, how the two verifiers admit inputs and plaintexts on the host chain, and the two assumptions, correctness and confidentiality, with the replacement announced for each.
+
+![Zama trust summary: coprocessors hold the evaluation key and are trusted by majority, the KMS holds key shares behind a one-third threshold and enclaves, two verifiers admit signed results, the Gateway and relayer affect liveness only]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-architecture-components-trust-model-conclusion.png)
+
 ![Mindmap of the Zama FHEVM architecture covering the two design ideas, the six components, the three keys, the life of a value, access control and the trust model]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-architecture-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the protocol's own vocabulary as this article uses it, from the on-chain handle to the off-chain operators.
 
 | Term | Definition |
 |------|------------|
@@ -235,6 +252,8 @@ The Zama protocol keeps FHE off the host chain and replaces it with two on-chain
 
 ### Invariants
 
+Each row states a property the protocol keeps, the contract or mechanism that keeps it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A contract can only compute on handles it has been allowed on. | `FHEVMExecutor` checks `ACL.isAllowed(handle, msg.sender)` on every input before deriving a result. | The ACL contract is upgraded to a permissive version, or its owner grants access out of band. |
@@ -245,6 +264,8 @@ The Zama protocol keeps FHE off the host chain and replaces it with two on-chain
 | A handle from one chain is not usable on another. | The chain id is encoded in the handle and checked by `InputVerifier`; bridging goes through the Gateway with new handles. | The chain id check is removed or a bridged handle is attested without the ACL check on the source chain. |
 
 ### Integration Notes
+
+The behaviours below are the ones a contract developer is likely not to expect, each with what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -264,11 +285,11 @@ Nothing homomorphic. `FHEVMExecutor.fheAdd` checks that the caller is allowed on
 
 **Q: If the coprocessors do the arithmetic, why does the Solidity library have `add` and `sub` at all?**
 
-Because the contract decides *which* arithmetic is performed, on which values, under which permissions — it just does not perform it.
+Because the contract decides *which* arithmetic is performed, on which values and under which permissions; it just does not perform it.
 
 A confidential token calls `FHE.add` the way a program emits an instruction: the call goes to `Impl.add`, which calls `FHEVMExecutor.fheAdd`, which checks the ACL and the types, derives the result handle, charges HCU and emits the event. The returned `euint64` is `bytes32`: a name for a value that does not exist yet. Every coprocessor reading the event then computes the ciphertext and stores it under that name.
 
-This is what makes the token contract readable as ordinary Solidity. `_update` in OpenZeppelin's `ERC7984` subtracts from one balance and adds to another exactly as an ERC-20 would, and the fact that every one of those operations is a deferred instruction rather than a computation changes nothing in the code — only in when the result exists.
+This is what makes the token contract readable as ordinary Solidity. `_update` in OpenZeppelin's `ERC7984` subtracts from one balance and adds to another exactly as an ERC-20 would, and the fact that every one of those operations is a deferred instruction rather than a computation changes nothing in the code, only the moment at which the result exists.
 
 That is also why a contract can never branch on an encrypted value: at the moment the `if` would run, nothing has been computed.
 
@@ -311,6 +332,23 @@ It means that the inputs, the operation and the outputs are all available: ciphe
 
 Verifiability here is the ability to detect and prove misbehaviour after the fact, which is what slashing needs, not a proof that accompanies each result. The protocol names ZK-FHE as the way to turn the former into the latter.
 
+## Gaps
+
+The article combines the protocol documentation with one revision of the repository, and the points below are where the two disagree, where a claim has no cited source, or where a source was named but not read.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article describes coprocessors relaying `Allowed` events to a Gateway copy of the ACL that the KMS consults: the "Replicate the ACL" job of the coprocessors, the `ACL` bullet of the host contracts, the "Replicated" property and the sentence after it, the Key Terms row for ACL, the FAQ on grant types, the integration note on replica delay and the Conclusion bullet on the ACL. The repository's own protocol page on the Gateway still says so. The code had already dropped that design at the analysed commit: commit `803f10487` ("simple acl", 2026-03-11), an ancestor of `c2d1a20`, removed the `MultichainACL` Gateway contract and the coprocessors' ACL-propagation operations, and at `c2d1a20` the Gateway's `Decryption` contract carries the comment "ACL checks are performed by the KMS" while the KMS connector's worker calls `isAllowed`, `isAllowedForDecryption` and the delegation getter of each host chain's `ACL` over RPC. Coprocessors still read `Allowed` events, but only to prepare and commit the ciphertext. | At decryption time the KMS enforces the host chain's own ACL, so there is no replica and no relay delay; the delay the integration note describes is replaced by the need for each KMS node to see the host-chain block that holds the grant. | [Commit `803f10487`](https://github.com/zama-ai/fhevm/commit/803f1048727eabf6d8b3df618203e3c7dda77890) of zama-ai/fhevm (2026-03-11, accessed 2026-12-29; unreachable on that date, see the last row), `gateway-contracts/contracts/Decryption.sol` and `kms-connector/crates/kms-worker/src/core/event_processor/decryption.rs` at the [analysed commit](https://github.com/zama-ai/fhevm/tree/c2d1a202aa5fea04c34ba62780b1a1e33a307f00), and [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/). |
+| The Gateway list gives `KMSGeneration` the orchestration of key generation and rotation; at the analysed commit the Gateway copy is a view-only contract kept "after the move of KMSGeneration to Ethereum" ([commit `650816b36`](https://github.com/zama-ai/fhevm/commit/650816b36f497498cbc3ec99f8fdbc6383e31c58), "migrate KMS management to Ethereum contracts", 2026-05-04, accessed 2026-12-29; an ancestor of the analysed commit `c2d1a20` of 2026-05-12), and the live contract is the host-chain `KMSGeneration`, whose events the coprocessors' host-listener reads. | Where key generation is requested and certified decides which chain's owner and signer set control the global FHE key. | `gateway-contracts/contracts/KMSGeneration.sol` and `host-contracts/contracts/KMSGeneration.sol` at the [analysed commit](https://github.com/zama-ai/fhevm/tree/c2d1a202aa5fea04c34ba62780b1a1e33a307f00), and [Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/). |
+| The audits by Trail of Bits and Zenith are named in the trust table without a link, a date or a scope. | The table uses them as part of what limits the damage of a malicious upgrade, and their coverage of the host contracts is not shown. | The audit reports published by Zama or by the auditors, matched to the contract versions of the analysed commit. |
+| The genesis operator lists (five coprocessor operators, thirteen KMS nodes) carry no source in the text. | Operator sets can change through governance, and the thresholds in the trust table depend on their size. | The [Zama Confidential Blockchain Protocol Litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper) and the operator registry in `GatewayConfig` on the mainnet Gateway. |
+| The FHE scheme row (128-bit security, failure probability of 2^-128 per operation, lattice-based and post-quantum, with the input proof as the one non-post-quantum piece) is not tied to a section of a cited source. | It is the only row whose failure would expose every ciphertext at once. | The [TFHE-rs](https://docs.zama.ai/tfhe-rs) parameter documentation, and [Zama and Post-Quantum Cryptography: Everything Is Lattice-Based Except One Pairing]({{site.url_complet}}/2026/10/02/zama-post-quantum/). |
+| Staking and slashing of coprocessor operators through governance are stated from the documentation; the analysed revision contains no staking contract. According to the title of commit `4cda0bf22` (2026-09-17), which came after the analysed commit, the staking contracts were moved into `zama-ai/fhevm` from Zama's `protocol-apps` repository. | Accountability is one of the three mechanisms behind the correctness claim, and what triggers a slash is not shown. | `protocol-contracts/staking` (`ProtocolStaking.sol`, `OperatorStaking.sol`), present in the later [zama-ai/fhevm revision `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29; unreachable on that date), where `OperatorStaking.sol` states that it supports slashing at the `ProtocolStaking` level. |
+| The statement that the Gateway rollup is replaceable has no cited source or procedure. | It is what bounds the Gateway's power to a liveness failure in the trust table. | The [Gateway](https://docs.zama.org/protocol/protocol/overview/gateway) documentation and the litepaper's description of the Gateway. |
+| The HCU limits behind the integration note on HCU are not given as numbers here. | A developer sizing a transaction needs the global and depth limits of the target network. | `HCULimit` in the host contracts at the analysed commit, and the [Solidity guides](https://docs.zama.org/protocol/solidity-guides) page on HCU. |
+| The prerequisites recall general background not taken from the article's sources: threshold secret sharing, `ecrecover`, transient storage, optimistic rollups, enclave attestation and proxy upgrades. | These points frame the trust analysis and were written from general knowledge. | [EIP-712](https://eips.ethereum.org/EIPS/eip-712), [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153), [AWS Nitro Enclaves](https://aws.amazon.com/ec2/nitro/nitro-enclaves/) and [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/). |
+| On 2026-12-29 the repository `zama-ai/fhevm` answered HTTP 404 on GitHub and no longer appeared among the zama-ai organisation's public repositories. | Every link to it in this article, the analysed commit included, cannot be opened until the repository is restored or moved; the commits cited exist in clones taken before that date. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
+
 ## References
 
 ### Analyzed source
@@ -342,15 +380,13 @@ Verifiability here is the ability to detect and prove misbehaviour after the fac
 ### Related articles
 
 - [Inside the Zama KMS — Threshold Key Management for FHE, From MPC Protocol to Enclave Deployment]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/)
-- [Running a Zama Coprocessor — Architecture, Services and Operator Setup]({{site.url_complet}}/2026/09/18/zama-coprocessor-architecture-and-operator-setup/)
 - [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
+- [Running a Zama Coprocessor — Architecture, Services and Operator Setup]({{site.url_complet}}/2026/09/18/zama-coprocessor-architecture-and-operator-setup/)
+- [Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/)
 - [Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/)
-- [Technical Analysis of the OpenZeppelin ERC-7984 Implementation]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/)
 - [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/)
 - [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
 - [Introduction to Arbitrum, an Optimistic rollup protocol]({{site.url_complet}}/2024/01/31/arbitrum-introduction/)
-- [Risk of a Zama Confidential Morpho Vault - Losses, Exits, Contagion and What Can Be Watched]({{site.url_complet}}/2026/10/11/zama-confidential-morpho-vault-risk/)
-- [Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu]({{site.url_complet}}/2026/05/12/canton-network-architecture/)
 
 ### Tooling
 

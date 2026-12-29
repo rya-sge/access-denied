@@ -2,7 +2,7 @@
 layout: post
 title: "How Frankencoin Works - an Oracle-Free Swiss Franc Stablecoin with Veto Governance and Challenge Auctions"
 date:   2026-11-23
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ethereum
@@ -34,7 +34,7 @@ The article assumes familiarity with stablecoins and lending protocols, and reli
 - **[ERC-4626](https://eips.ethereum.org/EIPS/eip-4626) vault.** A standard interface for a token that represents shares of an underlying asset, with `deposit`, `redeem` and preview functions. FCS presents FPS behind this interface, with ZCHF as the asset.
 - **Cross-chain token pool.** With Chainlink CCIP, a token pool on each chain burns or locks tokens on the source chain and mints or releases them on the destination; a [previous article]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/) covers the protocol.
 
-## The system at a glance
+## System overview
 
 The contracts are in `contracts/` of the repository. The main ones, with the name used in the rest of the article:
 
@@ -402,7 +402,7 @@ Beyond that point, equity pays the difference. If the bid clears at 1,800 ZCHF, 
 
 The challenge mechanism and the veto both work only if third parties act. For each actor, what pays, what it costs, and when a rational actor would stay out:
 
-- **Challengers** earn 2% of the winning bid, 180 ZCHF in case B. They lock their own collateral until a bid arrives, which takes up to two challenge periods, 48 hours for WETH, and they pay gas. In the avert phase they sell their collateral at the liquidation price, which loses money when the declared price was fair: 400 ZCHF in case A. The reward shrinks with the bid, so a challenge on collateral nobody wants pays little. A challenger stays out when it cannot obtain the collateral or when the expected reward does not cover gas and the capital locked; on a challenge of the minimum collateral, worth 5,000 ZCHF at the opening liquidation price, the reward is about 100 ZCHF if the auction clears near that price, and less after a price cut or on the remainder of a partly challenged position (*derived*).
+- **Challengers** earn 2% of the winning bid, 180 ZCHF in case B. They lock their own collateral until a bid arrives, which takes up to two challenge periods, 48 hours for WETH, and they pay gas. In the avert phase they sell their collateral at the liquidation price, which loses money when the declared price was fair: 400 ZCHF in case A. The reward shrinks with the bid, so a challenge on collateral that draws low bids pays little. A challenger stays out when it cannot obtain the collateral or when the expected reward does not cover gas and the capital locked; on a challenge of the minimum collateral, worth 5,000 ZCHF at the opening liquidation price, the reward is about 100 ZCHF if the auction clears near that price, and less after a price cut or on the remainder of a partly challenged position (*derived*).
 - **Bidders** in the auction phase buy at a discount: the price falls through the market price, and the first bidder below the market takes the difference, 200 ZCHF in case B. Competition between bidders pushes the bid towards the market price minus their costs (*derived*). In the avert phase, buying at the liquidation price pays only when the market is above it. A bidder stays out without ZCHF to pay, without a market to resell the collateral in, or when the collateral falls faster than the auction price.
 - **Position owners** have reasons to declare a price below the market. A price above it invites a challenge, and a successful one takes the collateral and the reserve contribution, with only the excess above the debt shared with the owner; a price raise blocks minting for three days, and each averted challenge blocks it for one day, which leaves time for another challenge. The check fails for an owner who controls the supply of the collateral, because then nobody can challenge; that is why the collateral framework requires a sufficient free float.
 - **Governance holders** veto at the cost of gas, only above the quorum, and the veto pays them nothing. The one rewarded veto, `denyUnannouncedMinter`, is open to anyone, not only to qualified holders, and pays the caller 10% of a reward pool. The proposer pays the fee, 1,000 ZCHF for a position and 1,000 or 1,200 ZCHF for a minter. A position's fee stays in equity after a veto; of a minter's 1,200 ZCHF, up to 200 ZCHF refill the reward pool when it holds less than 1,000 ZCHF. Holders' reason to veto is their exposure: a bad position's loss reaches equity once its reserve contribution is used up. A holder below the quorum cannot veto alone, and a qualified one may expect someone else to watch (*derived*).
@@ -586,7 +586,7 @@ The findings cluster around the features that make Frankencoin unusual. The "tod
 | Savings | Decurity 5.4 and 5.5: reward cursor advanced without payment, deposits on behalf of someone else blocked their withdrawal | 5.4 acknowledged, 5.5 fixed with the griefing risk accepted, both for `SavingsV2`; `AbstractSavings` has no withdrawal lock |
 | Chain portability | Code4rena M-04: `block.number` used as a clock; FPS2 #006: old CCIP vote snapshots can be replayed | Timestamps now; stale snapshots accepted as a risk |
 
-Code4rena's H-05 shows why an oracle-free design has its own attack surface. The owner sets the price that the liquidation arithmetic multiplies, so an extreme price is a denial of service on the one mechanism that replaces the oracle. The fix bounds the input in two ways: a raise is limited to 3x per step, and every price change checks that the price times the minimum collateral stays within the position's limit.
+Code4rena's H-05, the owner-set price that overflowed the challenge arithmetic, shows why an oracle-free design has its own attack surface. The owner sets the price that the liquidation arithmetic multiplies, so an extreme price is a denial of service on the one mechanism that replaces the oracle. The fix bounds the input in two ways: a raise is limited to 3x per step, and every price change checks that the price times the minimum collateral stays within the position's limit.
 
 ```solidity
 // minting/Position.sol, _preparePriceIncrease() and _setPrice() (lines 330-338)
@@ -629,11 +629,32 @@ Frankencoin replaces the two external inputs most CDP stablecoins depend on, a p
 - **The design relies on four conditions:** challengers who can obtain the collateral, bidders with ZCHF during the auction, a challenge period short enough that the collateral's price move over two periods stays within what the reserve contribution covers, and qualified holders who veto unsound minters and positions in time. For the WETH parameters of the worked example, the reserve and the 2% reward let an auction clear at most 18.4% below the liquidation price before equity loses.
 - **The main risks** are a hostile minter or position that nobody vetoes, collateral that challengers cannot obtain or that falls faster than an auction runs, dependence on CCIP for the L2 deployments, and dilution through `coverLoss` once the reserve is empty.
 
+The diagram summarises how a disputed price is settled, how governance acts by veto, and the order in which a shortfall is absorbed. Solid arrows follow a challenge or a proposal, the numbered boxes are the loss layers in order.
+
+```mermaid
+flowchart TB
+    P1["Borrower declares the liquidation price"] --> P2["Challenger posts the same collateral"]
+    P2 --> P3{"Bid at the declared price in the avert phase?"}
+    P3 -->|"yes"| P4["Challenge averted, the position is left alone"]
+    P3 -->|"no"| P5["Dutch auction sells the position's collateral, 2% of the bid to the challenger"]
+    G1["Minters, positions, rates and bridge changes pass after a delay"] --> G2{"Veto by a qualified holder? At least 2% of FPS1 votes, more than 1% in FCS"}
+    G2 -->|"yes"| G3["Proposal denied"]
+    G2 -->|"no"| G4["Approved minter is fully trusted: mints, burns, spends any balance"]
+    P5 -->|"shortfall"| L1["1. Position's reserve contribution"]
+    L1 --> L2["2. FPS and FCS equity; for WETH, a bid up to 18.4% below the liquidation price costs equity nothing"]
+    L2 --> L3["3. Other minters' reserves"]
+    L3 --> L4["4. coverLoss mints new ZCHF"]
+    C["Conditions: challengers who can obtain the collateral, bidders with ZCHF, a short enough challenge period, holders who veto in time"] -.-> P2
+    C -.-> G2
+```
+
 ![Mindmap of Frankencoin covering minters and veto governance, positions, challenges and auctions, a worked WETH example with the incentives of each actor, the FPS and FCS reserve, peripheral modules, and audits and risks]({{site.url_complet}}/assets/article/blockchain/defi/frankencoin/frankencoin-oracle-free-stablecoin-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article relies on, from the general CDP and governance vocabulary to Frankencoin's own contracts and phases.
 
 | Term | Definition |
 |------|------------|
@@ -659,6 +680,8 @@ Frankencoin replaces the two external inputs most CDP stablecoins depend on, a p
 | **`coverLoss`** | The ZCHF function that pays a minter's loss from the reserve and mints the remainder when the reserve is empty. |
 
 ### Invariants
+
+The table lists properties the contracts maintain, the code that enforces each one, and the change that would break it.
 
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
@@ -749,6 +772,8 @@ The risks below combine the protocol's own disclosure page (`gitbook/risks.md`),
 
 #### Summary
 
+The table condenses the risks above, with their type, origin, what the design does about each and what is left open.
+
 | Risk | Type | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|---|
 | Hostile minter or position | Design | Infinite allowance of minters; owner-set prices | Application period and veto; 3-day init period for positions | Depends on qualified holders watching every proposal |
@@ -813,7 +838,7 @@ The liquidated position's own reserve contribution comes first, then the equity 
 
 `shoot` is permissionless while FCS is binding: anyone can call it to destroy an outside FPS1 holder's votes, at the cost of the same amount of the FCS contract's own FPS1 votes. With binding defined at 50%, each shot kept FCS just above 50%.
 
-An outside FPS1 holder could therefore shoot every other holder, then push FCS below binding and drain its votes with free wrap and unwrap loops, and finally submit a position with bad collateral that nobody was left to veto.
+An outside FPS1 holder could therefore shoot every other holder, then push FCS below binding and drain its votes with free wrap and unwrap loops, and finally submit a position with bad collateral, with no qualified holder left to veto it.
 
 Binding now requires more than two thirds, a level at which each shot increases FCS's share; unwrapping requires an above-average holding duration, and redemptions are allowed only while binding.
 
@@ -884,8 +909,8 @@ These points are not settled by the sources read for this article and should be 
 
 ### Timeline sources
 
-- ZCHF contract creation, Ethereum block [18,451,518](https://etherscan.io/block/18451518), 28 October 2023, and FCS contract creation, block [25,852,506](https://etherscan.io/block/25852506), 28 August 2026, read with Etherscan API V2 `contract getcontractcreation` on 25 November 2026
-- `MinterApplied` and `MinterDenied` events of [ZCHF](https://etherscan.io/address/0xB58E61C3098d85632Df34EecfB899A1Ed80921cB#events), Etherscan API V2, read on 24 November 2026 (the batch listed under On-chain reads)
+- ZCHF contract creation, Ethereum block [18,451,518](https://etherscan.io/block/18451518), and FCS contract creation, block [25,852,506](https://etherscan.io/block/25852506), read with Etherscan API V2 `contract getcontractcreation` — 2023-10-28 and 2026-08-28, accessed 2026-11-25
+- `MinterApplied` and `MinterDenied` events of [ZCHF](https://etherscan.io/address/0xB58E61C3098d85632Df34EecfB899A1Ed80921cB#events), Etherscan API V2 (the batch listed under On-chain reads) — undated, accessed 2026-11-24
 - Frankencoin-ZCHF, `exports/blocknumber.config.ts`, FCS start blocks, at commit [`8b4c4ab`](https://github.com/Frankencoin-ZCHF/Frankencoin/blob/8b4c4ab67bb361b91d58c474b87f4608fc4c0566/exports/blocknumber.config.ts)
 
 ### Audit reports

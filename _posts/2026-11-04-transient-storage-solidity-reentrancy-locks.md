@@ -2,7 +2,7 @@
 layout: post
 title: "Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures"
 date:   2026-11-04
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity security
@@ -404,11 +404,30 @@ Transient storage has a simple rule: writes follow frame reverts, and the value 
 - **Startale.** A constructor flag stayed set, and 22 accounts lost 213.775580 USDC in the transaction examined, half the reported figure because of the double count shown above. Nexus, the upstream project, had published the one-opcode fix 40 days earlier.
 - **Compiler.** On 0.8.28 to 0.8.33 via-IR, `delete` on a transient variable can clear the wrong location. Use 0.8.34 or later.
 
+The diagram summarises the lifetime of a transient value and the point where each failure of the article enters. The dashed arrow leads to the test that finds a value left set.
+
+```mermaid
+flowchart TD
+    A["TSTORE or a transient variable (solc 0.8.28 or later, value types only), 100 gas flat, per contract"] --> B{"How does the frame end?"}
+    B -->|"Revert"| C["Previous value restored"]
+    B -->|"Successful return"| D["Value kept until the transaction ends"]
+    D --> E{"Cleared on every successful path?"}
+    E -->|"No"| F["Later calls see it: a lock blocks a batch, a flag admits other callers"]
+    F --> G["Startale: constructor flag left set, 22 accounts lost 213.775580 USDC"]
+    F -.->|"found by"| T["Tests that call twice in one transaction"]
+    E -->|"Yes"| H["Transient lock: 284 to 528 gas against 2,327 for the storage guard"]
+    D --> I["A transfer recipient can change the payer's transient state in 633 gas"]
+    I -->|"stopped by"| H
+    H -->|"released with delete on 0.8.28 to 0.8.33 via-IR"| K["Wrong location can be cleared, so use 0.8.34 or later"]
+```
+
 ![Mindmap of transient storage covering EIP-1153 semantics, Solidity support, reentrancy lock gas, flags that outlive a call, the stipend, the Startale drain and the solc helper collision]({{site.url_complet}}/assets/article/blockchain/solidity/2026-11-04-transient-storage-solidity-reentrancy-locks-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the EVM, Solidity and account-abstraction terms that the sections above rely on.
 
 | Term | Definition |
 |------|------------|
@@ -429,6 +448,8 @@ Transient storage has a simple rule: writes follow frame reverts, and the value 
 | **Helper collision** | Two specialised Yul helpers ending up with one name, so that only one of them is generated. |
 
 ### Security Implementation Checklist
+
+Each row turns one finding of the article into a check for a review of code that uses transient storage, with the failure it prevents.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -500,7 +521,11 @@ Upgrading to 0.8.34 or later removes the first. Replacing `delete lock` with `lo
 
 ## Gaps
 
-These points remain open, and the article states them as limits rather than as settled facts.
+These points remain open, and the article states them as limits rather than as settled facts. They are grouped by the part of the article they affect.
+
+### Startale incident
+
+The rows below concern the figures and the sources of Failure 1.
 
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
@@ -512,12 +537,19 @@ These points remain open, and the article states them as limits rather than as s
 | Advisory `GHSA-q47q-h6x2-f5qg` could not be opened. | Nexus's `SECURITY.md` cites it, the GitHub page returned 404, and the text used here comes from that file and PR #302. | The advisory page, and whether it was ever published. |
 | `SECURITY.md` names commit `272c408` for the fix, while `main` has the merged commit `9007ba13`. | A reader looking for the fix may find either one. | `git log contracts/lib/Initializable.sol` in `bcnmy/nexus`. |
 | Nothing shows whether the attacker knew of the Nexus fix. | The 40 days are a fact about dates, not a causal claim. | Any attacker analysis, if one appears. |
+| The example transaction created 40 accounts but drained 22. | The other 18 may have been empty or failed, and the sources do not say which. | The internal calls of [`0x1a021a27…a036a2`](https://etherscan.io/tx/0x1a021a27c8db5ecd6428a567cedf008872f205c55e590d4dcd2ea10e31a036a2) against the USDC and USDT balances of the 18 addresses at block 25,987,505. |
+
+### Compiler, tests and other sources
+
+The rows below concern the test setup, the compiler runs and the sources read only in part.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
 | Warning 2394 on high-level writes has no maintainer position. | The article cannot say whether the omission is intended. | Issue [#16691](https://github.com/argotorg/solidity/issues/16691). |
 | Runs used Foundry's EVM and anvil, not a mainnet client. | The EVM rules were read in execution-specs and go-ethereum but executed on revm. | The tests under `tests/cancun/eip1153_tstore/` in execution-specs. |
 | `MiniBundler` and the Startale model are simplified. | They demonstrate the mechanism, not the behaviour of the real EntryPoint or accounts. | The registry PoC for Startale; `EntryPoint.sol` of account-abstraction for bundles. |
 | The SIR.trading entry was read but not reproduced, and other sources give about $355K. | It is cited as a further example only. | `2025-03-LeverageSIR_exp` in the registry. |
 | Only 0.8.33 was run for the affected range of the compiler bug. | 0.8.28 to 0.8.32 are stated from `bugs.json`. | Add profiles for those versions in `foundry.toml`. |
-| The example transaction created 40 accounts but drained 22. | The other 18 may have been empty or failed, and the sources do not say which. | The internal calls of [`0x1a021a27…a036a2`](https://etherscan.io/tx/0x1a021a27c8db5ecd6428a567cedf008872f205c55e590d4dcd2ea10e31a036a2) against the USDC and USDT balances of the 18 addresses at block 25,987,505. |
 | "Core Solidity" is named in [issue #15007](https://github.com/argotorg/solidity/issues/15007) but not defined in the sources read. | The article cannot say how that proof of concept relates to the current compiler. | The comment of July 2026 in that issue and the Solidity team's own description of Core Solidity. |
 
 ## References
@@ -581,10 +613,4 @@ These points remain open, and the article states them as limits rather than as s
 - [Ethereum Upgrade Dencun - Overview]({{site.url_complet}}/2026/10/23/ethereum-dencun-upgrade-overview/)
 - [Solidity Modifier Patterns: Gas, Bytecode Size, and Security Trade-offs]({{site.url_complet}}/2026/02/18/solidity-modifier-patterns-gas-bytecode-security/)
 - [Multicall in Solidity: CALL vs DELEGATECALL Explained]({{site.url_complet}}/2025/04/03/solidity-multicall/)
-- [ERC-4337: Account Abstraction Using Alt Mempool]({{site.url_complet}}/2025/05/02/erc-4337-overview/)
 - [Crypto Hacks of September 2026 - Bitget, Liquid Network and 50 Smaller Incidents]({{site.url_complet}}/2026/10/06/crypto-hacks-september-2026/)
-- [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
-- [Cyfrin First Fight 44 - Beatland Festival]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-44-beatland-festival/)
-- [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
-- [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
-- [Double-Entry Bookkeeping On-Chain — How the Centrifuge Hub Keeps a Multi-Chain Pool's Books]({{site.url_complet}}/2026/08/18/centrifuge-onchain-accounting/)

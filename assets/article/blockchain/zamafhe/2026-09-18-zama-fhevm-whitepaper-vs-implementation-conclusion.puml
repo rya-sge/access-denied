@@ -1,0 +1,35 @@
+@startuml
+title The fhevm whitepaper (v3.1) against the repository: what still holds
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "Whitepaper v3.1\n(30 June 2025)" as WP
+
+rectangle "Unchanged\nsymbolic execution, commitments with majority consensus,\nthreshold decryption t < n/3 over 13 parties,\ninput attestation, user decryption by encrypted shares,\nenclaves, NIST key lifecycle" as U
+rectangle "Removed\non-chain decryption oracle,\nGateway MultichainACL" as R #FDEEEE
+rectangle "Restricted\nno signed integers, no encrypted bytes;\nreduced eaddress and euint256" as RS #FDEEEE
+rectangle "Changed\nhandles mix in previous block hash,\ntimestamp, chain id and version" as C #FDEEEE
+rectangle "Added\nfees, operator contexts, delegated user\ndecryption, pausing, upgradeability" as A #FDEEEE
+rectangle "Still future\nverifiable FHE, post-quantum ZKPoK,\nverifiable KMS" as F #F5F5F5
+
+rectangle "The paper remains the reference\nfor the security argument" as SEC #EAF6F0
+rectangle "The repository is the reference\nfor the API" as API #EAF6F0
+
+WP --> U
+WP --> R
+WP --> RS
+WP --> C
+WP --> A
+WP --> F
+U --> SEC
+R --> API
+RS --> API
+C --> API
+A --> API
+@enduml

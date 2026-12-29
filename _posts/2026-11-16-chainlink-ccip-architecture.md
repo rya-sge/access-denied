@@ -2,7 +2,7 @@
 layout: post
 title: "Chainlink CCIP — from DONs to Cross-Chain Verifiers"
 date:   2026-11-16
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi
@@ -106,7 +106,7 @@ Execution order depends on the message. With `allowOutOfOrderExecution = false`,
 
 ### Manual execution
 
-When automatic execution fails, a message can be executed manually from the CCIP Explorer by anyone, who pays the destination gas without reimbursement. The documentation lists three causes: the receiver reverts on a logic error, the receiver runs out of gas, or the pool steps exceed the 90,000-gas token-pool limit. The documentation counts in those steps the token's `balanceOf` calls before and after the release, so v1.6 also measures the balance change. Manual execution can raise the gas limit for that one execution beyond the lane's cap. Two consequences follow:
+When automatic execution fails, a message can be executed manually from the CCIP Explorer by anyone, who pays the destination gas without reimbursement. The documentation lists three causes: the receiver reverts on a logic error, the receiver runs out of gas, or the pool steps exceed the 90,000-gas token-pool limit. The documentation counts in those steps the token's `balanceOf` calls before and after the release, so v1.6 also measures the balance change. Manual execution can raise the gas limit for that one execution beyond the lane's cap. Three points follow:
 
 - A receiver that reverts because of a bug in non-upgradeable code never succeeds, so the message, and the tokens it carries, stay stuck.
 - The Smart Execution window is the period during which CCIP keeps attempting automatic execution of a message, 8 hours in the documentation's service limits; once it ends, the message needs manual execution. How CCIP retries during the window is not described in the documentation copy.
@@ -272,7 +272,7 @@ struct Any2EVMMessage {
 
 Four points come up in every integration:
 
-- **The gas limit is paid, not refunded.** Empty `extraArgs` give the destination's default gas limit, `FeeQuoter.defaultTxGasLimit`, which the `Client.sol` comment and the documentation put at 200,000. The sender pays for the limit whether or not the receiver uses it.
+- **The gas limit is paid in full.** Empty `extraArgs` give the destination's default gas limit, which a comment in the message library and the documentation put at 200,000; the value applied is the FeeQuoter's `defaultTxGasLimit` for that destination. The sender pays for the limit whether or not the receiver uses it.
 - **Use 0 for an EOA.** A token-only transfer to an externally owned account needs no gas for `ccipReceive`.
 - **Keep `extraArgs` mutable.** The best-practices page asks for `extraArgs` built offchain or settable by an admin, because each release adds a tag. A contract that hardcodes V2 bytes cannot request V3 options.
 - **Mainnet limits (v1.6 documentation).** Data up to 30 kB, an execution gas limit of 3,000,000, or 500,000 on lanes whose source chain is Corn, one token per message, 90,000 gas for the pool steps.
@@ -444,11 +444,33 @@ CCIP keeps one stable interface, the `Router 1.2.0` and the `Client.sol` message
 - **For integrators**, the defects that cost money are on their side of the interface: a receiver that reverts, an allowlist that checks the sender without the chain, a gas limit sized for the common path, hardcoded `extraArgs`, or an FTF setting the receiver does not accept.
 - **The main risks** are the trust placed in the verifier set a message ends up with (by default, Chainlink's committee), the issuer's control of pools, mint roles and rate limits, and the CCIP owner's ability to curse lanes and replace ramps.
 
+The diagram summarises these claims: the stable interface at the top, the two verification designs beneath it, then the token path, the integrator's side and the main risks.
+
+```mermaid
+flowchart TB
+    R["Stable interface: Router 1.2.0 and the Client.sol message structures"]
+    R --> V16["v1.6: one Role DON"]
+    R --> V20["2.0: Cross-Chain Verifiers"]
+    V16 --> C16["Commit plugin posts Merkle roots, execution plugin submits proofs"]
+    V16 --> M16["NonceManager ordering, manual execution in the CCIP Explorer"]
+    V20 --> C20["Required CCVs merged from receiver, pool and lane, CommitteeVerifier by default"]
+    V20 --> E20["Anyone executes a verified message, the RMN is only a curse switch"]
+    C16 --> ETH["Ethereum, 2026-11-16: OnRamp 2.0.0 towards Arbitrum, OffRamps 1.2.0 to 2.0.0 still listed"]
+    C20 --> ETH
+    R --> T["Tokens: issuer-owned pools in the TokenAdminRegistry, one bucket per lane and direction"]
+    T --> TD["Decimals conversion rounds down, 2.0 refills a bucket on every reconfiguration"]
+    R --> I["Integrator defects: reverting receiver, allowlist without the chain, gas for the common path, hardcoded extraArgs, FTF the receiver rejects"]
+    ETH --> RK["Main risks: trust in the verifier set, issuer control of pools and mint roles, CCIP owner curses and ramp replacement"]
+    TD --> RK
+```
+
 ![Mindmap of Chainlink CCIP covering the onchain components, the v1.6 Role DON design, the 2.0 verifiers and executors, messages, tokens and integrator rules]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/ccip/2026-11-16-chainlink-ccip-architecture-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the CCIP vocabulary used in the article, from the general terms (finality, DON, OCR) to the components and options specific to v1.6 and 2.0.
 
 | Term | Definition |
 |------|------------|
@@ -475,6 +497,8 @@ CCIP keeps one stable interface, the `Router 1.2.0` and the `Client.sol` message
 
 ### Invariants
 
+Each row states a property CCIP maintains, the contract code that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |---|---|---|
 | Only the Router delivers a message to a receiver. | `CCIPReceiver.onlyRouter`; `Router.routeMessage` callable only by registered OffRamps | A receiver omits the check or stores a wrong Router address. |
@@ -486,6 +510,8 @@ CCIP keeps one stable interface, the `Router 1.2.0` and the `Client.sol` message
 | Nothing moves on a cursed lane. | `isCursed` checks in Router, OnRamp, OffRamp and pools | A pool overrides the validation functions. |
 
 ### Integration Notes
+
+The table lists the CCIP behaviours most likely to surprise an integrator, each with the response the body recommends.
 
 | Behaviour | What an integrator should do |
 |---|---|
@@ -540,6 +566,8 @@ CCIP's own documentation sets out the split of responsibilities on its service-r
 - **None raised by the design** beyond those of the tokens moved; a permissioned or blocklisting token makes `releaseOrMint` fail on a blocked destination address, which is the issuer's policy rather than CCIP's.
 
 #### Summary
+
+The table condenses the categories above: each risk, its origin, what the design does about it and what is left to the parties.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|
@@ -654,7 +682,7 @@ The points below were not settled by the sources read on 2026-11-16.
 - [CCIP 1.5 Officially Launches on Mainnet](https://chain.link/blog/ccip-v-1-5-upgrade), Chainlink, 30 October 2024, updated 15 January 2025
 - [2024-11 Chainlink audit contest](https://code4rena.com/audits/2024-11-chainlink), Code4rena, 1 to 25 November 2024, and its [contest repository](https://github.com/code-423n4/2024-11-chainlink)
 - [CCIP v1.6 Is Now Live: Unlocking Solana Support, Scaling Chain Integrations, and Reducing User Costs](https://chain.link/blog/ccip-v1-6-is-now-live), Chainlink, 19 May 2025
-- [@chainlink/contracts-ccip package metadata](https://registry.npmjs.org/@chainlink%2Fcontracts-ccip), npm registry, read 25 November 2026
+- [@chainlink/contracts-ccip package metadata](https://registry.npmjs.org/@chainlink%2Fcontracts-ccip), npm registry — undated, accessed 2026-11-25
 - [Chainlink Introduces CCIP 2.0](https://chain.link/blog/introducing-ccip-2-0), Chainlink, 28 September 2026
 - `OnRampSet` events of the Ethereum Router `0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D` for the Arbitrum selector, read through the Routescan API on 25 November 2026: [block 18,736,819](https://etherscan.io/tx/0x257652a7f8442b718ee15c18703ad74729e60ffd896a37b9de8c13e510ecf50b), [block 25,044,079](https://etherscan.io/tx/0x27c7e76d4077c9a60555843e642e7f0c8bf9b1fd1cdf9fbe46bf4e7ef79f3a06), [block 25,877,081](https://etherscan.io/tx/0x054f34516505dd55a7d3828a63eddc4fab18f8e69fc5d31d9c9d14cc3354d2a4)
 
@@ -668,8 +696,8 @@ The points below were not settled by the sources read on 2026-11-16.
 - [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
 - [How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson]({{site.url_complet}}/2026/11/16/layerzero-v2-architecture/)
 - [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
-- [Pricing Yield Collateral on Morpho - Huma's PST Exchange Rate and Ojo's Pendle PT Feed]({{site.url_complet}}/2026/10/11/huma-pst-ojo-pt-oracle-morpho-collateral-pricing/)
 - [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)
+- [How Frankencoin Works - an Oracle-Free Swiss Franc Stablecoin with Veto Governance and Challenge Auctions]({{site.url_complet}}/2026/11/23/frankencoin-oracle-free-stablecoin/)
 
 ### Tooling
 

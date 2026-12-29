@@ -1,0 +1,37 @@
+@startuml
+title Zama FHEVM: what each component holds, and what it is trusted for
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "User's client\npublic key: encrypts" as U
+rectangle "Host chain\nhandles bound to operation, inputs and block;\nACL checked at use and at read, never revoked" as H
+rectangle "InputVerifier\nthreshold of coprocessor signatures" as IV
+rectangle "KMSVerifier\nthreshold of KMS signatures" as KV
+rectangle "Coprocessors\nevaluation key: compute, cannot decrypt" as C
+rectangle "KMS, 13 nodes\nprivate key secret-shared" as K
+rectangle "Gateway and relayer\ntrusted for liveness only" as G #F5F5F5
+
+rectangle "Correctness: attested by majority,\nnot proven (redundancy, commitment\nconsensus, slashing)" as CC #FDEEEE
+rectangle "Confidentiality holds unless more than\none third of 13 nodes collude\nor the enclave model breaks" as CF #FDEEEE
+rectangle "Announced replacement:\nZK-FHE" as ZF #EAF6F0
+rectangle "Announced replacement:\nZK-MPC" as ZM #EAF6F0
+
+U --> IV : inputProof via the contract
+IV --> H : admits input
+H --> C : operation events
+C --> IV : signs inputs
+C --> CC
+CC --> ZF
+K --> KV : signs plaintext
+KV --> H : admits plaintext
+K --> CF
+CF --> ZM
+G ..> C : carries requests
+G ..> K : carries requests
+@enduml

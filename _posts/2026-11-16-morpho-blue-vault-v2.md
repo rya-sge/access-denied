@@ -2,7 +2,7 @@
 layout: post
 title: "How Morpho Works - Blue Markets, Liquidations, Oracles and Vault V2"
 date:   2026-11-16
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ethereum
@@ -35,7 +35,7 @@ The article assumes the reader knows what a lending protocol and a stablecoin ar
 
 The figures and worked examples below were computed with the `qalc` calculator.
 
-## The stack at a glance
+## Overview of the stack
 
 A depositor usually touches Morpho through a vault, and the vault touches Blue through an adapter. A borrower goes to a Blue market directly.
 
@@ -55,7 +55,7 @@ Three properties hold across the stack, and the rest of the article comes back t
 
 - **Immutability.** Morpho Blue and the vault contracts cannot be upgraded. The Vault V2 README states it directly: "All the contracts are immutable."
 - **Isolation.** Risk is separated at the market level in Blue, and combined again, deliberately and within caps, at the vault level.
-- **Curation is a role, not the protocol.** Morpho governance only whitelists LLTVs and interest-rate models and sets the protocol fee; which markets a vault uses is chosen by whoever holds the curator and allocator roles of that vault.
+- **Curation belongs to the vault roles.** Morpho governance only whitelists LLTVs and interest-rate models and sets the protocol fee; which markets a vault uses is chosen by whoever holds the curator and allocator roles of that vault.
 
 ## Morpho Blue: isolated markets
 
@@ -210,7 +210,7 @@ Two properties of this code matter for risk:
 - **No freshness or sanity checks.** `getPrice` reads `latestRoundData()` and only requires a non-negative answer; it ignores `updatedAt`. A stalled feed keeps pricing the market at its last value.
 - **A vault rate is trusted as a price.** When the collateral is a yield-bearing share priced through the oracle's vault parameter, the oracle reads the issuer's own exchange rate. That rate does not fall when the market price of the share does, so a depeg on secondary markets leaves the oracle price unchanged; only the issuer's accounting and the underlying asset's feed move it.
 
-The constructor's NatSpec gives the condition a market should satisfy: the price should not be able to drop in one step below the old price multiplied by LLTV × LIF. The reason follows from the liquidation rule:
+The constructor's NatSpec gives the condition a market should satisfy: the price should not be able to drop, in a single update, below the old price multiplied by LLTV × LIF. The reason follows from the liquidation rule:
 
 - a position just at the threshold has a debt equal to LLTV × collateral value;
 - seizing all its collateral repays at most collateral value / LIF, so a liquidation clears the debt only while the collateral is worth at least debt × LIF;
@@ -360,11 +360,29 @@ Morpho separates a lending protocol into an immutable market engine and a curati
 - **The public allocator** lets anyone move vault liquidity between markets against a penalty, within limits the allocators set.
 - **A depositor's main risks** are the oracle and collateral of each market the vault reaches, the curator's choices and timelocks, and the liquidity of those markets.
 
+The diagram summarises the two layers: what the vault's roles decide, what each Blue market fixes at creation, and where a depositor's loss or wait comes from.
+
+```mermaid
+flowchart TD
+    D["Depositor"] --> V["Vault V2: adapters, caps by id, one timelock per curator action"]
+    V -->|"curator and allocators choose"| M["Blue market: five immutable parameters hashed into an id"]
+    PA["Public allocator: anyone moves liquidity against a penalty"] --> M
+    M --> O["Oracle: fixed for life, no staleness check"]
+    M --> I["AdaptiveCurveIRM: 90% target, up to 4x, doubles in about 5 days at full use"]
+    M --> L["Liquidation: bonus set by LLTV, no close factor"]
+    L -->|"collateral runs out"| BD["Bad debt: remaining debt subtracted from suppliers' assets"]
+    O -->|"wrong or stale price"| BD
+    I -->|"full utilisation"| W["Depositor waits, or exits in kind with forceDeallocate"]
+    V --> W
+```
+
 ![Mindmap of how Morpho works covering Blue markets, the AdaptiveCurveIRM, liquidations, the oracle, Vault V1, Vault V2 and depositor risks]({{site.url_complet}}/assets/article/blockchain/defi/morpho/2026-11-16-morpho-blue-vault-v2-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol terms the article uses, from the market engine to the vault roles.
 
 | Term | Definition |
 |------|------------|
@@ -390,6 +408,8 @@ Morpho separates a lending protocol into an immutable market engine and a curati
 | **Public allocator** | `BluePublicAllocator`, an allocator contract that lets anyone reallocate vault liquidity into a market against a penalty. |
 
 ### Invariants
+
+Each row states a property the code keeps, the line or check that enforces it, and the condition under which it no longer holds.
 
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
@@ -449,6 +469,8 @@ The risks below are those of a depositor in a Morpho vault, and of a lender supp
 - **None found** in the design itself. Gates can be used to restrict access to whitelisted addresses, which is a choice of each vault.
 
 #### Summary
+
+The table gathers the risk categories above, with what the design does about each and what is left to the depositor.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|
@@ -571,9 +593,6 @@ These points were not settled by the repositories at the commits listed in Refer
 
 ### Related articles
 
-- [Pricing Yield Collateral on Morpho - Huma's PST Exchange Rate and Ojo's Pendle PT Feed]({{site.url_complet}}/2026/10/11/huma-pst-ojo-pt-oracle-morpho-collateral-pricing/)
-- [The PT-reUSD Liquidations on Morpho - How a 320,000 SY Trade Liquidated 36M, Replayed from On-Chain State]({{site.url_complet}}/2026/10/11/pt-reusd-morpho-liquidations-pendle-twap-replay/)
-- [Risk of a Zama Confidential Morpho Vault - Losses, Exits, Contagion and What Can Be Watched]({{site.url_complet}}/2026/10/11/zama-confidential-morpho-vault-risk/)
 - [Vault Curator - Steak House Finance]({{site.url_complet}}/2025/11/06/steakhouse-finance-overview/)
 - [How Pendle V2 Works - SY, PT and YT, the Rate AMM, Oracles and PT as Collateral]({{site.url_complet}}/2026/11/16/pendle-v2-pt-yt-amm/)
 - [Pricing a Lending Position During an Incident - What the Oracle Reads, When, and Who Bears the Gap]({{site.url_complet}}/2026/10/11/oracle-kinds-pricing-lending-position-incident/)

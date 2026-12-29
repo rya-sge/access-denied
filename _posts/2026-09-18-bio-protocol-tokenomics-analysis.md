@@ -2,7 +2,7 @@
 layout: post
 title: "BIO Tokenomics - Supply, Unlocks, Demand and Value Capture of Bio Protocol's Token"
 date:   2026-09-18
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi finance
@@ -21,6 +21,17 @@ The analysis follows a fixed framework (supply, distribution, unlocks, demand, v
 
 [TOC]
 
+## What you need to know first
+
+The analysis assumes the reader knows what a token, a market price and a DeFi protocol are, and relies on the following mechanisms without deriving them.
+
+- **Burn-and-mint bridging.** A bridge of this kind burns tokens on the source chain and mints the same amount on the destination chain, so the sum of the `totalSupply()` values across chains stays equal to the issued supply. A lock-and-mint bridge would instead leave the locked originals counted on the source chain. [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/) describes the minting model.
+- **How trackers compute circulating supply.** An aggregator starts from total supply and subtracts the balances it classifies as not circulating, such as vesting contracts, team wallets or a treasury. Two trackers that classify the same treasury differently publish different circulating figures for the same token.
+- **Valuation ratios.** Market cap over FDV shows how much of the supply is not yet circulating; market cap over TVL compares the token's value with the assets held in the protocol's contracts; market cap over revenue needs a published revenue figure. [How DefiLlama Works - Data Model, Free and Pro API, and Adapters]({{site.url_complet}}/2026/10/22/defillama-architecture-api-adapters/) explains where its TVL figures come from.
+- **Token-weighted votes and quorum.** A governance proposal counts votes weighted by token balance and passes only if total participation reaches a quorum; "143 % of quorum" means a turnout 1.43 times that minimum.
+- **Swap tax.** A token contract can charge a percentage on every buy and sell against its liquidity pool and send it to a treasury address; the Bio launchpad uses one for its revenue.
+- **Value-capture mechanisms.** A protocol can pass revenue to its token in three ways: a buyback spends revenue on the token in the market, a burn removes the bought tokens from supply, and a fee distribution pays stakers. A token with none of these gains value only from demand for its uses.
+
 ## Method and data sources
 
 All market data was collected on **18 September 2026 between 14:10 and 14:20 UTC**. Four kinds of source are used, in decreasing order of reliability:
@@ -33,6 +44,8 @@ All market data was collected on **18 September 2026 between 14:10 and 14:20 UTC
 DefiLlama's token and unlock pages could not be fetched directly and its emissions endpoint is paid, so unlock figures come from DropsTab and Tokenomist, cross-checked against the documentation and the on-chain vesting balances. DefiLlama does not track fees or revenue for Bio Protocol.
 
 ## Tokenomics snapshot
+
+The table gathers the headline figures of 18 September 2026, each with its source and whether it was measured, derived or reported.
 
 | Metric | Value | Source, date | Type |
 |--------|-------|--------------|------|
@@ -174,6 +187,8 @@ Organic `BIO` demand sinks, by contrast, are lock-ups into `veBIO` (net flat ove
 
 ## Staking
 
+The table sums up the staking design against the usual questions: where rewards come from, whether they dilute holders, how long tokens are locked and how many are.
+
 | Aspect | Finding |
 |--------|---------|
 | Reward source | BioXP (off-chain points, 14-day expiry) and pro-rata airdrops of newly launched tokens; no `BIO` rewards |
@@ -197,6 +212,8 @@ Three structural observations:
 Whether the model works long-term therefore turns on one empirical question the current data cannot answer: whether Ignition Sales generate enough demand for `veBIO` positions, and enough 30 % fee revenue to the treasury, to absorb roughly 300 M `BIO` a year of insider unlocks through 2028 and 117 M a year through 2030.
 
 ## Valuation
+
+The ratios below use the snapshot figures; the revenue-based ones cannot be computed.
 
 | Ratio | Value | Note |
 |-------|-------|------|
@@ -247,11 +264,17 @@ The TVL figure needs care: for a launchpad, DefiLlama's TVL reflects assets in t
 - **Value capture**: 30 % of a 1 % swap tax to the treasury, in the traded pair; no documented path from revenue to `BIO`.
 - **Valuation**: 57.7 M USD market cap, 89.3 M USD FDV, MC/TVL 16.3, no revenue ratio computable.
 
+The diagram summarises these claims as a supply side feeding the market and a demand side drawing from it, with the treasury's fee income shown as having no documented path back to `BIO`.
+
+![BIO tokenomics summary: 49 % insider, 25 % treasury and 26 % public supply feed 2.15 B circulating tokens through 278 M to 320 M a year of unlocks, against 115.4 M BIO locked in veBIO]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-protocol-tokenomics-analysis-conclusion.png)
+
 ![Mindmap of BIO tokenomics covering supply, distribution, unlocks, demand, value capture and valuation as of September 2026]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-tokenomics-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the supply and protocol terms as this article uses them.
 
 | Term | Definition |
 |------|------------|
@@ -305,23 +328,40 @@ Holders of `BIO` and `vBIO`, by proposal vote. Because `vBIO` counts unreleased 
 
 `totalSupply()` of the `vBIO` master contract at `0x0d2ADB4Af57cdac02d553e7601456739857D2eF4`: 880,962,478 `BIO` on 18 September 2026. It is the committed, unreleased vesting balance across all schedules it aggregates, and its rate of decrease is the realised unlock pace without any tracker assumptions.
 
+## Gaps
+
+The points below are left open by the sources this article read, or rest on estimates, background and inference rather than on a cited figure.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The per-bucket unlock table is an estimate built from the documentation's terms and DropsTab's progress, not from the vesting schedules themselves. | The 278 M to 320 M a year range drives the unlock, emission and risk sections. | Read the schedules held by the [vBIO master contract](https://etherscan.io/address/0x0d2ADB4Af57cdac02d553e7601456739857D2eF4) and its subordinate, and compare them with [DropsTab](https://dropstab.com/coins/bio-protocol/vesting). |
+| The Molecule Ecosystem Fund is fully unlocked per DropsTab but on a four-year vest per the documentation. | It moves up to 41.5 M `BIO` a year in or out of the unlock estimate. | Check whether a schedule for that bucket exists in the vesting master, and re-read [Basic Token Information](https://docs.bio.xyz/bio/introduction/bio-token/basic-token-information). |
+| Investors are given a one-year cliff and a four-year vest here, while the overview article of this series says six-year vesting for team and investors. Both come from [Basic Token Information](https://docs.bio.xyz/bio/introduction/bio-token/basic-token-information) (undated, accessed 2026-12-29): its allocation table gives Investors "1yr cliff - 4yr vest", which this article follows, while its prose speaks of "the 6 year vesting schedules of core team and investors". | If the prose is right, investor unlocks run to 2030 rather than mid-2028, and the annual unlock estimate falls. | Ask Bio which statement on that page is current, or read the investor schedules held by the [vBIO master contract](https://etherscan.io/address/0x0d2ADB4Af57cdac02d553e7601456739857D2eF4). |
+| The CoinMarketCap figure of 2.48 B circulating comes from Tokenomist's comparison, not from CoinMarketCap itself. | It is one of the three conflicting circulating figures the article sets side by side. | Read the circulating supply on CoinMarketCap's BIO page (not linked in this article) and the comparison on [Tokenomist](https://tokenomist.ai/bio-protocol). |
+| The "over 125 M" staked figure comes from public reporting at an unspecified date, and no reference is listed for it. | It is the only evidence for the claim that `veBIO` locks have been flat to slightly down. | Find the original report, or read the two [veBIO contract balances](https://basescan.org/address/0xE1B48C0279Cd95D984f1290293116c45D049A3bD) over time. |
+| Where `BIO` spent on the instant BioXP mint goes (treasury or burn) is not documented. | A burn would be a supply sink the article does not count. | The [BioXP](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/staking-and-vebio/bioxp) page does not say; the mint transaction of a user would show the destination. |
+| Bio's treasury fee income is unpublished and DefiLlama does not track it. | MC/Revenue cannot be computed, and the value-capture section cannot be sized. | Watch the [DefiLlama Bio Protocol page](https://defillama.com/protocol/bio-protocol) for a fees adapter, or a treasury report from Bio. |
+| The DefiLlama token and unlock pages could not be fetched, so the unlock figures rest on DropsTab and Tokenomist alone. | A third tracker could settle the 3.2 B versus 3.32 B base used by DropsTab. | Read the [DefiLlama unlocks page](https://defillama.com/unlocks) entry for `BIO`. |
+| Ownership concentration by wallet was not measured. | The governance argument rests on allocation labels, not on observed holdings. | List the top holders of [BIO on Ethereum](https://etherscan.io/token/0xcb1592591996765Ec0eFc1f92599A19767ee5ffA) and classify the largest addresses. |
+| The prerequisites (burn-and-mint bridging, tracker methodology, valuation ratios, quorum, swap tax, value-capture mechanisms) come from general knowledge, not from Bio's sources. | They frame how the reader reads the figures. | Check them against each tracker's methodology page and the [Liquidity Engine](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/liquidity-engine) page for the swap tax. |
+
 ## References
 
 ### On-chain sources (read 2026-09-18)
 
-- [BIO on Ethereum `0xcb1592591996765Ec0eFc1f92599A19767ee5ffA`](https://etherscan.io/token/0xcb1592591996765Ec0eFc1f92599A19767ee5ffA) — `totalSupply`, `transfersEnabled`, balances of the `veBIO` and vesting contracts
-- [BIO on Base `0x226A2FA2556C48245E57cd1cbA4C6c9e67077DD2`](https://basescan.org/token/0x226A2FA2556C48245E57cd1cbA4C6c9e67077DD2)
-- [BIO on Solana `bioJ9JTqW62MLz7UKHU69gtKhPpGi1BQhccj2kmSvUJ`](https://solscan.io/token/bioJ9JTqW62MLz7UKHU69gtKhPpGi1BQhccj2kmSvUJ)
-- [BIO on BNB Chain `0x226a2fa2556c48245e57cd1cba4c6c9e67077dd2`](https://bscscan.com/token/0x226a2fa2556c48245e57cd1cba4c6c9e67077dd2)
-- [veBIO Ethereum `0xF91a12742Aa609d41513a137d3c36b749F56f40C`](https://etherscan.io/address/0xF91a12742Aa609d41513a137d3c36b749F56f40C) and [veBIO Base `0xE1B48C0279Cd95D984f1290293116c45D049A3bD`](https://basescan.org/address/0xE1B48C0279Cd95D984f1290293116c45D049A3bD)
-- [vBIO, BIO Vesting Master `0x0d2ADB4Af57cdac02d553e7601456739857D2eF4`](https://etherscan.io/address/0x0d2ADB4Af57cdac02d553e7601456739857D2eF4) and [BIO Vesting Token `0x2141B47A1C7De6df073d23ff94F04d9fd2aaA9b3`](https://etherscan.io/address/0x2141B47A1C7De6df073d23ff94F04d9fd2aaA9b3)
+- [BIO on Ethereum `0xcb1592591996765Ec0eFc1f92599A19767ee5ffA`](https://etherscan.io/token/0xcb1592591996765Ec0eFc1f92599A19767ee5ffA) — `totalSupply`, `transfersEnabled`, balances of the `veBIO` and vesting contracts; undated (live data), accessed 2026-09-18
+- [BIO on Base `0x226A2FA2556C48245E57cd1cbA4C6c9e67077DD2`](https://basescan.org/token/0x226A2FA2556C48245E57cd1cbA4C6c9e67077DD2) — undated (live data), accessed 2026-09-18
+- [BIO on Solana `bioJ9JTqW62MLz7UKHU69gtKhPpGi1BQhccj2kmSvUJ`](https://solscan.io/token/bioJ9JTqW62MLz7UKHU69gtKhPpGi1BQhccj2kmSvUJ) — undated (live data), accessed 2026-09-18
+- [BIO on BNB Chain `0x226a2fa2556c48245e57cd1cba4c6c9e67077dd2`](https://bscscan.com/token/0x226a2fa2556c48245e57cd1cba4c6c9e67077dd2) — undated (live data), accessed 2026-09-18
+- [veBIO Ethereum `0xF91a12742Aa609d41513a137d3c36b749F56f40C`](https://etherscan.io/address/0xF91a12742Aa609d41513a137d3c36b749F56f40C) and [veBIO Base `0xE1B48C0279Cd95D984f1290293116c45D049A3bD`](https://basescan.org/address/0xE1B48C0279Cd95D984f1290293116c45D049A3bD) — undated (live data), accessed 2026-09-18
+- [vBIO, BIO Vesting Master `0x0d2ADB4Af57cdac02d553e7601456739857D2eF4`](https://etherscan.io/address/0x0d2ADB4Af57cdac02d553e7601456739857D2eF4) and [BIO Vesting Token `0x2141B47A1C7De6df073d23ff94F04d9fd2aaA9b3`](https://etherscan.io/address/0x2141B47A1C7De6df073d23ff94F04d9fd2aaA9b3) — undated (live data), accessed 2026-09-18
 
 ### Market data and trackers
 
-- [CoinGecko — Bio Protocol](https://www.coingecko.com/en/coins/bio-protocol) — price, market cap, FDV, circulating supply, volume, ATH/ATL (API read 2026-09-18 14:11 UTC)
-- [DefiLlama — Bio Protocol](https://defillama.com/protocol/bio-protocol) — TVL by chain (API `api.llama.fi/protocol/bio-protocol`, 2026-09-18); [DefiLlama token page](https://defillama.com/token/BIO) and [unlocks](https://defillama.com/unlocks) were not fetchable at the time of writing
-- [DropsTab — BIO Protocol vesting](https://dropstab.com/coins/bio-protocol/vesting) — per-bucket unlocked percentages, next unlock
-- [Tokenomist — Bio Protocol](https://tokenomist.ai/bio-protocol) — unlocked share, year-one emission share
+- [CoinGecko — Bio Protocol](https://www.coingecko.com/en/coins/bio-protocol) — price, market cap, FDV, circulating supply, volume, ATH/ATL (API, 14:11 UTC); undated (live data), accessed 2026-09-18
+- [DefiLlama — Bio Protocol](https://defillama.com/protocol/bio-protocol) — TVL by chain (API `api.llama.fi/protocol/bio-protocol`); undated (live data), accessed 2026-09-18; [DefiLlama token page](https://defillama.com/token/BIO) and [unlocks](https://defillama.com/unlocks) were not fetchable at the time of writing
+- [DropsTab — BIO Protocol vesting](https://dropstab.com/coins/bio-protocol/vesting) — per-bucket unlocked percentages, next unlock; undated (live data), accessed 2026-09-18
+- [Tokenomist — Bio Protocol](https://tokenomist.ai/bio-protocol) — unlocked share, year-one emission share; undated (live data), accessed 2026-09-18
 - [ICO Drops — BIO Protocol](https://icodrops.com/bio-protocol/) — Genesis round 2.5 price and valuation, total raised, TGE date
 
 ### Documentation

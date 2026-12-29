@@ -1,0 +1,35 @@
+@startuml
+title Three hand-offs, three missing checks, three failures
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #B54A4A
+  RoundCorner 8
+}
+skinparam ArrowColor #B54A4A
+
+rectangle "One contract hands value or state\nto another (sale to vesting,\nfundraiser to sale)" as Q #FDEEEE
+
+rectangle "Curation.claim() passes a timestamp\nwhere TokenVesting expects seconds" as A
+rectangle "Pledgers' tokens locked for decades,\nor every claim() reverts" as A1 #F4CCCC
+rectangle "Check the unit at the call site:\nuint256 carries none" as A2
+
+rectangle "updateFundraiser() requires\nbalanceOf == expected amount" as B
+rectangle "One donated wei: the launch\ncan never be finalised" as B1 #F4CCCC
+rectangle "Compare with >=,\nor account internally" as B2
+
+rectangle "_safeClaimTransfer clamps\nthe transfer to the balance" as C
+rectangle "hasClaimed set, zero paid,\nschedule recorded for tokens\nthat never arrived" as C1 #F4CCCC
+rectangle "A claim pays in full\nor reverts" as C2
+
+Q --> A
+Q --> B
+Q --> C
+A --> A1 : fails as
+A --> A2 : fix
+B --> B1 : fails as
+B --> B2 : fix
+C --> C1 : fails as
+C --> C2 : fix
+@enduml

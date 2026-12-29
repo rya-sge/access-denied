@@ -2,7 +2,7 @@
 layout: post
 title: "Malachite Consensus on Arc — How Circle's L1 Finalises a Block, Compared with CometBFT, HotStuff and Gasper"
 date:   2026-09-25
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain
@@ -28,6 +28,17 @@ The last part compares the design with CometBFT, the HotStuff family, Ethereum's
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads a consensus implementation and compares it with other protocols, and it assumes the following background:
+
+- **Byzantine fault tolerance and quorums.** A BFT protocol keeps a known set of validators in agreement even when some of them behave arbitrarily. With voting power, it tolerates less than one third of Byzantine power by requiring more than two thirds for every decision, so that any two such quorums share some honest power and cannot back conflicting blocks.
+- **Safety, liveness and partial synchrony.** Safety means no two honest nodes decide different blocks at the same height; liveness means new blocks keep being decided. Tendermint-family protocols keep safety whatever the network does, and make progress once messages arrive within a bound that is not known in advance, which is why their timeouts grow from round to round.
+- **The Engine API.** Since the Merge, an Ethereum consensus client drives an execution client chiefly through three calls: `forkchoiceUpdated` sets the head, safe and finalized blocks and can start building a payload, `getPayload` returns the built block, and `newPayload` asks the execution client to execute and validate a block.
+- **Kinds of finality.** Finality is deterministic when a decided block can never be reverted. It is probabilistic in longest-chain protocols, where the chance of reversal shrinks as blocks pile on top of a block, and economic in Gasper, where reverting a finalised block would cost a large amount of slashed stake. Fork-choice protocols keep producing blocks on the best branch and finalise them later.
+- **Slashing and jailing.** In staked networks, evidence of misbehaviour, such as signing two different blocks at the same height, lets the protocol punish the offender. Slashing destroys part of its stake, and jailing excludes it from the validator set for a while.
+- **Signature aggregation.** BLS signatures from many signers can be combined into one short signature. When all of them sign the same message, it is checked against the sum of their public keys, with proofs of possession to stop rogue-key forgeries. Ed25519 has no comparable non-interactive aggregation, so a certificate made of Ed25519 signatures carries one signature per signer.
 
 ## Malachite as Arc uses it
 
@@ -205,11 +216,17 @@ Arc's consensus is Tendermint implemented by Malachite, integrated with Reth thr
 - **Accountability.** Double votes and double proposals are stored and served over HTTP. No slashing exists.
 - **Against other protocols.** Arc keeps CometBFT's safety model but rotates proposers without weighting and changes validator sets one height sooner. It favours safety over the availability of Gasper, Ouroboros and TowerBFT. Stake-weighted proposers would require a new `ProposerSelector`.
 
+The diagram summarises five of these design choices, each with what it gives Arc and what it costs.
+
+![Five rows linking an Arc consensus choice to its benefit and its cost: Tendermint finality that halts when over one third is offline, onchain timeouts under one controller, an unweighted proposer rotation, validator changes at H+1 guarded only by a script, and evidence stored without slashing]({{site.url_complet}}/assets/article/blockchain/circle/malachite-consensus-arc-conclusion-concept.png)
+
 ![Mindmap of Malachite consensus on Arc covering the engine, the round and its timeouts, validator selection, the coupling with the execution layer, operations and the comparison with CometBFT, HotStuff, Gasper, Ouroboros and TowerBFT]({{site.url_complet}}/assets/article/blockchain/circle/2026-09-25-malachite-consensus-arc-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the consensus vocabulary the article uses, from the basic units of a Tendermint run to the Arc contracts and Malachite settings that shape it.
 
 | Term | Definition |
 |------|------------|
@@ -225,6 +242,8 @@ Arc's consensus is Tendermint implemented by Malachite, integrated with Reth thr
 | **Optimistic responsiveness** | The property that a new leader can make progress at network speed without waiting a worst-case timeout; HotStuff has it, classical Tendermint does not in the view-change case. |
 
 ### Invariants
+
+The table lists the properties Arc's consensus integration preserves, the code or rule that enforces each one, and the change that would break it.
 
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
@@ -277,6 +296,22 @@ The gate instead makes a validator prevote nil on a block timestamped more than 
 
 No. Malachite detects double votes and double proposals, and Arc stores them and serves them at `/misbehavior-evidence`. No slashing or jailing exists in the node or contracts. The only recourse is the registry owner removing the validator, which is the "institutional accountability" model described in the documentation.
 
+## Gaps
+
+The analysis reads one commit of the node and its design records, not the consensus library underneath, and the comparison draws on protocols the article does not cite in detail:
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The source of Circle's Malachite fork (tag `v0.8.0`, commit `72143f6c`) was not read; the locking and proof-of-lock rules and the `LinearTimeouts` growth are attributed to Malachite from the Arc application and its comments. | A change in the fork's round logic would not be visible in the application code that was read. | [circlefin/malachite](https://github.com/circlefin/malachite) at tag `v0.8.0`, its core consensus crate. |
+| The node was read at commit `6e76402`, ten commits after v0.8.0. Release v0.9.0 (tag of 3 December 2026) changed three things the article describes. The consensus layer now reaches the execution layer over IPC only, as the HTTP and JWT flags were removed. Validators can opt in to a second remote-signer protocol, `arc.signer.v2`, which sends the kind, height and round with each signing request, while v1 stays the default. Block production is paced on a schedule anchored to the parent block's timestamp. | "IPC or JWT-authenticated HTTP", the target-block-time pause and the signer description hold for `6e76402`, not for v0.9.0. | The v0.9.0 sections of [`CHANGELOG.md`](https://github.com/circlefin/arc-node/blob/v0.9.0/CHANGELOG.md) and `BREAKING_CHANGES.md` in circlefin/arc-node. |
+| ADR-0002 specifies 64 streams per peer and 100 in total. The code sets `MAX_STREAMS_PER_PEER = 4` and computes the global cap instead of fixing it: `max_total_streams` returns four times the number of validators, 44 with the 11 genesis validators, and evicts streams above it. | The ADR's figures no longer describe the node, and "no global constant" in the body means a computed cap, not an absent one. | `docs/adr/0002-block-dissemination-protocol.md` and [`streaming.rs`](https://github.com/circlefin/arc-node/blob/6e764023ee6515fe70573e123ed2db912a7207b4/crates/malachite-app/src/streaming.rs) at the analysed commit. |
+| The testnet interval of roughly 0.48 s per block is given without the block range or date it was measured on. | The figure supports the explanation of the target block time. | A testnet block explorer, over a stated range of blocks. |
+| The finality and throughput figures (under 350 ms, more than 3,000 TPS with 20 validators) are documentation benchmarks, not mainnet measurements. | Mainnet performance with 11 validators is not shown by any source the article read. | [Arc documentation, Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer), and mainnet block timestamps. |
+| Whether mainnet voting power has ever left the genesis value of 2000 per validator, for example through `updateVotingPowerUnsafe`, was not checked onchain. | The one-third bound is enforced only by the operator script, so the current distribution matters. | A read of `getActiveValidatorSet()` on `ValidatorRegistry` at `0x3600…0002`. |
+| BLS vote aggregation is "planned" in ADR-0006 and exists only as commented-out code, and the roadmap's "three rounds to two" and multiple proposers are not specified. | These would change the certificate format and the round structure the article describes. | ADR-0006 in [circlefin/arc-node](https://github.com/circlefin/arc-node) and the roadmap on the [Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer) page. |
+| The comparison table's figures for the other protocols (CometBFT's H+2 updates and 64 KiB parts, Gasper's two epochs, Ouroboros's k = 2160, Solana's 32 votes, Hyperliquid's jailing) come from general knowledge and earlier articles, not from the sources listed here. | A wrong cell would misplace Arc in the comparison. | [CometBFT documentation](https://docs.cometbft.com/), [Combining GHOST and Casper](https://arxiv.org/abs/2003.03052), and the Solana and Cardano documentation (no link cited here). |
+| The prerequisites recall background that the article's own sources do not state. They were checked on 29 December 2026: quorums, partial synchrony and growing timeouts against the Tendermint paper, the Engine API calls against the consensus specifications, the kinds of finality against ethereum.org, slashing and jailing against the Cosmos SDK slashing module, and BLS aggregation against the IRTF BLS draft. Half-aggregation of EdDSA signatures exists and halves a certificate's size, but it gives no single combined key. | These points frame the analysis and are not statements about Arc. | The sources listed under Background in the References. |
+
 ## References
 
 ### Analyzed source
@@ -286,10 +321,22 @@ No. Malachite detects double votes and double proposals, and Arc stores them and
 
 ### Arc documentation and design records
 
-- [Arc documentation — Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer)
-- [Arc documentation — Deterministic finality](https://docs.arc.io/arc/concepts/deterministic-finality)
-- [Arc documentation — System overview](https://docs.arc.io/arc/concepts/system-overview)
+- [Arc documentation — Consensus layer](https://docs.arc.io/arc/concepts/consensus-layer) — live page last modified 2026-11-11, accessed 2026-12-29; the quoted passages are unchanged
+- [Arc documentation — Deterministic finality](https://docs.arc.io/arc/concepts/deterministic-finality) — live page last modified 2026-11-11, accessed 2026-12-29
+- [Arc documentation — System overview](https://docs.arc.io/arc/concepts/system-overview) — live page last modified 2026-12-17, accessed 2026-12-29
 - `docs/adr/0002-block-dissemination-protocol.md` and `docs/adr/0006` (proposer timestamp validation) in circlefin/arc-node at the commit above
+
+### Release notes
+
+- [circlefin/arc-node `CHANGELOG.md`, v0.9.0](https://github.com/circlefin/arc-node/blob/v0.9.0/CHANGELOG.md), release tagged 2026-12-03, accessed 2026-12-29
+
+### Background
+
+- [Bellatrix fork choice](https://github.com/ethereum/consensus-specs/blob/master/specs/bellatrix/fork-choice.md), Ethereum consensus specifications, undated, accessed 2026-12-29, the forkchoice update and `PayloadAttributes`
+- [Gasper](https://ethereum.org/en/developers/docs/consensus-mechanisms/pos/gasper/) and [Proof-of-work](https://ethereum.org/en/developers/docs/consensus-mechanisms/pow/), ethereum.org, undated, accessed 2026-12-29
+- [`x/slashing`](https://github.com/cosmos/cosmos-sdk/blob/main/x/slashing/README.md), Cosmos SDK, undated, accessed 2026-12-29
+- [BLS Signatures, draft-irtf-cfrg-bls-signature-07](https://datatracker.ietf.org/doc/draft-irtf-cfrg-bls-signature/), IRTF CFRG, 2026-07-06, accessed 2026-12-29
+- [Non-interactive half-aggregation of EdDSA and variants of Schnorr signatures](https://eprint.iacr.org/2021/350) (Chalkias, Garillot, Kondi, Nikolaenko), 2021, accessed 2026-12-29
 
 ### Consensus protocols
 
@@ -304,7 +351,6 @@ No. Malachite detects double votes and double proposals, and Arc stores them and
 - [The ARC Token Whitepaper — Circle's Coordination Asset Read Against the Arc Node]({{site.url_complet}}/2026/09/25/arc-token-whitepaper-circle/)
 - [The Hyperliquid Protocol - HyperCore, HyperEVM and Onchain Perpetual Mechanics]({{site.url_complet}}/2026/09/02/hyperliquid-protocol-architecture/)
 - [Ouroboros: How Cardano Reaches Consensus with Proof of Stake]({{site.url_complet}}/2026/07/16/ouroboros-proof-of-stake/)
-- [Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu]({{site.url_complet}}/2026/05/12/canton-network-architecture/)
 - [Solana Staking - Overview]({{site.url_complet}}/2025/11/09/solana-staking-overview/)
 - [HotStuff — Linear and Responsive BFT Consensus, from Basic HotStuff to the Event-Driven Pacemaker]({{site.url_complet}}/2026/10/01/hotstuff-bft-consensus/)
 - [Tendermint — BFT Consensus over Gossip, Locks and the validValue Termination Mechanism]({{site.url_complet}}/2026/10/01/tendermint-bft-consensus/)

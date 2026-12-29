@@ -2,7 +2,7 @@
 layout: post
 title: "Isolating Untrusted Build Tools: How Dependabot's Credential Proxy Works"
 date:   2026-11-05
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -174,8 +174,6 @@ A `jit_access` credential type goes further: if a git request fails with the kno
 
 A proxy on two networks is a useful pivot for anyone inside. If the updater could ask it to fetch an internal address, the proxy would become a server-side request forgery primitive.
 
-The code blocks the cloud metadata service at three levels:
-
 The blocked addresses are `169.254.169.254` and `fd00:ec2::254`, and the code checks for them at three levels:
 
 - **By name:** `blockMetadataAPIHosts` rejects `metadata.google.internal`.
@@ -271,7 +269,7 @@ The design transfers to other systems that run untrusted code with access to sec
 
 1. **Move the secret out of the process.** A process cannot leak what it never held.
 2. **Remove the direct route.** An internal network makes the proxy mandatory, so it cannot be bypassed by ignoring an environment variable.
-3. **Attach credentials by operation, not by host alone.** Read-only injection removes publishing and pushing from the attacker's options. This is the control with the best ratio of value to effort: it is one check per request, on the method and, for git, on the service, and it needs no knowledge of what a package ecosystem's traffic looks like, unlike an egress allowlist.
+3. **Attach credentials by operation as well as by host.** Read-only injection removes publishing and pushing from the attacker's options. This is the control with the best ratio of value to effort: it is one check per request, on the method and, for git, on the service, and it needs no knowledge of what a package ecosystem's traffic looks like, unlike an egress allowlist.
 4. **Treat write paths as a separate service.** Then the worker asks, and something else acts.
 5. **Check the dialled address.** Name-based checks alone fail against DNS rebinding.
 6. **Plan for egress from the start.** Allowlists are hard to add later, as Dependabot's observe mode suggests: discovering what legitimate traffic looks like takes time, and many registries redirect to shared storage.
@@ -292,11 +290,31 @@ Dependabot's proxy separates having a credential from being able to use it freel
 
 The points this review left open, including the Azure DevOps handler, `jit_access` tokens and the response cache, are listed in [Gaps](#gaps).
 
+The diagram summarises what code running in the updater can attempt, and which control stops it, if any.
+
+```mermaid
+flowchart LR
+    A["Code running in the updater"] --> S["Read a registry secret"]
+    S --> X1["Blocked: the proxy holds it"]
+    A --> W["Publish or push with the job's credentials"]
+    W --> X2["Blocked: registry and git credentials attach to reads only"]
+    A --> M["Reach the metadata service"]
+    M --> X3["Refused at the socket when the proxy connects directly"]
+    A --> E["Send data to another host"]
+    E --> Q{"Egress enforced?"}
+    Q -->|"off by default"| L1["Any host"]
+    Q -->|"on"| L2["Only allowed hosts, shared storage included"]
+    A --> PR["Change the pull request content"]
+    PR --> R["Review is the last check"]
+```
+
 ![Mindmap of Dependabot's credential proxy covering the split between updater and proxy, the request chain, read-only credentials, metadata blocking, the egress allowlist and residual risks]({{site.url_complet}}/assets/article/outil-securite/dependabot/2026-11-05-dependabot-credential-proxy-isolation-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are used in the article with the meaning given here.
 
 | Term | Definition |
 |------|------------|
@@ -328,6 +346,8 @@ The rows below derive from the design described above, for anyone building a sim
 
 #### Secrets and routing
 
+These rows keep the secret, and the key that could forge certificates, out of the worker.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The worker never receives secrets, in its environment, files or job definition. | Code in the worker reads them directly. |
@@ -336,6 +356,8 @@ The rows below derive from the design described above, for anyone building a sim
 | ☐ | The interception CA is generated per run. | A leaked key stays useful in later runs. |
 
 #### Credential use
+
+These rows decide when the proxy attaches a credential to a request.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -347,6 +369,8 @@ The rows below derive from the design described above, for anyone building a sim
 
 #### Network targets
 
+These rows limit which addresses and hosts the proxy can be made to reach.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Forbidden addresses are checked at connect time, on the dialled IP. | DNS rebinding reaches the metadata service. |
@@ -357,6 +381,8 @@ The rows below derive from the design described above, for anyone building a sim
 | ☐ | Redirect targets are learned only from trusted sources, over TLS, and never as IP literals. | A public package steers the allowlist. |
 
 #### Outputs
+
+These rows cover what the worker sends back, which no network control inspects.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -462,3 +488,4 @@ The points below remain open after reading the source.
 
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
 - [Advanced GNU/Linux Security - SECCOMP and Linux Security Modules (LSM)]({{site.url_complet}}/2026/06/29/linux-advanced-security-seccomp-lsm/)
+- [Jenkins Security - Threat Model, Permissions, Groovy, Credentials and Nine Years of Advisories]({{site.url_complet}}/2026/11/17/jenkins-security/)

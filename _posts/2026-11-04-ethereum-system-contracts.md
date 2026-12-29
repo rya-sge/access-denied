@@ -2,7 +2,7 @@
 layout: post
 title: "Ethereum's Hidden Contracts: The System Contracts Behind Every Block"
 date:   2026-11-04
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity
@@ -455,11 +455,30 @@ A few hundred bytes of assembly at fixed addresses now carry part of Ethereum's 
 - **Deposits.** The deposit contract is an ordinary Solidity contract, and EIP-6110 reads its logs from receipts rather than calling it.
 - **Amsterdam.** It is unscheduled in `execution-specs`. The EIP-8282 contracts are deployed but not yet called, and their inhibitor is reversible, as the EIP has stated since 2026-11-11. The deposit queue accepts requests today, and the exit queue does not.
 
+The diagram summarises where each contract sits in block processing and what a failure there costs; the deposit contract and the Amsterdam queues sit apart because the client does not call them.
+
+```mermaid
+flowchart TD
+    S["System call from SYSTEM_ADDRESS<br/>with 30 million gas of its own"]
+    S --> U["Before the transactions: unchecked calls<br/>a failure leaves the block valid"]
+    S --> C["After the transactions: checked calls<br/>missing code or a failure invalidates the block"]
+    U --> R1["EIP-4788 beacon roots<br/>8191 entries keyed by exact timestamp,<br/>returns the parent root"]
+    U --> R2["EIP-2935 block hashes<br/>8191 entries keyed by number,<br/>beyond the 256 of BLOCKHASH"]
+    R1 --> B["Mainnet code 97 bytes,<br/>sys-asm built 93 bytes until 2026-10-29"]
+    C --> Q["EIP-7002 and EIP-7251 queues<br/>56 or 96 bytes, exponential fee on excess,<br/>overpayment kept"]
+    Q --> H["Records committed in requests_hash"]
+    H --> CL["The consensus layer can drop a request<br/>with no signal to the execution layer"]
+    D["Deposit contract: Solidity, never called"] --> L["EIP-6110 reads its logs from the receipts"]
+    A["Amsterdam EIP-8282 queues<br/>deployed, not yet called"] --> AO["Deposit queue open today,<br/>exit queue inhibited"]
+```
+
 ![Mindmap of Ethereum system contracts covering the system call, ring buffers, request queues, the deposit contract, the in-development Amsterdam contracts and integrator checks]({{site.url_complet}}/assets/article/blockchain/ethereum/system-contracts/2026-11-04-ethereum-system-contracts-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the two layers, the system call and the request queues.
 
 | Term | Definition |
 |------|------------|
@@ -485,6 +504,8 @@ A few hundred bytes of assembly at fixed addresses now carry part of Ethereum's 
 | **Nick's method** | A deployment by a transaction with a chosen signature, whose sender has no known key. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of the contracts or of the consensus layer with what a contract or script calling them should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -568,7 +589,7 @@ Events up to 25 November 2026.
 | 27 June 2026 | `sys-asm` merges PR #43, which adds the EIP-8282 builder deposit and exit contracts. | It is the source of the two Amsterdam queues and of the choice to let the deposit queue accept requests before the fork. | [sys-asm PR #43](https://github.com/ethereum/sys-asm/pull/43) |
 | 6 July 2026 | `sys-asm` merges PR #49, which lets a system call with input disable the builder deposit queue until a later call without input. | It introduced the reversible inhibitor that the EIP text first called permanent. | [sys-asm PR #49](https://github.com/ethereum/sys-asm/pull/49) |
 | 29 October 2026 | `sys-asm` commit `d9ade46` restores `push3`, so the repository again builds the 97-byte EIP-4788 code deployed on mainnet. | It ends the bytecode difference described in the first section. | [sys-asm commit `d9ade46`](https://github.com/ethereum/sys-asm/commit/d9ade46ea44c81a0035068ef799a628af6d9d036) |
-| 11 November 2026 | EIPs commit `253f6bd` syncs EIP-8282 with `sys-asm` `83f9801`: a reversible inhibitor, pre-fork deposits accepted and a fee that rises per request. | It closes the gap between the specification and the code analysed in the EIP-8282 section. | [EIPs commit `253f6bd`](https://github.com/ethereum/EIPs/commit/253f6bd20d1b1b600228c0d696775a90720ba5f1) |
+| 11 November 2026 | EIPs commit `253f6bd` syncs EIP-8282 with `sys-asm` `83f9801`: a reversible inhibitor, pre-fork deposits accepted and a fee that rises per request. | From this commit the EIP text describes what the code analysed in the EIP-8282 section does. | [EIPs commit `253f6bd`](https://github.com/ethereum/EIPs/commit/253f6bd20d1b1b600228c0d696775a90720ba5f1) |
 
 ## Frequently Asked Questions
 
@@ -639,11 +660,17 @@ These points were not settled by the sources read, or rest on inference, and sho
 ### Analyzed source
 
 - [ethereum/sys-asm](https://github.com/ethereum/sys-asm) — analyzed at commit [`f808a29f280f0b844d83fec592d3e1c592d1c92a`](https://github.com/ethereum/sys-asm/tree/f808a29f280f0b844d83fec592d3e1c592d1c92a), 2026-11-04
-  Later upstream discussion read through the GitHub API on 2026-11-04: [PR #43](https://github.com/ethereum/sys-asm/pull/43), [PR #49](https://github.com/ethereum/sys-asm/pull/49), [EIPs PR #12120](https://github.com/ethereum/EIPs/pull/12120), [EIPs PR #12572](https://github.com/ethereum/EIPs/pull/12572), and commit [`d9ade46`](https://github.com/ethereum/sys-asm/commit/d9ade46ea44c81a0035068ef799a628af6d9d036).
+  Later upstream discussion, read through the GitHub API:
+
+  - [sys-asm PR #43](https://github.com/ethereum/sys-asm/pull/43) — merged 2026-06-27, accessed 2026-11-04
+  - [sys-asm PR #49](https://github.com/ethereum/sys-asm/pull/49) — merged 2026-07-06, accessed 2026-11-04
+  - [EIPs PR #12120](https://github.com/ethereum/EIPs/pull/12120) — open, opening date not recorded, accessed 2026-11-04
+  - [EIPs PR #12572](https://github.com/ethereum/EIPs/pull/12572) — open, opening date not recorded, accessed 2026-11-04
+  - [sys-asm commit `d9ade46`](https://github.com/ethereum/sys-asm/commit/d9ade46ea44c81a0035068ef799a628af6d9d036) — 2026-10-29, accessed 2026-11-04
 - [ethereum/solidity-deposit-contract](https://github.com/ethereum/solidity-deposit-contract) — analyzed at commit [`5bf2741b50c58b844225f89018041c5d54726f8e`](https://github.com/ethereum/solidity-deposit-contract/tree/5bf2741b50c58b844225f89018041c5d54726f8e), 2026-11-04
 - [ethereum/execution-specs](https://github.com/ethereum/execution-specs) — analyzed at commit [`aaae5abd382b6c0612add96bd8400d6fa4eb0617`](https://github.com/ethereum/execution-specs/tree/aaae5abd382b6c0612add96bd8400d6fa4eb0617), 2026-11-04
 - [ethereum/consensus-specs](https://github.com/ethereum/consensus-specs) — analyzed at commit [`065bcd5c6ad96186cd2c0ac1c435f620a0b25373`](https://github.com/ethereum/consensus-specs/tree/065bcd5c6ad96186cd2c0ac1c435f620a0b25373), 2026-11-04
-- [ethereum/EIPs](https://github.com/ethereum/EIPs) — analyzed at commit [`41a838decba33325d01bd99b1cd6072c51214fac`](https://github.com/ethereum/EIPs/tree/41a838decba33325d01bd99b1cd6072c51214fac), 2026-11-04; EIP-8282 revision read on 2026-11-18 at commit [`253f6bd`](https://github.com/ethereum/EIPs/commit/253f6bd20d1b1b600228c0d696775a90720ba5f1)
+- [ethereum/EIPs](https://github.com/ethereum/EIPs) — analyzed at commit [`41a838decba33325d01bd99b1cd6072c51214fac`](https://github.com/ethereum/EIPs/tree/41a838decba33325d01bd99b1cd6072c51214fac), 2026-11-04; EIP-8282 revision at commit [`253f6bd`](https://github.com/ethereum/EIPs/commit/253f6bd20d1b1b600228c0d696775a90720ba5f1), 2026-11-11, accessed 2026-11-18
 - On-chain values read from Ethereum mainnet on 2026-11-04 through the public [PublicNode](https://www.publicnode.com/) RPC, blocks 26,340,639 to 26,340,668
 
 ### Specifications
@@ -664,7 +691,7 @@ These points were not settled by the sources read, or rest on inference, and sho
 
 ### Timeline sources
 
-- [Upgrading Ethereum, "2.7.2 The Deposit Contract"](https://eth2book.info/latest/part2/deposits-withdrawals/contract/), Ben Edgington, read 25 November 2026
+- [Upgrading Ethereum, "2.7.2 The Deposit Contract"](https://eth2book.info/latest/part2/deposits-withdrawals/contract/), Ben Edgington — publication date not recorded, accessed 2026-11-25
 - [EIPs commit `761df834`, "Update EIP-4788: post audit tweaks"](https://github.com/ethereum/EIPs/commit/761df83432837603da12879885c8b19381fa0c1d), ethereum/EIPs, 26 September 2023
 - [execution-specs, Cancun fork module](https://github.com/ethereum/execution-specs/blob/aaae5abd382b6c0612add96bd8400d6fa4eb0617/src/ethereum/forks/cancun/__init__.py) and [Prague fork module](https://github.com/ethereum/execution-specs/blob/aaae5abd382b6c0612add96bd8400d6fa4eb0617/src/ethereum/forks/prague/__init__.py), ethereum/execution-specs, at commit `aaae5ab`
 - [sys-asm PR #35, "all: prague audit fixes"](https://github.com/ethereum/sys-asm/pull/35), ethereum/sys-asm, merged 18 November 2024
@@ -676,7 +703,5 @@ These points were not settled by the sources read, or rest on inference, and sho
 - [Ethereum Upgrade Dencun - Overview]({{site.url_complet}}/2026/10/23/ethereum-dencun-upgrade-overview/)
 - [Ethereum Upgrade Glamsterdam - Overview]({{site.url_complet}}/2026/10/23/ethereum-glamsterdam-upgrade-overview/)
 - [Ethereum Staking - How It Works]({{site.url_complet}}/2024/03/28/ethereum-staking/)
-- [EIP-7702: Set Code for EOAs - Overview]({{site.url_complet}}/2025/05/09/eip-7702-overview/)
 - [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
-- [SSZ vs RLP: How Ethereum Serialises Data on Each Layer]({{site.url_complet}}/2026/11/04/ssz-vs-rlp-ethereum-serialization/)
 - [EIP-7251: Increasing the Maximum Effective Balance to 2,048 ETH]({{site.url_complet}}/2026/11/20/eip-7251-max-effective-balance-consolidation/)

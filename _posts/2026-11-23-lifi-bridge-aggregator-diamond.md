@@ -2,12 +2,12 @@
 layout: post
 title: "How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract"
 date:   2026-11-23
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi security
 tags: defi bridge cross-chain BA-bridge proxy exploit audit security tron
-description: "LI.FI from its contracts: an API that builds calldata, an EIP-2535 diamond that executes it, the contract-selector allow-list, receivers, governance and deployments."
+description: "LI.FI from its contracts: an API that builds calldata, an EIP-2535 diamond that runs it, the contract-selector allow-list, receivers, governance, deployments."
 image: /assets/article/blockchain/defi/lifi/lifi-bridge-aggregator-diamond-mindmap.png
 isMath: false
 isMermaid: true
@@ -344,7 +344,7 @@ Three properties of this check matter:
 
 - **The key is the pair.** The library stores one entry per contract and selector. A DEX router whitelisted for `swapExactTokensForTokens` cannot be called with any other selector, and whitelisting the selector on that router does not authorise it on any other contract.
 - **`approveTo` has its own entry.** Some DEXs take the approval on one contract and the call on another. The library reserves the selector `0xffffffff`, named `APPROVE_TO_ONLY_SELECTOR`, for such spenders: it marks the contract as known without authorising any call to it. Without that rule, a caller could direct the diamond's max approval to any address.
-- **The check lives in the caller, not in `LibSwap.swap`.** The swap function itself only checks that the target has code and that the amount is non-zero. Any code path that reaches it without going through a pair check makes an arbitrary call from the diamond. At this commit it is called from the two swap loops of `SwapperV2`, both checked, and from the periphery `Executor`, which is not the diamond and has no allow-list (see [Destination calls](#destination-calls-receivers-and-the-executor)); `GenericSwapFacetV3` does its own pair check before its own call.
+- **The check lives in the callers of `LibSwap.swap`.** The swap function itself only checks that the target has code and that the amount is non-zero. Any code path that reaches it without going through a pair check makes an arbitrary call from the diamond. At this commit it is called from the two swap loops of `SwapperV2`, both checked, and from the periphery `Executor`, which is not the diamond and has no allow-list (see [Destination calls](#destination-calls-receivers-and-the-executor)); `GenericSwapFacetV3` does its own pair check before its own call.
 
 *Implementation:* `src/Libraries/LibAllowList.sol`, `contractSelectorIsAllowed()` reading `contractSelectorAllowList[contract][selector]` (lines 140-145). The approve-only selector is documented at lines 16-23.
 
@@ -370,7 +370,7 @@ flowchart LR
     end
 ```
 
-Finding L-1 of Burra Security's November 2025 review showed why that matters. Under the old check, two unrelated entries combine:
+Finding L-1 of Burra Security's November 2025 review of `WhitelistManagerFacet`, on facets that still carry the old check, showed why that matters. Under the old check, two unrelated entries combine:
 
 1. A DEX D has an entry point whose selector S happens to equal `transferFrom`'s `0x23b872dd`, so S is whitelisted for D.
 2. A token contract T is whitelisted as a contract for another reason (the report names one on Base).
@@ -423,7 +423,7 @@ The `Executor` runs the destination swaps, sends the leftover bridged asset and 
 
 *Implementation:* `src/Periphery/Executor.sol`, `_processSwaps()` (lines 138-211). The `callTo == erc20Proxy` check is in `_executeSwaps()` at lines 217-234.
 
-The missing allow-list is safe only because of where the Executor's funds come from. It has two entry points, and neither relies on a standing approval to the Executor itself:
+The missing allow-list is safe only because of where the Executor's funds come from. Its two entry points take their funds through an approval that lasts one call or through a separate contract, never through a standing approval to the Executor itself:
 
 | Entry point | Who holds the approval | What protects it |
 |---|---|---|
@@ -588,11 +588,31 @@ LI.FI is two systems that must agree: an API that decides what to do and builds 
 - **Governance.** On Ethereum the diamond is owned by a timelock with a three-hour delay, proposed by a 3-of-6 Safe; a single EOA can pause it or remove a facet at once, and the Safe can unpause without delay.
 - **Risks.** The main ones are backend-trusted parameters, upgradeable logic behind a short delay, standing approvals to the diamond, and the bridges and DEXs a route depends on (see the Risks annex).
 
+The diagram summarises the path of a request through the diamond, the check that both exploits got around, and who controls the diamond's code. Solid arrows are calls or control, the dashed arrow points from the exploits to the check they bypassed.
+
+```mermaid
+flowchart TB
+    API["LI.FI API: builds the calldata, some values unchecked on-chain"] --> D["LiFiDiamond: minimal EIP-2535 proxy over 44 facets"]
+    U["User: standing approval to the diamond"] --> D
+    D --> AL{"Each SwapData step: contract and selector pair on the allow-list?"}
+    AL -->|"no"| REV["revert ContractCallNotAllowed"]
+    AL -->|"yes"| SW["swap, refund intermediate tokens, check the output against minAmount"]
+    SW --> BR["bridge the actual output"]
+    BR --> RC["facet checks the receiver the bridge pays, NON_EVM_ADDRESS for non-EVM chains"]
+    X["2022 and 2024 exploits: diamond calls that no allow-list stopped"] -.-> AL
+    SAFE["Safe, 3 of 6"] -->|"proposes"| TL["Timelock, three-hour delay"]
+    TL -->|"owns: cuts facets"| D
+    SAFE -->|"unpause through the timelock, no delay"| D
+    P["Pauser EOA"] -->|"pause or remove a facet at once"| D
+```
+
 ![Mindmap of LI.FI covering the API and diamond execution model, BridgeData and SwapData flows, the contract-selector allow-list, governance, deployments on EVM chains and TRON, the 2022 and 2024 exploits, audit bug classes and risks]({{site.url_complet}}/assets/article/blockchain/defi/lifi/lifi-bridge-aggregator-diamond-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the general proxy and token mechanisms to LI.FI's own structures and roles.
 
 | Term | Definition |
 |------|------------|
@@ -664,6 +684,8 @@ LI.FI does not hold user deposits between transactions, issue a token or lend; i
 
 #### Summary
 
+The table maps each risk above to its origin, what the design does about it, and what is left open.
+
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|
 | Arbitrary call spends user allowances | `LibSwap.swap` is an unrestricted call primitive | Pair allow-list in `SwapperV2`, `GenericSwapFacetV3` and `GasZipPeriphery` | Any new path that skips it; dangerous whitelisted pairs; older deployed facets with the separate check (L-1 acknowledged); `execAccess` holders who can edit the list without the timelock |
@@ -680,6 +702,8 @@ Events up to 25 November 2026, in two tables: the contracts, with their incident
 
 #### Contracts, incidents and audits
 
+The first table lists the on-chain and audit events of the diamond on Ethereum, from the first exploit to the allow-list migration.
+
 | Date | Event | Why it matters here | Source |
 |---|---|---|---|
 | 20 March 2022 | At 02:51 UTC an attacker used unvalidated swap steps in `swapAndStartBridgeTokensViaCBridge` on the first diamond `0x5A9F…6eD1` to drain about $600K from 29 wallets, in block [14,420,687](https://etherscan.io/block/14420687). | It is the first allowance drain, described in [March 2022]({{site.url_complet}}/2026/11/25/lifi-security-exploits-audits/#march-2022-unvalidated-swapdata-in-the-cbridge-swap-path). | [LI.FI post (on X)](https://x.com/lifiprotocol/status/1505738407938387971), [attack transaction](https://etherscan.io/tx/0x4b4143cbe7f5475029cf23d6dcbb56856366d91794426f2e33819b9b1aac4e96) |
@@ -694,6 +718,8 @@ Events up to 25 November 2026, in two tables: the contracts, with their incident
 | 20 November 2025 | `WhitelistManagerFacet` 1.0.0, reviewed by Burra Security on 4 November 2025, was added to the diamond with a call to an unverified initialisation contract, in block [23,843,569](https://etherscan.io/block/23843569). | It is the facet that edits the pair-keyed allow-list, and the Burra review holds finding L-1 on facets built before the migration. | [Diamond cut transaction](https://etherscan.io/tx/0xe36a7d0447b1cd7afe9acf432dd45ba7d1ebd564fe1e7c26081589f5a0a1543e), [audit report](https://github.com/lifinance/contracts-tron/blob/a1a449ba1a100122bafa3e0d39aba3e6b3304eab/audit/reports/2025.11.04_WhitelistManagerFacet%28v1.0.0%29.pdf) |
 
 #### Products and partnerships
+
+The second table lists the wallets, acquisitions and products that route users to the same contracts.
 
 | Date | Event | Why it matters here | Source |
 |---|---|---|---|
@@ -799,13 +825,13 @@ The points below were not settled by the sources used for this article.
 
 ### Timeline sources
 
-- Products and partnerships, LI.FI Knowledge Hub posts read on 25 November 2026:
+- Products and partnerships, LI.FI Knowledge Hub posts:
 
-  - [LI.FI 2023 recap](https://li.fi/knowledge-hub/li-fi-2023-recap), 12 January 2024
-  - [Bitget Wallet integrated into Jumper.exchange](https://li.fi/knowledge-hub/bitget-wallet-integrated-into-li-fis-jumper-exchange), 13 September 2023
-  - [LI.FI 2.0: Expansion](https://li.fi/knowledge-hub/li-fi-2-0-expansion), 18 February 2025
-  - [How Jumper built one-click yield access with LI.FI Earn](https://li.fi/knowledge-hub/how-jumper-built-one-click-yield-access-with-li-fi-earn), 11 May 2026
-  - [LI.FI is live on Robinhood Chain from day one](https://li.fi/knowledge-hub/li.fi-is-live-on-robinhood-chain-from-day-one), 3 July 2026
+  - [LI.FI 2023 recap](https://li.fi/knowledge-hub/li-fi-2023-recap) — 2024-01-12, accessed 2026-11-25
+  - [Bitget Wallet integrated into Jumper.exchange](https://li.fi/knowledge-hub/bitget-wallet-integrated-into-li-fis-jumper-exchange) — 2023-09-13, accessed 2026-11-25
+  - [LI.FI 2.0: Expansion](https://li.fi/knowledge-hub/li-fi-2-0-expansion) — 2025-02-18, accessed 2026-11-25
+  - [How Jumper built one-click yield access with LI.FI Earn](https://li.fi/knowledge-hub/how-jumper-built-one-click-yield-access-with-li-fi-earn) — 2026-05-11, accessed 2026-11-25
+  - [LI.FI is live on Robinhood Chain from day one](https://li.fi/knowledge-hub/li.fi-is-live-on-robinhood-chain-from-day-one) — 2026-07-03, accessed 2026-11-25
 - On-chain reads: Ethereum mainnet, 25 November 2026. Powered by [Etherscan.io](https://etherscan.io) APIs.
   - Etherscan V2 API: `getcontractcreation`, then `getLogs` for the `OwnershipTransferred` and `DiamondCut` events of the [LiFiDiamond](https://etherscan.io/address/0x1231DEB6f5749EF6cE6943a275A1D3E7486F4EaE).
   - PublicNode: block timestamps, the blocks of the two attack transactions, and `getThreshold()` and `getOwners()` on the [2023 Safe](https://etherscan.io/address/0x37347dd595c49212c5fc2d95ea10d1085896f51e).

@@ -1,0 +1,54 @@
+@startuml
+title ARC whitepaper against the Arc node: what each proposal still needs
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+  RoundCorner 8
+}
+skinparam ArrowColor #2E8B67
+left to right direction
+
+rectangle "**Whitepaper proposal**" as H1 #2E8B67;text:white
+rectangle "**arc-node today**" as H2 #2E8B67;text:white
+rectangle "**What it needs**" as H3 #2E8B67;text:white
+
+rectangle "Fees converted to ARC\nat settlement, part burned" as P1
+rectangle "Full fee in USDC to the\nproposer's recipient, no burn" as T1
+rectangle "Design work:\na price source for the conversion" as N1 #FFF4E0
+
+rectangle "Stake sets the weight\nin proposer selection" as P2
+rectangle "Rotation (h - 1 + r) mod n,\nvoting power ignored" as T2
+rectangle "Design work:\na stake-aware proposer selector" as N2 #FFF4E0
+
+rectangle "Encrypted mempool, TEE builder,\nsealed-bid auctions" as P3
+rectangle "Plaintext pool, RPC-level hiding,\nproposer builds its own block" as T3
+rectangle "Design work:\nproposer-builder separation" as N3 #FFF4E0
+
+rectangle "ARC as the “native\ncoordination asset”" as P4
+rectangle "USDC is the native coin,\n“no volatile native token”" as T4
+rectangle "Design work:\nreconcile the two meanings of native" as N4 #FFF4E0
+
+rectangle "Issuance from about 2-3%, staking,\nstaker and service discounts,\ntoken-holder voting" as P5
+rectangle "No block reward, uniform fees,\none controller sets parameters" as T5
+rectangle "Timing only:\nthe future PoS phase" as N5
+
+H1 -[hidden]-> H2
+H2 -[hidden]-> H3
+P1 --> T1
+T1 --> N1
+P2 --> T2
+T2 --> N2
+P3 --> T3
+T3 --> N3
+P4 --> T4
+T4 --> N4
+P5 --> T5
+T5 --> N5
+H1 -[hidden]right- P1
+P1 -[hidden]right- P2
+P2 -[hidden]right- P3
+P3 -[hidden]right- P4
+P4 -[hidden]right- P5
+@enduml

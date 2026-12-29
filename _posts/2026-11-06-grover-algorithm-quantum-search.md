@@ -2,7 +2,7 @@
 layout: post
 title: "Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography"
 date:   2026-11-06
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -313,11 +313,33 @@ Grover's algorithm finds a marked item among $$N$$ with about $$(\pi/4)\sqrt{N/M
 - **Cost.** A query is a reversible circuit, evaluated twice per iteration, and the $$\sqrt S$$ limit on parallelism keeps real attacks far from the query count: NIST estimates $$2^{170}$$/MAXDEPTH quantum gates for AES-128.
 - **Cryptographic effect.** Symmetric keys and hash outputs keep a usable margin, with 256-bit keys as the conservative choice. Public-key schemes fall to Shor's algorithm, which is a separate problem.
 
+The diagram summarises the chain from the mechanism to its cost: the iteration rotates the state towards the solutions, the count is bounded and optimal, and the circuit cost and the parallelism limit set what remains for cryptography.
+
+```mermaid
+flowchart TD
+    A["Unstructured search: N candidates, M solutions"]
+    A --> B["Phase flip stores the answer in a sign"]
+    B --> C["Diffusion D = WRW turns the sign into amplitude"]
+    C --> D["Each iteration rotates the state by 2 theta, with sin squared theta = M/N"]
+    D --> E["Probability is periodic: the count must be chosen"]
+    E --> F["About pi/4 times sqrt of N/M oracle calls"]
+    F --> G["Optimal: BBBV lower bound, exact by Zalka"]
+    G --> H["NP-complete problems stay exponential"]
+    F --> I["Each query is a reversible circuit, evaluated twice per iteration"]
+    F --> J["S machines give a speedup of only sqrt S"]
+    I --> K["NIST: 2^170 / MAXDEPTH quantum gates for AES-128"]
+    J --> K
+    K --> L["Symmetric keys and hashes keep a margin, 256-bit keys as the conservative choice"]
+    A -.-> M["Public-key schemes: Shor's algorithm, a separate problem"]
+```
+
 ![Mindmap of Grover's algorithm covering the search problem, one iteration, the iteration count, its limits and its effect on cryptography]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-11-06-grover-algorithm-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the quantum computing basics to the cost measures of the cryptographic sections.
 
 | Term | Definition |
 |------|------------|

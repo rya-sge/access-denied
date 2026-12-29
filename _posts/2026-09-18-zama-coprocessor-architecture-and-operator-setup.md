@@ -2,12 +2,12 @@
 layout: post
 title: "Running a Zama Coprocessor — Architecture, Services and Operator Setup"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security zama
 tags: zama fhe fhevm privacy security cloud confidential-smart-contract
-description: "What a Zama coprocessor node is made of, how its six services move work through PostgreSQL and S3, and how an operator deploys one on EKS with the coprocessor-operator charts."
+description: "The six Rust services of a Zama coprocessor node, how they pass work through PostgreSQL and S3, and how an operator deploys them on EKS with Helm charts."
 image: /assets/article/blockchain/zamafhe/2026-09-18-zama-coprocessor-mindmap.png
 isMath: false
 ---
@@ -20,12 +20,25 @@ This article is about one coprocessor, seen from the inside and from the operato
 
 [TOC]
 
+## What you need to know first
+
+The article reads Rust services and deployment files, and it relies on the following mechanisms without deriving them.
+
+- **FHE with TFHE.** Fully Homomorphic Encryption lets a party compute on ciphertexts without the decryption key. Zama uses the TFHE scheme through its Rust library [TFHE-rs](https://github.com/zama-ai/tfhe-rs); a coprocessor holds the *evaluation key*, which computes on ciphertexts but cannot decrypt them.
+- **Programmable bootstrapping (PBS).** Every TFHE operation adds noise to a ciphertext, and a bootstrapping evaluates a lookup table on the encrypted value while bringing that noise back to a fixed level. Despite its name, the `pbs_computations` table does not record bootstrappings: it is the queue of handles waiting for the sns-worker's switch-and-squash, which the host-listener fills from ACL events.
+- **Handles and symbolic execution.** On the host chain, an encrypted value is a 32-byte *handle*, and an FHE operation only derives the result handle and emits an event. Every job of the coprocessor starts from those events.
+- **Threshold decryption.** The FHE decryption key is secret-shared across the nodes of the Key Management Service (KMS), which decrypt together on request; [Inside the Zama KMS]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/) describes those nodes. The coprocessor's part is to make each ciphertext available to them in the form they need.
+- **EIP-712 signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how to hash and sign typed structured data under a domain separator that can name the chain and the verifying contract. The coprocessor's input attestations use this format: their domain names the Gateway chain and its `InputVerification` contract, the host chain id is a field of the signed message, and a contract checks them on-chain.
+- **PostgreSQL `LISTEN`/`NOTIFY`.** A database session subscribes to a named channel with `LISTEN`, and a `NOTIFY` on that channel wakes every session subscribed at that moment. A notification sent while nobody listens is not kept, which is why the services also poll their tables.
+- **Kubernetes and Helm on EKS.** EKS is AWS's managed Kubernetes. A Helm chart is a template of Kubernetes objects (Deployments, Jobs, ConfigMaps, Secrets) filled in from a *values file*, and a Helm *hook* is a resource, usually a Job, that Helm creates at a set point of a release, for example before an install or an upgrade.
+- **Signing keys in AWS KMS.** AWS's own key service, unrelated to Zama's KMS, can hold an asymmetric key on secp256k1, the curve Ethereum uses, under the key spec `ECC_SECG_P256K1`, and sign with it through an API call without the private key leaving the service. A Kubernetes pod obtains the right to make that call through IRSA, an IAM role bound to its service account.
+
 ## What a coprocessor is responsible for
 
 A coprocessor has four jobs in the protocol, and they map onto four distinct data flows through the node:
 
 - **Compute.** Every FHE operation a contract performs symbolically on a host chain is an event from the `FHEVMExecutor` contract. The coprocessor turns those events into a queue of computations, evaluates them with TFHE-rs using the evaluation key, and stores the resulting ciphertext under the handle the chain already derived.
-- **Verify inputs.** When a user registers an encrypted input on the Gateway, the `InputVerification` contract emits a request. The coprocessor checks the zero-knowledge proof, unpacks the ciphertexts, and attests the resulting handles with an [EIP-712](https://eips.ethereum.org/EIPS/eip-712) signature bound to the user, the contract and the chain. That signature is what a contract later checks in `FHE.fromExternal`.
+- **Verify inputs.** When a user registers an encrypted input on the Gateway, the `InputVerification` contract emits a request. The coprocessor checks the zero-knowledge proof, unpacks the ciphertexts, and attests the resulting handles with an EIP-712 signature bound to the user, the contract and the chain. That signature is what a contract later checks in `FHE.fromExternal`.
 - **Commit.** For every handle the host chain's `ACL` contract allows, the coprocessor prepares the ciphertext for decryption with a *switch-and-squash* step, uploads both forms to its public S3 bucket, and posts their digests to the Gateway's `CiphertextCommits` contract. A handle becomes decryptable once a majority of coprocessors have committed to the same digests.
 - **Serve ciphertexts.** The KMS downloads the prepared ciphertexts from the operators' buckets when it decrypts. The bucket URL is part of the coprocessor's on-chain registration: the Gateway's `Coprocessor` struct holds a `txSenderAddress`, a `signerAddress` and an `s3BucketUrl`.
 
@@ -108,6 +121,8 @@ The `coprocessor-operator` repository is small, 296 kB, and is the operator's ch
 
 ### Infrastructure the node expects
 
+The table lists the cloud resources a node needs before any chart is installed, the role each one plays, and the file or secret that points to it.
+
 | Resource | Role | Where it is referenced |
 |---|---|---|
 | **EKS cluster** with two Karpenter node pools | `coprocessor-pool` for the three FHE workers (88 CPU / 128 GiB for tfhe-worker, 48 CPU / 128 GiB each for zkproof-worker and sns-worker); `zws-pool` for listeners, tx-sender and jobs (1 to 8 CPU) | `affinity` and `tolerations` in every values file |
@@ -183,11 +198,15 @@ Three mechanisms in the code are what an operator will meet once the node runs.
 A Zama coprocessor is a pipeline of six single-purpose Rust services around one PostgreSQL database and one S3 bucket, and running one is mostly a matter of getting that database, that bucket and one signing key right.
 
 - **Two listeners write work**: the host-listener turns executor and ACL events into a computation graph organised in dependence chains; the gw-listener turns input-verification requests into proof-checking rows.
-- **Three workers consume it**: tfhe-worker evaluates operations with TFHE-rs, zkproof-worker verifies and signs inputs, sns-worker prepares ciphertexts for the KMS and uploads them.
-- **One sender speaks for the node**, posting input attestations and ciphertext commitments to the Gateway with a key held in AWS KMS.
+- **Three workers consume it**: tfhe-worker evaluates operations with TFHE-rs, zkproof-worker verifies input proofs and stores the input ciphertexts, sns-worker prepares ciphertexts for the KMS and uploads them.
+- **One sender speaks for the node**: the tx-sender signs the input attestations and posts them, with the ciphertext commitments, to the Gateway, using a key held in AWS KMS.
 - **The operator repository supplies what Terraform does not**: a secrets bootstrap, database role jobs, a pre-flight check hook, and one values file per release for testnet and mainnet, with the CPU and memory figures of the production pools.
 - **Reliability comes from the database**: idempotent inserts, leased locks on dependence chains, finality-lagged pollers, unlimited retries on commitments, and cursors an operator can move with SQL.
 - **Upgrades are being made verifiable**: a blue-green mechanism with per-block state hashes compared across operators before a switch.
+
+The diagram summarises the conclusion: the two listeners that write work into PostgreSQL, the three workers that consume it, the tx-sender that signs for the node on the Gateway, and the operator tooling and upgrade mechanism around them.
+
+![Coprocessor pipeline: two listeners write work into PostgreSQL, three workers consume it, and the tx-sender with its AWS KMS key posts signed results to the Gateway]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-coprocessor-architecture-and-operator-setup-conclusion.png)
 
 ![Mindmap of the coprocessor: its four responsibilities, the six services and their channels, the end-to-end data path, the infrastructure and deployment steps, and the operating mechanisms]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-coprocessor-mindmap.png)
 
@@ -195,13 +214,15 @@ A Zama coprocessor is a pipeline of six single-purpose Rust services around one 
 
 ### Key Terms
 
+The terms below are the coprocessor's own vocabulary, as the services and the deployment files use it.
+
 | Term | Definition |
 |------|------------|
 | **Symbolic execution** | The on-chain model where `FHEVMExecutor` derives result handles and emits events instead of computing; the coprocessor consumes those events. |
 | **Dependence chain (DCID)** | A connected component of the operation dependency graph, possibly spanning blocks, that a tfhe-worker locks and evaluates as a unit. |
 | **Switch-and-squash** | The conversion of a TFHE ciphertext into a larger-domain form the KMS requires for threshold decryption, performed by the sns-worker. |
 | **Ciphertext commitment** | The pair of digests (regular and squashed) a coprocessor posts to `CiphertextCommits`; decryption waits for a majority of identical commitments. |
-| **Input attestation** | The EIP-712 signature a zkproof-worker produces over verified input handles, the user, the contract and the chain id; checked on-chain by `InputVerifier`. |
+| **Input attestation** | The EIP-712 signature the tx-sender produces over the input handles a zkproof-worker verified, the user, the contract and the chain id; checked on-chain by `InputVerifier`. |
 | **Host-listener poller** | The catch-up listener that re-reads finalised blocks over HTTP at a fixed lag, guarding against events lost by the WebSocket subscription. |
 | **Slow lane** | A scheduling priority for dependence chains that are too long or have failed repeatedly; processed only when ordinary work is exhausted. |
 | **`ExternalName` service** | The Kubernetes service `coprocessor-database` in `coproc` that resolves to the RDS endpoint, so every namespace reaches the database by one name. |
@@ -209,6 +230,8 @@ A Zama coprocessor is a pipeline of six single-purpose Rust services around one 
 | **Blue-green upgrade** | The mechanism in which a candidate stack computes the same blocks in dry-run and operators compare per-block state hashes before switching. |
 
 ### Invariants
+
+Each row states a property the node keeps while it runs, the mechanism that keeps it, and the change that would break it.
 
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
@@ -220,6 +243,8 @@ A Zama coprocessor is a pipeline of six single-purpose Rust services around one 
 | Input-verification responses are never replayed against another chain or contract. | The EIP-712 signature covers user, contract and chain id; `InputVerifier` checks the chain id encoded in the handle. | The tx-sender signs with a key not registered as `signerAddress`. |
 
 ### Integration Notes
+
+The behaviours below are the ones an operator is likely not to expect, each with what to do about it.
 
 | Behaviour | What an operator should do |
 |-----------|------------------------------|
@@ -269,6 +294,24 @@ Two node pools and three managed services:
 
 GPU images exist for the three heavy workers, but the v0.13 mainnet values use the CPU builds.
 
+## Gaps
+
+The two repositories leave the following points open, and a few statements of this article rest on inference or on general knowledge rather than on a cited file.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The services are described from the `fhevm` workspace at `ac6ff45` (2026-09-18), while the operator values deploy chart 0.13.20 and the v0.13 images. The References call that commit "50 commits after tag `v0.14.1`", which does not hold: `v0.14.1` sits on a release branch and is not an ancestor of `ac6ff45`, whose nearest ancestor tag is `v0.14.0-0`, 243 commits earlier (checked with `git describe` on a clone of the repository). | A flag, a channel or a retry rule read in the newer code may not exist, or may behave differently, in the version an operator deploys. | Compare `coprocessor/fhevm-engine` at the `v0.13` tag with the analysed commit of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14). |
+| The operator repository is cited at commit `6dcf7f7` as release v0.4.9, but the v0.4.9 tag points at the merge commit `0342b22` (2026-09-18), whose second parent is `6dcf7f7`. The two commits have the same tree, so the files read are exactly those of the release. | A reader who checks out the tag gets a different commit hash from the one the article names, with identical content. | The [v0.4.9 release](https://github.com/zama-ai/coprocessor-operator/releases/tag/v0.4.9) of zama-ai/coprocessor-operator (2026-09-18, accessed 2026-12-29). |
+| How work ingested from an orphaned block is superseded after a reorganisation is stated in the FAQ without a code location. | Whether a computation or a commitment from an orphaned block can still reach the Gateway decides how a reorg deeper than the window shows up. | The host-listener crate's handling of `blocks_valid` and `host_chain_consumer_blocks` at the analysed commit. |
+| Which operator bucket a KMS party downloads from, and what it does when that download fails, is not described in the body; the data path says "an operator's bucket" and the FAQ "any operator's bucket". At `ac6ff45` the KMS connector first reads a signed attestation from every registered coprocessor's bucket (an S3 metadata header on the ciphertext object, "RFC 023" in the code), evaluates a consensus against the signer set and `getCoprocessorMajorityThreshold` of `GatewayConfig`, then tries the buckets of the winning group in turn, skipping any that fails or returns a ciphertext whose digest does not match, for a configured number of rounds before giving up with a retryable error. | A missing or slow bucket is skipped as long as another bucket of the agreeing group serves the right bytes. The digest the KMS checks comes from this off-chain attestation consensus, made authoritative by commit `97fd4a13c` (2026-07-17), and not from `CiphertextCommits`, which the Gateway still checks before accepting a request. | `kms-connector/crates/kms-worker/src/core/event_processor/ciphertext/s3.rs` and `manager.rs` at [commit `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) of zama-ai/fhevm (2026-09-18, accessed 2026-12-29; unreachable on that date, see the last row). |
+| The value of the coprocessor majority threshold, and the number of registered coprocessors on mainnet, are not given. | "A majority" is the whole correctness assumption of the commitment flow; its size is what an observer needs. | `GatewayConfig.getCoprocessorMajorityThreshold` on the mainnet Gateway, and the [Gateway documentation](https://docs.zama.org/protocol/protocol/overview/gateway). |
+| The FAQ says a divergent commitment is a record "governance can act on", but the article does not read the staking contracts where a penalty would be applied. | Accountability is the third leg of the correctness argument, and what triggers a slash, and who decides it, is not shown. | `protocol-contracts/staking` (`ProtocolStaking.sol`, `OperatorStaking.sol`) in [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14), and the staking rules in the [Zama Confidential Blockchain Protocol Litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper). |
+| Why the KMS needs the switch-and-squash form for a safe threshold decryption is stated without a source. | The step costs one extra conversion and upload per allowed handle, and its reason is the noise analysis of the threshold decryption protocol. | [Noah's Ark: Threshold FHE by Noise Flooding, and What Zama Actually Shipped]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/), which reads the paper behind the step. |
+| The prerequisites recall general background not taken from the two repositories: TFHE noise and bootstrapping, `LISTEN`/`NOTIFY` delivery, Helm hooks, and AWS KMS keys on secp256k1. | These points frame how the services and the deployment are read, and they were written from general knowledge. | The PostgreSQL documentation of [`NOTIFY`](https://www.postgresql.org/docs/current/sql-notify.html) (undated, accessed 2026-12-29), the Helm documentation of [chart hooks](https://helm.sh/docs/topics/charts_hooks/) (undated, accessed 2026-12-29), and [AWS KMS asymmetric keys](https://docs.aws.amazon.com/kms/latest/developerguide/symmetric-asymmetric.html). |
+| The services table lists `pbs_computations` among the tables the tfhe-worker writes, and the tfhe-worker section says that operations needing a programmable bootstrapping record a row there. At `ac6ff45` the tfhe-worker does not write that table outside its tests: the host-listener inserts a row for every handle named by an `Allowed` or `AllowedForDecryption` event (and for bridged handles), and the sns-worker consumes the rows. The table is the switch-and-squash queue, named after the bootstrapping that switch-and-squash performs. | An operator who looks for bootstrapping work in that table will find the handles allowed for decryption instead, and a backlog there is an ACL-driven sns-worker backlog. | `handle_acl_event` and `insert_pbs_computations_resolved` in `coprocessor/fhevm-engine/host-listener/src/database/tfhe_event_propagate.rs` at [commit `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29; unreachable on that date). |
+| The body and the FAQ say the tx-sender is the only service that holds a key. That is true of the v0.13.0 images the operator values deploy, but not of the code read at `ac6ff45`: there the sns-worker also takes a signer (`--signer-type`, `--private-key`) and signs a ciphertext attestation stored with each uploaded object, which the KMS connector checks against the registered coprocessor signers. The feature arrived with commit `0421fffe1` (2026-06-18) and is in the v0.14.0 release, not in v0.13.0. | From v0.14 on, a second service of the node needs access to a signing key, and a node whose sns-worker cannot sign serves ciphertexts the KMS will not count. | `coprocessor/fhevm-engine/sns-worker/src/aws_upload.rs` and `src/bin/utils/daemon_cli.rs` at [commit `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29; unreachable on that date), and the sns-worker values of the operator release that moves to v0.14. |
+| On 2026-12-29 the repository `zama-ai/fhevm` answered HTTP 404 on GitHub and no longer appeared among the zama-ai organisation's public repositories. | Every link to it in this article, the analysed commit included, cannot be opened until the repository is restored or moved; the commits cited exist in clones taken before that date. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
+
 ## References
 
 ### Analyzed source
@@ -299,6 +342,7 @@ GPU images exist for the three heavy workers, but the v0.13 mainnet values use t
 - [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
 - [Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/)
 - [Technical Analysis of the OpenZeppelin ERC-7984 Implementation]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/)
+- [Noah's Ark: Threshold FHE by Noise Flooding, and What Zama Actually Shipped]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/)
 
 ### Tooling
 

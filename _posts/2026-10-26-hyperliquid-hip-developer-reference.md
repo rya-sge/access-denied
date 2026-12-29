@@ -2,7 +2,7 @@
 layout: post
 title: "Building on Hyperliquid HIPs - A Developer Reference for Deployment and Integration"
 date:   2026-10-26
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -11,6 +11,7 @@ series: hyperliquid
 description: "Request payloads, info queries, asset-ID lookups, error cases, testnet steps and checklists for deploying and integrating Hyperliquid HIP-1 to HIP-4."
 image: /assets/article/blockchain/hyperliquid/hyperliquid-hip-developer-reference.png
 isMath: false
+isMermaid: true
 ---
 
 Hyperliquid's improvement proposals are not smart contracts: a HIP-1 token, a HIP-2 liquidity ladder, a HIP-3 perp DEX and a HIP-4 outcome market are all created by sending signed actions to the HyperCore exchange endpoint. How each mechanism works is covered in [The Hyperliquid Improvement Proposals - HIP-1 to HIP-4]({{site.url_complet}}/2026/09/02/hyperliquid-improvement-proposals-hip-1-to-hip-4/), and what can go wrong for users in [Hyperliquid HIPs in Practice - Risks, Failure Scenarios and Market Quality]({{site.url_complet}}/2026/10/26/hyperliquid-hip-risks-market-quality/).
@@ -32,6 +33,8 @@ The examples assume familiarity with the HIP mechanics and with a few API conven
 - **Decimal strings.** Prices, sizes, amounts and fractions are passed as decimal strings without trailing zeros, because a trailing zero changes the signed payload.
 
 ## Prerequisites
+
+The table lists what each kind of deployment needs before its first action: the network, the account, the funds, the stake, the names and the rehearsal. The stake and the name rules differ most between the three columns.
 
 | | HIP-1 and HIP-2 | HIP-3 | HIP-4 |
 |---|---|---|---|
@@ -393,6 +396,8 @@ The documentation's own example of why: HYPE is token 150 and spot 107 on mainne
 
 ## Error cases
 
+Each row pairs a symptom seen in a response or on the market with its likely cause and the fix. The first two rows can share one cause, a signature that recovers the wrong address, so check the signature before the account.
+
 | Symptom | Likely cause | What to do |
 |---------|--------------|------------|
 | `L1 error: User or API Wallet 0x... does not exist.` naming an unknown address | Signature recovers the wrong signer: field order, trailing zeros, upper-case address, unsorted tuples, wrong scheme | Sign through the SDK; lowercase addresses; sort tuple lists; strip trailing zeros |
@@ -471,11 +476,27 @@ Deploying on Hyperliquid is a sequence of signed actions rather than a contract 
 - **Operation is ongoing for HIP-3 and HIP-4.** The oracle loop and settlement are services the deployer runs for as long as the market exists, under rate limits and clamps.
 - **IDs are looked up, never stored.** Token, spot, perp and outcome IDs differ by scheme and by network.
 
+The diagram summarises that cycle: each signed action sits between a state read and a read-back, the dashed arrow marks the steps that cannot be undone, and the market that results needs a running service and runtime ID lookups.
+
+```mermaid
+flowchart TD
+    R["Read state first: spotDeployState, auction status, outcomeTemplates"] --> A["Send one signed L1 action"]
+    A --> B["Read back and compare with the plan"]
+    B -- "next step" --> R
+    A -.-> W["One-way: registerToken2, cross margin, DEX schema with HIP-3*, venue name, HIP-4 deactivation"]
+    B -- "deployment complete" --> L["Market live"]
+    L --> O3["HIP-3: oracle loop for the life of the market, under rate limits and clamps"]
+    L --> O4["HIP-4: settlement sent by the deployer"]
+    L --> I["Integrators: token, spot, perp and outcome IDs looked up per network, never stored"]
+```
+
 ![Mindmap of the Hyperliquid HIP developer reference covering prerequisites, signing, the HIP-1 to HIP-4 deployment walkthroughs, asset-ID lookups, error cases and checklists]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-hip-developer-reference.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the API and deployment notions the walkthroughs rely on.
 
 | Term | Definition |
 |------|------------|
@@ -514,6 +535,8 @@ The LUME token index (from `registerToken2`), the LUME/USDC spot index (from `re
 
 ## Gaps
 
+Several values and behaviours in this reference come from examples, from the SDK alone, or are left open by the documentation:
+
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
 | Full response bodies for several info requests | Field names above come from the documentation's examples, which do not show every field | Query testnet and log the raw responses |
@@ -528,17 +551,17 @@ The LUME token index (from `registerToken2`), the LUME/USDC spot index (from `re
 
 ### Hyperliquid API documentation
 
-- [Deploying HIP-1 and HIP-2 assets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/deploying-hip-1-and-hip-2-assets) — the `spotDeploy` action types
-- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — the `perpDeploy` action types, `setOracle` constraints, fee rules, HIP-3\*
-- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — activation, templates, deployment, settlement, limits
-- [Exchange endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint) — the envelope and the `userOutcome` operations
-- [Info endpoint, Spot](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot) — `spotDeployState`, `spotPairDeployAuctionStatus`, `tokenDetails`, `outcomeMeta`, `outcomeTemplates`, `settledOutcome`
-- [Info endpoint, Perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals) — `perpDexs`, `meta`, `metaAndAssetCtxs`, `perpDeployAuctionStatus`, `perpDexLimits`, `perpDexStatus`
-- [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — the perp, HIP-3, spot and outcome encodings
-- [Signing](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/signing) — the two schemes and common mistakes
-- [Error responses](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/error-responses) — order and cancel errors
-- [Activation gas fee](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/activation-gas-fee) — first-transfer fee for new accounts
-- [Tick and lot size](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size) — price and size precision rules
+- [Deploying HIP-1 and HIP-2 assets](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/deploying-hip-1-and-hip-2-assets) — the `spotDeploy` action types; undated, accessed 2026-10-26
+- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — the `perpDeploy` action types, `setOracle` constraints, fee rules, HIP-3\*; undated, accessed 2026-10-26
+- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — activation, templates, deployment, settlement, limits; undated, accessed 2026-10-26
+- [Exchange endpoint](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint) — the envelope and the `userOutcome` operations; undated, accessed 2026-10-26
+- [Info endpoint, Spot](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot) — `spotDeployState`, `spotPairDeployAuctionStatus`, `tokenDetails`, `outcomeMeta`, `outcomeTemplates`, `settledOutcome`; undated, accessed 2026-10-26
+- [Info endpoint, Perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals) — `perpDexs`, `meta`, `metaAndAssetCtxs`, `perpDeployAuctionStatus`, `perpDexLimits`, `perpDexStatus`; undated, accessed 2026-10-26
+- [Asset IDs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/asset-ids) — the perp, HIP-3, spot and outcome encodings; undated, accessed 2026-10-26
+- [Signing](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/signing) — the two schemes and common mistakes; undated, accessed 2026-10-26
+- [Error responses](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/error-responses) — order and cancel errors; undated, accessed 2026-10-26
+- [Activation gas fee](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/activation-gas-fee) — first-transfer fee for new accounts; undated, accessed 2026-10-26
+- [Tick and lot size](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/tick-and-lot-size) — price and size precision rules; undated, accessed 2026-10-26
 
 ### SDK
 
@@ -549,6 +572,6 @@ The LUME token index (from `registerToken2`), the LUME/USDC spot index (from `re
 
 ### Related articles
 
-- [Hyperliquid's Onchain Order Book - Matching, Ordering, and How It Differs from a CEX and from GMX]({{site.url_complet}}/2026/09/02/hyperliquid-order-book-matching-engine/)
 - [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
-- [Hyperliquid HIP-1 to HIP-4 in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/10/26/hyperliquid-hip-flashcards/)
+- [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
+- [Integrating Pyth Network Price Feeds — A Security-Focused Guide]({{site.url_complet}}/2026/03/13/pyth-integration-security/)

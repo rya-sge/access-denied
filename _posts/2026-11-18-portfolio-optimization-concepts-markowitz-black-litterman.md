@@ -2,7 +2,7 @@
 layout: post
 title: "Portfolio Optimisation Concepts - From Returns and Covariance to Markowitz, Black-Litterman and HRP"
 date:   2026-11-18
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance
@@ -664,11 +664,42 @@ Portfolio optimisers turn two estimates, expected returns and a covariance matri
 - **Downside and HRP.** CVaR and CDaR are LPs over scenarios; HRP clusters by correlation and allocates by inverse variance, never inverting $$\Sigma$$, at the cost of having no objective.
 - **Allocation and evaluation.** Whole shares turn the weights into an integer programme whose rounding can dominate a small budget. In-sample figures overstate performance, here by a factor of 2.6, and every trial of a method or window adds to the overstatement.
 
+The diagram summarises the chain from returns to an evaluated allocation: the estimates that enter the solve, the exact convex solve or the HRP alternative, and the rounding and evaluation that follow it.
+
+```mermaid
+flowchart TD
+    RET["Returns<br/>simple across assets, log across time<br/>arithmetic mean above growth by about sigma squared / 2"]
+    MU["Expected returns<br/>standard error sigma / sqrt(T), T in years<br/>6.3 points for 10 years at 20 % volatility"]
+    COV["Covariance<br/>singular when T is at most n<br/>shrinkage helps most when the target fits"]
+    BL["Black-Litterman<br/>market prior blended with views<br/>Idzorek: confidence = share of the gap closed"]
+    MV["Markowitz<br/>closed forms in the inverse of Sigma<br/>CLA corner portfolios under bounds"]
+    SOLVE["Exact convex solve<br/>QP for minimum variance, LP for CVaR and CDaR<br/>SOCP for a volatility cap, Sharpe after a change of variables"]
+    HRP["HRP<br/>never inverts Sigma, has no objective"]
+    W["Weights<br/>move by tens of points within one standard error of the inputs"]
+    DA["Whole shares<br/>integer programme, rounding can dominate a small budget"]
+    EV["Evaluation<br/>in-sample figures overstate, here by a factor of 2.6"]
+    RET --> MU
+    RET --> COV
+    RET -->|"scenarios"| SOLVE
+    MU --> MV
+    COV --> MV
+    COV --> BL
+    BL -->|"replaces the historical mean"| MV
+    MV --> SOLVE
+    COV --> HRP
+    SOLVE --> W
+    HRP --> W
+    W --> DA
+    DA --> EV
+```
+
 ![Mindmap of portfolio optimisation concepts covering returns, estimation error, covariance and shrinkage, Markowitz, convex optimisation, CLA, Black-Litterman, downside risk, HRP, discrete allocation and evaluation]({{site.url_complet}}/assets/article/finance/portfolio-optimization-concepts/2026-11-18-portfolio-optimization-concepts-markowitz-black-litterman-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the statistical, optimisation and allocation terms of the article, with the formula where the body gives one.
 
 | Term | Definition |
 |------|------------|

@@ -2,12 +2,12 @@
 layout: post
 title: "The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security zama
 tags: zama fhe fhevm mpc zkpok privacy confidential-smart-contract
-description: "A reading of the Zama fhevm whitepaper (v3.1, June 2025) against the zama-ai/fhevm repository, with the changes the implementation has made since the paper was written."
+description: "The Zama fhevm whitepaper (v3.1, June 2025) read against the zama-ai/fhevm repository, and the changes the implementation has made since the paper was written."
 image: /assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-whitepaper-mindmap.png
 isMath: true
 ---
@@ -21,6 +21,17 @@ That gap is the subject here. The first part restates what the whitepaper specif
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+Both parts of the comparison use a few mechanisms from threshold cryptography, FHE and Ethereum that the whitepaper takes as known.
+
+- **Thresholds written with $$n$$ and $$t$$.** A threshold protocol runs among $$n$$ parties and stays secure while at most $$t$$ of them are corrupt. Any $$t + 1$$ parties therefore include at least one honest party, which is why a threshold of $$t + 1$$ matching signed results is the smallest one a corrupt minority cannot fill alone. [An earlier article]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/) introduces multi-party computation, and [another]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/) reads the threshold decryption protocol Zama uses.
+- **Zero-knowledge proof of knowledge with auxiliary data.** A ZKPoK on an encrypted input shows that the ciphertext is well-formed and that its author knows the plaintext, without revealing it. Data hashed into the proof, here the user and contract addresses and the chain id (the code adds the address of the host chain's `ACL`), binds the proof to that context so that it cannot be replayed elsewhere.
+- **Key switching.** A key-switching key, generated from the old secret key and published, lets anyone turn a ciphertext under that key into a ciphertext of the same plaintext under another key, without decrypting. In fhevm no single party holds the secret key, so the KMS parties generate such keys together with MPC. The whitepaper's key rotation relies on them.
+- **EIP-712 signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how to hash and sign typed structured data, so that a wallet can show what it signs and a verifier can recompute the hash. The whitepaper's user-decryption request, its *authentication token*, is an EIP-712 object.
+- **UUPS proxies.** In the UUPS upgrade pattern, a proxy forwards calls to an implementation contract, and the upgrade function lives in the implementation itself. The repository's protocol contracts use this pattern.
+- **Smart-contract accounts.** An account-abstraction wallet is a contract with no private key of its own, so it cannot produce the ECDSA signature an externally owned account gives. The delegation added in the repository exists for that case.
 
 ## Part 1 — What the whitepaper specifies
 
@@ -79,7 +90,7 @@ Decryption is specified in two forms.
 
 **Public decryption** goes through an on-chain oracle. The contract calls `FHE.setDecryptionOracle` once, then `FHE.requestDecryption(cts, callbackSelector)` with a list of handles; the oracle contract implements `IDecryptionOracle`, and the callback verifies the result with `FHE.checkSignatures(requestID, signatures)`.
 
-**User decryption** returns the plaintext to one person. The user signs an [EIP-712](https://eips.ethereum.org/EIPS/eip-712) object that embeds the contract address and the user address, which the paper calls an *authentication token*, so that one signature can serve every handle the application and the user share. The KMS encrypts the result under a classical public key the user supplies; the paper specifies that each KMS party encrypts its *share* of the plaintext, so that no party learns the value. Listing 6 shows the client flow with `generateKeypair`, `createEIP712`, `eth_signTypedData_v4` and `userDecrypt`.
+**User decryption** returns the plaintext to one person. The user signs an EIP-712 object that embeds the contract address and the user address, which the paper calls an *authentication token*, so that one signature can serve every handle the application and the user share. The KMS encrypts the result under a classical public key the user supplies; the paper specifies that each KMS party encrypts its *share* of the plaintext, so that no party learns the value. Listing 6 shows the client flow with `generateKeypair`, `createEIP712`, `eth_signTypedData_v4` and `userDecrypt`.
 
 ### Implementation details in the paper
 
@@ -206,11 +217,17 @@ The whitepaper is still the right document for the protocol's security argument,
 - **Added**: fees, operator contexts, delegated user decryption, pausing and upgradeability.
 - **Still future**: verifiable FHE, a post-quantum ZKPoK, a verifiable KMS.
 
+The diagram summarises the conclusion: the paper's content sorted into what is unchanged, removed, restricted, changed, added and still future, and which of the two documents to read for the security argument and for the API.
+
+![The whitepaper's content sorted into unchanged, removed, restricted, changed, added and still-future items, with the paper as the reference for the security argument and the repository for the API]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-whitepaper-vs-implementation-conclusion.png)
+
 ![Mindmap of the whitepaper reading: the four principles, the components and trust table, the Solidity library, the implementation details, the future work, and the changes found in the repository]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-fhevm-whitepaper-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the vocabulary the paper and the repository share, with the meaning each gives them where the two differ.
 
 | Term | Definition |
 |------|------------|
@@ -226,6 +243,8 @@ The whitepaper is still the right document for the protocol's security argument,
 | **Self-relaying decryption** | The current public-decryption flow, where the contract marks a handle decryptable and any party submits the KMS-signed plaintext for on-chain verification. |
 
 ### Integration Notes
+
+Each row is a place where code written from the paper would fail or surprise on the current library, with what to do instead.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -279,6 +298,26 @@ The threshold, the encrypted shares and the EIP-712 binding are the paper's mech
 
 The cryptographic ones: $$n = 13$$, $$t = 4$$, 128-bit security, the ZKPoK sizes and the packed-input format. The performance table is a June 2025 snapshot of TFHE-rs on one server and two GPUs and should be re-measured rather than quoted. The HCU limits, 20,000,000 per transaction and 5,000,000 of depth, are not in the paper and are stated for the devnet, with a per-block cap now set by governance on-chain.
 
+## Gaps
+
+The comparison reads one version of the paper against one commit of the repository, and the points below are where a source was quoted without being cited, was named without being read, or gives a value only for one network.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The whitepaper link points at the PDF on the repository's `main` branch, not at a pinned revision. | A later edit of the PDF would change the document the comparison is made against, with nothing in the link to show it. | Pin the link to the analysed commit of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14), where `fhevm-whitepaper.pdf` was last changed on 30 June 2025. |
+| Three documentation pages are quoted or summarised without a link in References: the page on handles "added in May 2026", the migration guide on public decryption, and the public roadmap. | The handle guarantee ("equal handles imply equal plaintexts") and the "coming soon" status of signed integers rest on them. | `docs/solidity-guides/handles.md` and `docs/protocol/roadmap.md` at the analysed commit of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14); the migration guide was not located there and needs its own link. |
+| The comparison table lists `KMSGeneration` among the Gateway contracts added, and the operational controls say it is "mirrored on the host chain"; at the analysed commit the Gateway copy is view-only, kept "after the move of KMSGeneration to Ethereum" ([commit `650816b36`](https://github.com/zama-ai/fhevm/commit/650816b36f497498cbc3ec99f8fdbc6383e31c58), "migrate KMS management to Ethereum contracts", 2026-05-04, accessed 2026-12-29; an ancestor of `ac6ff45`), and the kms-connector configuration reads "the KMSGeneration contract on Ethereum". | The direction is the reverse of what the text suggests: key generation is driven from the host chain, and the Gateway copy only answers historical queries. | `host-contracts/contracts/KMSGeneration.sol`, `gateway-contracts/contracts/KMSGeneration.sol` and `kms-connector/config/kms-worker.toml` at the analysed commit of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14), and [Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/). |
+| The text ties the removal of the oracle to "library version 0.9" and to commit `a8b3e6ce1`, without showing which release first shipped that commit. | A reader on an older library needs to know where the boundary falls. | The release tags of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/commit/a8b3e6ce1) that contain the commit, and the library's changelog. |
+| The KMS row is marked "Unchanged" from the paper and the Gateway and host contracts; the KMS implementation itself is not read in this article. | Robust MPC, enclaves and the custodial backup are properties of the KMS code, not of the contracts that call it. | [Inside the Zama KMS — Threshold Key Management for FHE, From MPC Protocol to Enclave Deployment]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/), which reads the KMS repository. |
+| The ZKPoK figures (16 to 20 kB packed ciphertext, 1.8 kB proof, 1.3 s proving) are taken from the whitepaper; the underlying scheme paper is listed in References but was not read. | These sizes and timings are what an application budgets for an encrypted input. | [Benoît Libert, Vector Commitments With Proofs of Smallness](https://eprint.iacr.org/2023/800), and current benchmarks in the relayer SDK. |
+| The TFHE-rs timings are a June 2025 snapshot, and the article gives no current figures to compare them with. | Coprocessor cost and decryption latency follow from them; the FAQ already advises re-measuring. | The benchmark section of [TFHE-rs](https://github.com/zama-ai/tfhe-rs) at a current release, on comparable hardware. |
+| The HCU limits are given for the devnet, and the per-block cap is set by governance; the mainnet values were not read. | A transaction sized on devnet limits can revert on mainnet. | `HCULimit` on each mainnet host chain, through its getters. |
+| The ZKPoK is called "still the non-post-quantum piece" without naming the assumption it rests on. | It is the one input to the protocol whose security a quantum adversary would affect. | [Zama and Post-Quantum Cryptography: Everything Is Lattice-Based Except One Pairing]({{site.url_complet}}/2026/10/02/zama-post-quantum/). |
+| The prerequisites recall general background not taken from the paper or the repository: the $$t + 1$$ honest-party argument, ZKPoK context binding, key switching, the UUPS pattern and why a smart-contract account cannot sign. | These points frame the comparison and were written from general knowledge. | [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/), [EIP-712](https://eips.ethereum.org/EIPS/eip-712), and the TFHE paper by [Chillotti et al.](https://doi.org/10.1007/s00145-019-09319-x) for key switching. |
+| Part 2 and the References place the analysed commit `ac6ff45` "50 commits after the `v0.14.1` tag". `v0.14.1` (2026-09-01) sits on a release branch and is not an ancestor of `ac6ff45`; the nearest ancestor tag is `v0.14.0-0`, 243 commits earlier (checked with `git describe` on a clone of the repository). | A reader who diffs `v0.14.1` against the analysed commit gets changes in both directions, not 50 commits on top of a release. | The tags of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (accessed 2026-12-29; unreachable on that date, see the last row). |
+| Switch-and-squash is described, as the whitepaper words it, as a move to "a larger plaintext domain". In the Noah's Ark paper it is a bootstrap into LWE ciphertexts with a 128-bit modulus and a larger dimension: the message stays the same, and what grows is the gap between the message bits and the noise, which is what lets the KMS add flooding noise during threshold decryption. | "Larger plaintext domain" can be read as a larger message space, which is not what the step provides. | Dahl et al., [Noah's Ark: Efficient Threshold-FHE Using Noise Flooding](https://doi.org/10.1145/3605759.3625259) (WAHC 2023; the publisher page refused an automated read on 2026-12-29), section 3, and [Noah's Ark: Threshold FHE by Noise Flooding, and What Zama Actually Shipped]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/). |
+| On 2026-12-29 the repository `zama-ai/fhevm` answered HTTP 404 on GitHub and no longer appeared among the zama-ai organisation's public repositories; the whitepaper PDF link on its `main` branch fails with it. | Every link to the repository in this article, the analysed commit, the cited commits and the whitepaper included, cannot be opened until the repository is restored or moved; the commits cited exist in clones taken before that date. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
+
 ## References
 
 ### Analyzed source
@@ -314,9 +353,9 @@ The cryptographic ones: $$n = 13$$, $$t = 4$$, 128-bit security, the ZKPoK sizes
 - [Running a Zama Coprocessor — Architecture, Services and Operator Setup]({{site.url_complet}}/2026/09/18/zama-coprocessor-architecture-and-operator-setup/)
 - [Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)
 - [Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/)
-- [Technical Analysis of the OpenZeppelin ERC-7984 Implementation]({{site.url_complet}}/2026/02/24/erc7984-openzeppelin-analysis/)
 - [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/)
 - [Noah's Ark: Threshold FHE by Noise Flooding, and What Zama Actually Shipped]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/)
+- [Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/)
 
 ### Tooling
 

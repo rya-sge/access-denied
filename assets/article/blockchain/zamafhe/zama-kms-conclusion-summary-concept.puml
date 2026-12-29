@@ -1,0 +1,44 @@
+@startuml
+title Zama KMS: what stands between a request and the key shares
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+}
+skinparam package {
+  BackgroundColor white
+  BorderColor #7A5BB5
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "Gateway validates the request" as gw
+rectangle "Connector checks the host chain ACL" as conn
+rectangle "Core service on localhost\n(decides nothing on its own)" as core
+rectangle "Threshold service: mTLS with attested\ncertificates and a PCR allowlist" as ts
+
+package "13 parties, t = 4, robust MPC" {
+  rectangle "Each party: one key share,\nkept inside a Nitro Enclave" as share
+  rectangle "sk is never assembled" as nosk
+}
+
+rectangle "Public decryption: the KMS combines\nand signs (ECDSA by default,\nEd25519 or ML-DSA on request)" as pub
+rectangle "User decryption: signcrypted shares,\nonly the recipient combines" as usr
+
+package "Keeping the shares alive" {
+  rectangle "Encrypted backups: AWS KMS key\nor Shamir-shared custodian key" as bak
+  rectangle "Resharing: fresh shares\nof the same key" as resh
+}
+
+rectangle "Deployment: one AWS account per party,\nTerraform + Helm, PrivateLink, one-time PRSS" as dep
+
+gw --> conn
+conn --> core
+core --> ts
+ts --> share
+share --> pub
+share --> usr
+share ..> bak
+share ..> resh
+dep ..> share
+@enduml

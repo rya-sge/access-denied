@@ -2,7 +2,7 @@
 layout: post
 title: "How Ethereum Finalises Blocks: LMD GHOST and Casper FFG"
 date:   2026-11-04
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum
@@ -553,6 +553,8 @@ The second row should not be read as a mainnet estimate. Base rewards scale with
 
 ## Attacks that shaped the rules
 
+Each row names a published attack, the weakness it used, and the rule of the current specification that answers it.
+
 | Attack | Source | What it exploits | Rule it shaped |
 |---|---|---|---|
 | Balancing attack | [Ebb-and-Flow Protocols](https://arxiv.org/abs/2009.04987) (Neu, Tas, Tse, 2020), the paper the book cites for the attack, and its [ethresear.ch post](https://ethresear.ch/t/a-balancing-attack-on-gasper-the-current-candidate-for-eth2s-beacon-chain/8079) | Splitting honest committees between two branches, so finality stalls | Proposer boost, [PR 2730](https://github.com/ethereum/consensus-specs/pull/2730) |
@@ -629,11 +631,32 @@ Gasper is two protocols that take one message. An attestation's head vote feeds 
 - **The inactivity leak** restores finality after a loss of over a third of the stake, in about 517 epochs just past one third and about 4,690 at one half, counting inactivity penalties alone.
 - **Gloas** leaves the finality gadget's functions unchanged and rewrites the fork choice around payload status, while the Fast Confirmation Rule offers a weaker, faster guarantee without a consensus change.
 
+The diagram summarises how these claims connect: one attestation feeds both layers, the connection rules keep the fork choice consistent with finality, and the leak restores finality after a loss of stake.
+
+```mermaid
+flowchart TD
+    A["Attestation: one message, three votes"] -->|"head vote"| L["LMD GHOST: walk from the justified root over viable nodes, latest votes at effective balance"]
+    A -->|"source and target votes"| C["Casper FFG: justify at 2/3 of the active balance"]
+    B["Proposer boost: 40 % of a committee for the rest of the slot"] --> L
+    EQ["Equivocators removed from the weight on evidence"] --> L
+    C --> FN["Finalise through four bit patterns: rule 12, 2 to 3 epochs after inclusion"]
+    FN --> SL["Slashing: same target epoch, or one vote surrounding the other"]
+    SL --> AS["Accountable safety: conflicting finality exposes 1/3 of the stake, 22 of 64 in the simulation"]
+    C -->|"justified and unrealised checkpoints"| X["filter_node_tree, get_voting_source, compute_pulled_up_tip"]
+    X -->|"no surround votes, no boundary reorgs"| L
+    C -->|"over 1/3 of the stake offline"| IL["Inactivity leak: about 517 epochs past 1/3, 4,690 at 1/2, inactivity penalties alone"]
+    IL -->|"finality restored"| C
+    G["Gloas: fork choice rewritten around payload status, FFG functions unchanged"] --> L
+    FCR["Fast Confirmation Rule: faster, weaker, no consensus change"] --> L
+```
+
 ![Mindmap of Ethereum finality covering the two-layer design, slots and attestations, LMD GHOST with proposer boost and equivocation, Casper FFG with justification, four finalisation rules and slashing, the filter and unrealised justification, the inactivity leak, and Gloas with the Fast Confirmation Rule]({{site.url_complet}}/assets/article/blockchain/ethereum/staking/2026-11-04-ethereum-finality-lmd-ghost-casper-ffg-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the consensus terms the article uses, from the general notions of safety and liveness to the mechanisms specific to Gasper.
 
 | Term | Definition |
 |------|------------|
@@ -663,6 +686,8 @@ Gasper is two protocols that take one message. An attestation's head vote feeds 
 
 ### Invariants
 
+Each row states a property the specification keeps, the code that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A finalised checkpoint is never left behind by a node. | `on_block` asserts descent from `store.finalized_checkpoint`; `correct_finalized` in `filter_node_tree`. | A client accepts blocks that conflict with its finalised root. |
@@ -674,6 +699,8 @@ Gasper is two protocols that take one message. An attestation's head vote feeds 
 | An honest validator never makes a surround vote. | `filter_node_tree`, `get_voting_source`, slashing-protection records in `validator.md`. | A filter change lets the voting source fall behind, or a key is run twice. |
 
 ### Integration Notes
+
+The table lists behaviours of the protocol that an application, a bridge or a monitoring tool has to plan for, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -833,9 +860,9 @@ These points were not settled by the sources or were not checked.
 
 ### Timeline sources
 
-- [Ethereum forks](https://ethereum.org/en/ethereum-forks/), ethereum.org, read 2026-11-25 (Beacon Chain genesis, Deneb and Electra activation blocks)
+- [Ethereum forks](https://ethereum.org/en/ethereum-forks/), ethereum.org (Beacon Chain genesis, Deneb and Electra activation blocks) — publication date not recorded, accessed 2026-11-25
 - [Cascading Network Effects on Ethereum's Finality](https://ethresear.ch/t/cascading-network-effects-on-ethereums-finality/15871), Thomas Thiery, ethresear.ch, 13 June 2023
-- Merge dates of PR 2730, PR 3290 and PR 4747 (listed under Specification history), read from the GitHub API on 2026-11-25
+- Merge dates of PR 2730, PR 3290 and PR 4747 (listed under Specification history), from the GitHub API — accessed 2026-11-25
 
 ### Related articles
 

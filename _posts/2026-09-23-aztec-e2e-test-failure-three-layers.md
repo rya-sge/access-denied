@@ -2,7 +2,7 @@
 layout: post
 title: "A Test That Could Never Pass — An Aztec Failure, the Explanation That Fitted, and the One That Was True"
 date:   2026-09-23
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -27,6 +27,16 @@ Nothing in that message mentions a timeout, a dependency version, or a chain tha
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article uses the following mechanisms from Aztec and from JavaScript tooling without deriving them.
+
+- **Private and public execution.** A private function is executed and proved on the user's device against a past block of the chain; a public function is executed by the sequencer against current state. The [hub article on Aztec's execution model]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) explains the split, which is what lets the two disagree here.
+- **Encrypted logs and tagging.** A note or an event sent to someone is published as an encrypted log, marked with a tag derived from a secret the sender and the recipient share, so the recipient's wallet can find its messages by computing the tags it expects. The secret comes from a key agreement on an elliptic curve, covered in [the article on ephemeral keys]({{site.url_complet}}/2026/09/17/aztec-ephemeral-keys-ecdh-encryption-post-quantum/).
+- **Constrained and unconstrained code in Noir.** An `unconstrained` function runs as ordinary computation outside the circuit, and its result is trusted only as far as the circuit later checks it. Delivery modes use the same word: a constrained delivery is proved, an unconstrained one is not. [The randomness article]({{site.url_complet}}/2026/09/17/aztec-randomness-notes-oracle-unconstrained/) shows another use of unconstrained code.
+- **A local development network.** Aztec's local network runs an L1 node (anvil, the local Ethereum node of the Foundry toolkit) and a sequencer that builds L2 blocks on top of it. Test-only "cheat codes" let a test change the chain's state, including its clock.
+- **Caret version ranges.** In an npm `package.json`, a range such as `^4` accepts any later 4.x release, so the version installed depends on the day the dependencies are resolved, unless a lockfile or an override pins it.
 
 ## The setting
 
@@ -83,9 +93,9 @@ pub(crate) unconstrained fn resolve_tagging_strategy(
 
 Two things follow from those nine lines.
 
-**"Invalid" is a statement about geometry, not about registration.** An Aztec address is the x-coordinate of a point on the Grumpkin curve, and `is_valid()` is `self.get_y().is_some()`: does `y² = x³ − 17` have a solution at this x? Roughly half of all field elements do not sit on the curve, so an arbitrary 254-bit number is invalid about half the time. A real account address is always valid, because it is derived as the x-coordinate of an actual point.
+**"Invalid" means "not a point on the curve".** An Aztec address is the x-coordinate of a point on the Grumpkin curve, and `is_valid()` is `self.get_y().is_some()`: does `y² = x³ − 17` have a solution at this x? Roughly half of all field elements do not sit on the curve, so an arbitrary 254-bit number is invalid about half the time. A real account address is always valid, because it is derived as the x-coordinate of an actual point.
 
-**The delivery mode decides whether an invalid recipient is fatal.** Unconstrained delivery is best-effort: it returns a random secret, producing a tag nobody can find, rather than aborting the sender's transaction. Constrained delivery has no such option, because it must not silently emit an undiscoverable tag while claiming a guarantee. So it fails.
+**The delivery mode decides whether an invalid recipient is fatal.** Unconstrained delivery is best-effort: it returns a random secret and emits the message under a tag derived from it, which the recipient's wallet never looks up, instead of aborting the sender's transaction. Constrained delivery has no such option, because it must not silently emit an undiscoverable tag while claiming a guarantee. So it fails.
 
 The question therefore became: which recipient in a mint is not on the curve? The mint delivers three messages, and only one of them is both constrained and addressed to something other than the recipient of the tokens: the issuer's `Transfer` event.
 
@@ -192,7 +202,7 @@ block  41 timestamp   : 1790154733
 block  40 timestamp   : 1790154661
 ```
 
-The tip was **4.9 hours behind real time**, and the three most recent blocks were 72 seconds apart — one slot — and then nothing. A local network's L1 is an anvil instance whose clock does not track wall time while idle, and no transactions meant no blocks. Sleeping for an hour moved nothing a contract could observe.
+The tip was **4.9 hours behind real time**, and the three most recent blocks were 72 seconds apart, one slot each, and then nothing. A local network's L1 is an anvil instance whose clock does not track wall time while idle, and no transactions meant no blocks. Sleeping for an hour moved nothing a contract could observe.
 
 Second, what warping does and does not do. Warping L1 through the rollup's cheat codes, then re-reading the tip:
 
@@ -215,7 +225,7 @@ That is the whole mechanism, and it explains the contradiction:
 
 The two views of the same variable disagreed, and the test asserted the one that could not fail.
 
-What makes the auditability change part of the story is step 2 above. Before it, the issuer received only an *offchain* copy of each note, and offchain delivery is unconstrained: the same zero address took the `else` branch, got a random secret and an undiscoverable tag, and the mint completed while delivering the issuer's copy to nobody. The change did not create the bug. It replaced a wrong result with an error, in a code path nobody expected to be exercised.
+What makes the auditability change part of the story is step 2 above. Before it, the issuer received only an *offchain* copy of each note, and offchain delivery is unconstrained: the same zero address took the `else` branch, got a random secret and an undiscoverable tag, and the mint completed while delivering the issuer's copy to nobody. The change did not create the bug. It replaced a wrong result with an error, in a code path the suite was not expected to reach.
 
 ## What generalises
 
@@ -227,7 +237,7 @@ Five points survive the specifics.
 - **Two constants in a fixed relationship should be written as that relationship.** `LONG_TEST_TIMEOUT = 900_000` was correct for one value of a delay it did not mention. Deriving it costs nothing and removes an invariant from the list of things a human has to remember.
 - **An unpinned transitive dependency is an unowned decision.** Nothing in the project changed between the run that worked and the run that did not; a library twelve days younger than the framework did.
 
-Two of these only became visible because the first explanation was tested rather than believed. The timeout was a real defect, it fitted every symptom, and fixing it changed the outcome — the deployment test started passing. It was still not the cause of the failure being investigated, and the evidence that said so was one assertion passing in a test whose later steps failed. A fix that improves the symptoms is the easiest kind of wrong answer to keep.
+Two of these only became visible because the first explanation was tested rather than believed. The timeout was a real defect, it fitted every symptom, and fixing it changed the outcome: the deployment test started passing. It was still not the cause of the failure being investigated, and the evidence that said so was one assertion passing in a test whose later steps failed. A fix that improves the symptoms is the easiest kind of wrong answer to keep.
 
 The sleep is gone as well. `RollupCheatCodes.advanceToSlot` warps L1, one transaction produces the L2 block that carries the new timestamp, and a one-hour delay clears in seconds. The suite waited an hour not because the clock could not be moved, but because nobody had looked for the method that moves it, and a comment asserting the opposite was copied forward until it read as established fact.
 
@@ -236,15 +246,21 @@ The sleep is gone as well. `RollupCheatCodes.advanceToSlot` warps L1, one transa
 The visible error named a cryptographic mechanism: a tagging secret that could not be resolved for a recipient the framework refused to encrypt to. That mechanism worked exactly as designed at every step, and so did the contract. What failed was the test's model of time.
 
 - **The dependency failure was independent** and merely first: an unpinned transitive library, twelve days newer than the framework it serves, broke deployment before any contract logic ran.
-- **The timeout was a genuine defect** — a test that slept longer than the timeout guarding it could never pass — but fixing it did not fix the mints.
+- **The timeout was a genuine defect**: a test that slept longer than the timeout guarding it could never pass. Fixing it did not fix the mints.
 - **The cause was that the chain never advanced.** Anvil's clock does not follow wall time, an L2 block needs a transaction, and a private read is anchored to the tip. The issuer address was set in public and unset in private at the same moment.
 - **The auditability change made it visible.** A constrained delivery to the zero address cannot be served, where the earlier unconstrained one silently delivered to nobody.
+
+The diagram summarises the three layers: the dependency and the timeout on one side, and on the other the chain of facts that turned a stalled chain into the tagging-secret assertion. Dashed arrows mark the two layers that were not the cause.
+
+![Summary of the failure: an unpinned zod broke deployment and a timeout shorter than its sleep was a real defect, but the cause was a chain that never advanced, so a private read saw a zero issuer and the constrained delivery to it aborted]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-23-aztec-e2e-test-failure-three-layers-conclusion.png)
 
 ![Mindmap of an Aztec end-to-end debugging case, covering the tagging-secret symptom, the zod dependency pin, the timeout smaller than its sleep, the explanation that fitted but was wrong, the chain that never advanced, and the lessons that generalise]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-23-aztec-e2e-three-layers-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol, curve and tooling terms the failure analysis relies on.
 
 | Term | Definition |
 |------|------------|
@@ -261,6 +277,8 @@ The visible error named a cryptographic mechanism: a tagging secret that could n
 
 ### Integration Notes
 
+The rows below are the behaviours this failure exposed that a team deploying or testing an Aztec contract would not assume, each with what to do about it.
+
 | Behaviour | What an integrator should do |
 |---|---|
 | A constructor that *schedules* a delayed value leaves it at the type default until the delay elapses. | Treat the first delay after deployment as a window in which value-moving entry points are unavailable, and sequence deployment scripts accordingly. |
@@ -274,7 +292,7 @@ The visible error named a cryptographic mechanism: a tagging secret that could n
 
 **Q: Why does an invalid recipient abort a constrained delivery but not an unconstrained one?**
 
-Because the two modes promise different things. Constrained delivery proves the encryption, so the recipient is guaranteed to be able to decrypt the message. That guarantee cannot be met for an address with no curve point behind it, and emitting a tag nobody can compute while claiming the guarantee would be worse than failing.
+Because the two modes promise different things. Constrained delivery proves the encryption, so the recipient is guaranteed to be able to decrypt the message. That guarantee cannot be met for an address with no curve point behind it, and emitting a tag the recipient cannot compute while claiming the guarantee would be worse than failing.
 
 Unconstrained delivery promises nothing about the recipient's ability to read the message. Falling back to a random secret costs the sender nothing and avoids letting a malformed recipient abort an otherwise valid transaction.
 
@@ -310,6 +328,22 @@ Yes, and that is the practical lesson. The suite waited out a real delay, so a f
 
 The better answer, though, is to remove the reason it was slow, and in this case the wait was not merely expensive but ineffective. Warping the chain and forcing one block took the suite from 3,698 seconds to 142 seconds, and from eight failures to none in the token suite. Keeping the fast suite in continuous integration remains worthwhile, but a slow test is worth interrogating before it is scheduled around.
 
+## Gaps
+
+The points below rest on one debugging session, on observations of a local network, or on background the article brings in without a specific citation.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The zod table counts eleven days to 4.5.0, and the generalisations, the Conclusion and the FAQ count twelve. Both hold. The npm registry shows 4.5.0 published on 2026-08-28 and the installed 4.5.4 on 2026-08-29, twelve days after `@aztec/aztec.js` 5.2.0 (2026-08-17); 4.4.3 is dated 2026-05-04. The table does not give the date of 4.5.4, which is the release the "twelve days" refers to. | The dates are the evidence for "the framework was never built against the code that breaks". | [zod version history on npm](https://www.npmjs.com/package/zod?activeTab=versions) and [`@aztec/aztec.js` on npm](https://www.npmjs.com/package/@aztec/aztec.js?activeTab=versions) (registry pages, undated, accessed 2026-12-29). |
+| No upstream zod issue or changelog entry is cited for the recursion-check overflow, and the zod release that fixes it is not named. | Without it the pin to 4.4.3 has no end date, and a reader cannot tell whether a later 4.x is safe. | Search the [zod](https://zod.dev/) changelog and issue tracker for the memoizer recursion on `z.lazy` self-references. |
+| That anvil's clock does not move while idle and that the sequencer builds a block only when a transaction arrives are observations from one local run, not quoted from documentation. | The fix (warp, then submit one transaction) depends on both. | Check the local-network and cheat-code pages of the [Aztec developer documentation](https://docs.aztec.network/) and anvil's documentation on automatic mining and timestamps. |
+| The "framework's own recommendation" for the delay, said to be an order of magnitude above 360 seconds, is not cited. | It is the reason the delay was raised to one hour. | Find the recommended minimum in the `DelayedPublicMutable` pages of the [Aztec developer documentation](https://docs.aztec.network/). |
+| "Roughly half of all field elements" fail the curve test is a number-theory fact the article states without a source. | It explains why zero, and arbitrary numbers, are usually invalid addresses. | Check `is_valid()` in `address/aztec_address.nr` at [aztec-nr v5.2.0](https://github.com/AztecProtocol/aztec-nr/tree/v5.2.0) and the quadratic-residue count for the Grumpkin base field. |
+| Whether later framework releases pin zod themselves, or change the constrained-delivery behaviour for an invalid recipient, was not checked. | Either change would alter the advice in the Integration Notes. | Compare the dependency ranges and `resolve_tagging_strategy.nr` in releases after [aztec-nr v5.2.0](https://github.com/AztecProtocol/aztec-nr/tree/v5.2.0). |
+| **Correction, verified at aztec-nr v5.2.0:** the section on the actual cause says the issuer's earlier offchain copy "took the `else` branch, got a random secret and an undiscoverable tag". Offchain delivery does not call `resolve_tagging_strategy` and derives no tag: `do_private_message_delivery` encrypts the message and hands it to `deliver_offchain_message`. The zero address reached the fallback in `aes128.nr` instead, which encrypts to a random valid address, so nobody could decrypt the copy. The random secret of the `else` branch belongs to `onchain_unconstrained()`. | The conclusion stands (no wallet could decrypt the copy, and the mint succeeded), but the mechanism named is the wrong one. | [`messages/delivery/mod.nr`](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/aztec-nr/aztec/src/messages/delivery/mod.nr) and [`messages/encryption/aes128.nr`](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/aztec-nr/aztec/src/messages/encryption/aes128.nr), aztec-packages tag v5.2.0 (2026-08-17, accessed 2026-12-29). |
+| The documentation reference is the site's home page, not the pages on note delivery, delayed state and tagging. | A reader cannot check the delivery-mode and tagging statements against a specific page. | Locate those pages in the [Aztec developer documentation](https://docs.aztec.network/) and cite them with a reading date. |
+| The prerequisites (private and public execution, encrypted logs and tagging, constrained and unconstrained code, the local network, caret ranges) are general background, not drawn from the cited sources. | They frame how the reader understands the failure. | Check them against the site's linked articles and the [Aztec developer documentation](https://docs.aztec.network/). |
+
 ## References
 
 ### Analyzed source
@@ -329,3 +363,4 @@ The better answer, though, is to remove the reason it was slow, and in this case
 - [Randomness on Aztec — One Oracle, Four Uses, and Why the Circuit Never Checks It]({{site.url_complet}}/2026/09/17/aztec-randomness-notes-oracle-unconstrained/)
 - [Building a Wallet for Aztec — What a MetaMask for a Private Chain Has to Contain]({{site.url_complet}}/2026/09/17/building-an-aztec-wallet-pxe-proving-accounts/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers, and a Comparison with Zama FHE, Zcash, Canton and Railgun]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
+- [Is Aztec's Note Encryption Constrained? AES-128, the Three Delivery Modes and What Each One Proves]({{site.url_complet}}/2026/09/30/aztec-note-encryption-constrained-aes128/)

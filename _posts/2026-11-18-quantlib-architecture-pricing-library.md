@@ -2,7 +2,7 @@
 layout: post
 title: "QuantLib - Architecture of the Open-Source Quantitative Finance Library, with Python and C++ Examples"
 date:   2026-11-18
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: finance programmation
@@ -484,11 +484,30 @@ QuantLib separates the contract from its valuation and connects both to market d
 - **Conventions.** A curve and the trades priced on it must share calendars, day counters and business-day conventions; a mismatch moved a five-year fair rate by 0.019 bp in the example without any error.
 - **Two languages, one model.** The Python wheel and the C++ library expose the same classes and gave identical results on the same inputs.
 
+The diagram summarises which events mark a cached price as stale, how the instrument and its engine then recompute it, and, with dashed arrows, the three setups in which a result differs from what the caller expects and no error is raised:
+
+```mermaid
+flowchart TD
+    MD["Quotes and curves behind handles"] -->|"setValue(), linkTo(), curve or index update"| N["Notification"]
+    ED["Evaluation date, the machine's date unless set"] -->|"new date"| N
+    NE["setPricingEngine()"] --> N
+    N --> LO["LazyObject marks the cached result stale"]
+    LO -->|"next NPV()"| I["Instrument writes its terms into arguments"]
+    I --> E["Engine writes results back"]
+    E --> R["Example call: analytic 9.41340, finite differences 9.41375, Monte Carlo 9.4044"]
+    R --- PY["Python wheel and C++ library: same classes, same numbers"]
+    CV["Input copied by value"] -.->|"never notifies"| ST["Price stays where it was"]
+    FX["Curve with a fixed reference date"] -.->|"does not follow the evaluation date"| ST
+    CM["Curve and trade built with different conventions"] -.->|"no error raised"| FR["Five-year fair rate off by 0.019 bp"]
+```
+
 ![Mindmap of QuantLib covering the instrument and engine core, the quote and handle market-data graph, the building blocks from calendars to models, the numerical methods, Python and C++ usage, and common pitfalls]({{site.url_complet}}/assets/article/finance/quantlib/2026-11-18-quantlib-architecture-pricing-library-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the finance and library terms the article uses, from discounting and conventions to the classes of the notification graph.
 
 | Term | Definition |
 |------|------------|
@@ -514,6 +533,8 @@ QuantLib separates the contract from its valuation and connects both to market d
 | **Standard error** | The standard deviation of a Monte Carlo estimate, returned by `errorEstimate()`; it decreases as one over the square root of the number of paths. |
 
 ### Integration Notes
+
+The table pairs each library behaviour described in the article with what code that calls QuantLib should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|

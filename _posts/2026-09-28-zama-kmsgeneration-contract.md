@@ -2,19 +2,20 @@
 layout: post
 title: "Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain"
 date:   2026-09-28
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security zama
 tags: zama fhe fhevm solidity smart-contract threshold-cryptography key-management eip712
-description: "A line-by-line reading of KMSGeneration.sol: the two-phase key generation ceremony, what 'consensus' means when thirteen KMS nodes sign an EIP-712 digest, contexts and epochs, CRS generation, key migration, aborts, and what the contract deliberately does not verify."
+description: "How KMSGeneration.sol certifies Zama's FHE keys: two-phase key generation, signature tallies per EIP-712 digest, pinned contexts, CRS, migration and aborts."
+image: /assets/article/blockchain/zamafhe/2026-09-28-zama-kmsgeneration-contract-mindmap.png
 isMath: true
 isMermaid: true
 ---
 
-The Zama protocol encrypts every value under one global FHE public key, computes on ciphertexts with an evaluation key, and decrypts through thirteen organisations that each hold a share of the private key. Somebody has to decide that a key exists, which one is current, and where its public material can be downloaded — and that decision cannot live in a configuration file, because every contract on every supported chain depends on it.
+The Zama protocol encrypts every value under one global FHE public key, computes on ciphertexts with an evaluation key, and decrypts through thirteen organisations that each hold a share of the private key. Somebody has to decide that a key exists, which one is current, and where its public material can be downloaded. That decision cannot live in a configuration file, because every contract on every supported chain depends on it.
 
-It lives in a 1,000-line Solidity contract on the Gateway chain, `KMSGeneration.sol`. It records the outcome of a multi-party cryptographic ceremony that happens entirely off-chain, in a form anyone can check. The contract never touches key material. What it does is decide *when thirteen independent parties have said the same thing*, and publish what they said.
+It lives in a 1,000-line Solidity contract, `KMSGeneration.sol`, which the analysed commit places among the host contracts on Ethereum, next to `ProtocolConfig`; the copy on the Gateway chain, where the contract used to run, is now view-only and serves historical queries. It records the outcome of a multi-party cryptographic ceremony that happens entirely off-chain, in a form anyone can check. The contract never touches key material. What it does is decide *when thirteen independent parties have said the same thing*, and publish what they said.
 
 Two earlier articles set the scene: the [architecture article]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/) placed the KMS in the protocol, and the [KMS article]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/) opened its repository. This one reads the contract that drives it from the chain.
 
@@ -23,6 +24,17 @@ Two earlier articles set the scene: the [architecture article]({{site.url_comple
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article reads the contract line by line and assumes the following mechanisms.
+
+- **Host chain, Gateway and KMS.** Confidential contracts run on host chains such as Ethereum, off-chain coprocessors compute on their ciphertexts, a Gateway chain coordinates decryption requests, and a KMS of thirteen parties holds the FHE private key as shares. The [architecture article]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/) places each component.
+- **Distributed key generation (DKG).** Several parties jointly produce a key pair: the public parts are output, and each party keeps one share of the secret key, which no party ever holds whole. The [KMS article]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/) describes the KMS's version of it.
+- **EIP-712 typed-data signatures.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) hashes a typed struct together with a domain separator, and a contract recovers the signer's address from the signature over that hash. A struct that contains another struct must append the inner type's definition to its type string, which is why `KeyDigest` appears after `KeygenVerification` below.
+- **Events and off-chain listeners.** A contract's events are logs that off-chain services read from the chain. The KMS nodes learn of a request from an event and answer by sending a transaction, so the contract never calls them.
+- **UUPS proxies and namespaced storage.** The contract is the implementation behind a UUPS proxy, whose upgrade function sits in the implementation and is guarded by `_authorizeUpgrade`. Its state lives in a single struct at an [ERC-7201](https://eips.ethereum.org/EIPS/eip-7201) namespaced slot, reached through the `$` variable in every excerpt. The site's [proxy contracts summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) covers both.
+- **Common reference string (CRS).** Public parameters produced once by a setup and used by both the prover and the verifier of a proof system. In the Zama protocol it underlies the zero-knowledge proof attached to every encrypted input, which the [article on zero-knowledge proofs in the Zama Protocol]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/) follows.
 
 ## What the contract is for
 
@@ -39,7 +51,7 @@ The contract has only four responsibilities:
 
 The contract never verifies that the cryptography was performed correctly. It verifies that enough registered parties signed the same statement about it.
 
-Two permissions govern everything. `onlyACLOwner` — the owner of the `ACL` contract, resolved at call time through `Ownable2StepUpgradeable(aclAdd).owner()` — may request, abort and upgrade. Responses come from KMS nodes, authorised not by a role but by membership of a *context*, which is the next idea to introduce.
+Two permissions govern everything. `onlyACLOwner` lets the owner of the `ACL` contract, resolved at call time through `Ownable2StepUpgradeable(aclAdd).owner()`, request, abort and upgrade. Responses come from KMS nodes, authorised not by a role but by membership of a *context*, which is the next idea to introduce.
 
 ## Contexts and epochs: who the thirteen are, at the time you asked
 
@@ -101,7 +113,7 @@ $.keygenIdPairs[keyId] = prepKeygenId;
 
 ## Key generation, in two phases
 
-A DKG for FHE parameters is expensive, and it splits into an offline preprocessing stage — correlated randomness, independent of the key that will come out — and the key generation proper. The contract mirrors that split, and gates the second phase on the first.
+A DKG for FHE parameters is expensive, and it splits into an offline preprocessing stage, which produces correlated randomness independent of the key that will come out, and the key generation proper. The contract mirrors that split, and gates the second phase on the first.
 
 ```mermaid
 sequenceDiagram
@@ -146,7 +158,7 @@ if (!$.isRequestDone[prepKeygenId] && _isKmsConsensusReachedForContext(contextId
 }
 ```
 
-Crossing the threshold is what *starts the second phase*. The comment above it explains the design for late arrivals: *"a 'late' response will not be reverted, just ignored and no event will be emitted"*. A slow but honest node still gets its signature recorded — and, as we will see, still gets its storage URL published.
+Crossing the threshold is what *starts the second phase*. The comment above it explains the design for late arrivals: *"a 'late' response will not be reverted, just ignored and no event will be emitted"*. A slow but honest node still gets its signature recorded and, as we will see, its storage URL published.
 
 **The key generation response.** Same shape, with a payload. Each node signs `KeygenVerification(uint256 prepKeygenId, uint256 keyId, KeyDigest[] keyDigests, bytes extraData)`, where `KeyDigest` is a nested EIP-712 struct declared explicitly because the standard requires it:
 
@@ -186,7 +198,7 @@ emit ActivateKey(keyId, existingKeyId, consensusUrls, keyDigests);
 
 The contract is not running a consensus protocol. It is counting signatures, and four separate checks make that counting meaningful.
 
-**1. The tally is keyed by the digest, not by the request.**
+**1. Each request keeps one tally per digest.**
 
 ```solidity
 address[] storage consensusTxSenders = $.consensusTxSenderAddresses[keyId][digest];
@@ -209,9 +221,9 @@ if (node.signerAddress != signerAddress) {
 }
 ```
 
-Each KMS node has two identities: a **signer** key that signs the EIP-712 payload and a **transaction sender** key that pays gas. Requiring them to match, within the pinned context, stops one node from harvesting another's signature from the mempool and submitting it as its own — which matters, because the transaction sender is what gets published in the next step.
+Each KMS node has two identities: a **signer** key that signs the EIP-712 payload and a **transaction sender** key that pays gas. Requiring them to match, within the pinned context, stops one node from harvesting another's signature from the mempool and submitting it as its own. That matters because the transaction sender is what gets published in the next step.
 
-**4. The threshold is a governance parameter, not a constant.**
+**4. The threshold is a governance parameter set per context.**
 
 ```solidity
 uint256 consensusThreshold = PROTOCOL_CONFIG.getKmsGenThresholdForContext(contextId);
@@ -236,11 +248,11 @@ function _buildConsensusStorageUrls(uint256 contextId, address[] memory consensu
 
 `ActivateKey(keyId, existingKeyId, consensusUrls, keyDigests)` therefore carries, in one event, *what was generated* (digests, per key type) and *where every agreeing node published it*. `getKeyMaterials(keyId)` returns the same pair on demand.
 
-This is the mechanism behind a claim that is often stated without the on-chain record that makes it checkable: **the public key and the evaluation key are public**. Not "available to coprocessors" — published, at URLs announced on-chain, with digests anchored on-chain, redundantly by each node that took part. Anyone can fetch the evaluation key, fetch the ciphertexts from public storage, re-run an operation and compare the result with what the coprocessors committed to. Without this contract publishing digest and location together, that verifiability would not exist.
+This is the mechanism behind a claim that is often stated without the on-chain record that makes it checkable: **the public key and the evaluation key are public**. They are not merely available to coprocessors: they are published at URLs announced on-chain, with digests anchored on-chain, redundantly by each node that took part. Anyone can fetch the evaluation key, fetch the ciphertexts from public storage, re-run an operation and compare the result with what the coprocessors committed to. Without this contract publishing digest and location together, that verifiability would not exist.
 
 ## CRS generation
 
-`crsgenRequest(uint256 maxBitLength, ParamsType paramsType)` and `crsgenResponse(uint256 crsId, bytes crsDigest, bytes signature)` are the same request-and-response pattern, in a single phase. The common reference string is what the client-side zero-knowledge proof of ciphertext well-formedness is defined against — the `inputProof` that a confidential token's transfer carries — so the protocol needs an agreed CRS for the same reason it needs an agreed key.
+`crsgenRequest(uint256 maxBitLength, ParamsType paramsType)` and `crsgenResponse(uint256 crsId, bytes crsDigest, bytes signature)` are the same request-and-response pattern, in a single phase. The common reference string is what the client-side zero-knowledge proof of ciphertext well-formedness is defined against (the `inputProof` that a confidential token's transfer carries), so the protocol needs an agreed CRS for the same reason it needs an agreed key.
 
 `maxBitLength` is stored at request time and hashed into the signed struct:
 
@@ -266,7 +278,7 @@ if (paramsType != existingParamsType) revert InvalidMigrationParamsType(...);
 
 Only the **active** key may be migrated, and only with its own parameter set. The last two conditions make the operation once-only: a key that already has compressed material cannot get a second set, and a previous attempt that succeeded blocks a repeat, while one that was aborted (`consensusDigest == 0`) does not.
 
-The response must carry exactly one non-empty `CompressedKeySet` entry, checked by `_checkCompressedKeySetDigest` before anything else happens. And the recording, as seen above, is deliberately asymmetric: only the `CompressedKeySet` digest is appended, `activeKeyId` is unchanged, and the migration's own ID is never added to `completedKeyIds`. A migration request ID is a bookkeeping artefact, not a key — which is why `_checkGeneratedKeyId` rejects any ID that has an `existingKeyIdByRequestId` entry.
+The response must carry exactly one non-empty `CompressedKeySet` entry, checked by `_checkCompressedKeySetDigest` before anything else happens. And the recording, as seen above, is deliberately asymmetric: only the `CompressedKeySet` digest is appended, `activeKeyId` is unchanged, and the migration's own ID is never added to `completedKeyIds`. A migration request ID is a bookkeeping artefact rather than a key, which is why `_checkGeneratedKeyId` rejects any ID that has an `existingKeyIdByRequestId` entry.
 
 ## Aborting
 
@@ -284,6 +296,8 @@ Note the condition: abort is keyed on the *keygen* phase being unfinished, not t
 An aborted request leaves a distinctive fingerprint: `isRequestDone` is true but `consensusDigest` is zero. The getters read exactly that and revert with `KeyAborted` / `CrsAborted`, so an abandoned ID can never be mistaken for a usable one.
 
 ## What the contract trusts, and what it does not verify
+
+The table pairs each property the contract guarantees with the code that enforces it.
 
 | Property | Enforced how |
 |---|---|
@@ -304,11 +318,70 @@ And the things it takes on faith:
 
 The contract's job is to be the authoritative, replay-resistant, rotation-safe record of *what the committee said*. Deciding whether the committee is trustworthy is the protocol's job, and it is answered by who the thirteen are.
 
+## Conclusion
+
+`KMSGeneration.sol` is the on-chain record of a ceremony it cannot observe: it decides when enough registered KMS nodes have signed the same statement, and publishes that statement for anyone to check.
+
+- **Role**: the contract orders key and CRS generation by emitting events, counts the nodes' EIP-712 signatures, publishes digests and storage URLs, and names the active key and CRS; it never touches key material.
+- **Two phases**: preprocessing must reach consensus before `KeygenRequest` is emitted, and a new `keygen` reverts while the previous one is unfinished, so one key ceremony runs at a time.
+- **Consensus is signature counting** made meaningful by four checks: the tally is kept per digest, each signer signs once, the signer must be the same node as the transaction sender within the pinned context, and the threshold is a per-context governance parameter, separate from the decryption threshold $$t = 4$$.
+- **Pinning**: each request stores its context and epoch in a versioned `extraData` that is hashed into every signed struct, so a committee rotation cannot split a ceremony and a signature cannot be replayed into another context.
+- **Typed request IDs**: the first byte of an ID names its kind, which lets preprocessing, key and CRS requests share one set of mappings without collision.
+- **Publication**: `ActivateKey` carries the key digests and the storage URLs of every agreeing node, which is what makes the public key and the evaluation key public and checkable by a third party.
+- **Migration and abort**: a migration adds one compressed key set to the active key, once, without changing `activeKeyId`; an abort marks a request done with no consensus digest, so it can never be read as a key.
+- **Taken on faith**: the correctness of the DKG, the threshold value the ACL owner sets, the owner's use of aborts, and that the storage URLs serve the bytes their digests describe.
+
+The diagram summarises the path from a key generation request to a published key, the four checks every response passes, and what the contract leaves unverified.
+
+```mermaid
+flowchart TD
+    A["ACL owner calls keygen, one ceremony at a time"] --> B["PrepKeygenRequest, context and epoch pinned in extraData"]
+    B --> C["Nodes sign the preprocessing result"]
+    C --> D["Threshold reached: KeygenRequest"]
+    D --> E["Nodes sign KeygenVerification with the key digests"]
+    E --> F{"Checks on every response"}
+    F --> F1["Tally kept per EIP-712 digest"]
+    F --> F2["One signature per signer"]
+    F --> F3["Signer and tx sender are the same node"]
+    F --> F4["Threshold set per context by the ACL owner"]
+    F1 --> G["ActivateKey: digests and storage URLs of the agreeing nodes"]
+    F2 --> G
+    F3 --> G
+    F4 --> G
+    G --> H["Anyone can fetch the public and evaluation keys and compare the digest"]
+    D -.-> Z["abortKeygen: done with no digest, never readable as a key"]
+    G -.-> X["Not verified: DKG correctness, threshold value, owner aborts, URLs served"]
+```
+
+![Mindmap of KMSGeneration.sol covering its role, the two-phase key generation, the consensus checks, contexts and typed request IDs, publication of digests and URLs, CRS generation, migration and abort, and what it takes on faith]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-28-zama-kmsgeneration-contract-mindmap.png)
+
+## Annex
+
+### Key Terms
+
+The table defines the vocabulary of the contract and of the ceremony it records, from the general terms to the contract's own.
+
+| Term | Definition |
+|---|---|
+| **Distributed key generation (DKG)** | The off-chain multi-party ceremony in which the KMS nodes produce the FHE key set, each keeping one share of the private key. |
+| **Preprocessing keygen** | The first phase of the DKG, producing key-independent correlated randomness. |
+| **CRS** | Common reference string, the public parameter the client-side ZK proof of a ciphertext is defined against. |
+| **Context** | The set of KMS nodes, with their signer addresses, transaction senders and storage URLs, held in `ProtocolConfig` and identifiable by a type-tagged ID. |
+| **Epoch** | A counter recorded beside the context in `extraData` v2. |
+| **`extraData`** | The versioned blob stored with each request (v2 holds the context and the epoch) and hashed into every signed struct. |
+| **Request ID type tag** | The first byte of a request ID, which names its kind (`0x03` preprocessing, `0x04` key, `0x05` CRS) so that shared mappings cannot collide. |
+| **Signer and transaction sender** | The two addresses of a KMS node: one signs the EIP-712 payload, the other sends the transaction and is the address under which the contract looks up the node's record, storage URL included; the contract requires both to belong to the same node. |
+| **`KeyDigest`** | A `(keyType, digest)` pair, signed as a nested EIP-712 struct. |
+| **Generation threshold** | The number of matching signatures a request needs, set per context by the ACL owner and independent of the decryption threshold. |
+| **Active key** | The key ID that `getActiveKeyId` returns, set when a new key generation reaches consensus and left unchanged by a migration. |
+| **Compressed key set** | A compressed bundle of key material added to an already-active key by a migration request. |
+| **Consensus storage URLs** | The download locations of the agreeing nodes, published with the digests on activation. |
+
 ## Frequently Asked Questions
 
 **Q: Why two phases instead of one?**
 
-The preprocessing stage of the DKG produces correlated randomness that does not depend on the key eventually produced, and it dominates the cost. Splitting it lets the chain confirm that the expensive part finished — and that the committee agreed it finished — before announcing the second phase. `KeygenRequest` is emitted by the preprocessing consensus, not by the original caller.
+The preprocessing stage of the DKG produces correlated randomness that does not depend on the key eventually produced, and it dominates the cost. Splitting it lets the chain confirm that the expensive part finished, and that the committee agreed it finished, before announcing the second phase. `KeygenRequest` is emitted by the preprocessing consensus, not by the original caller.
 
 **Q: What happens to a node that answers after the threshold is reached?**
 
@@ -320,7 +393,7 @@ Not for the same request. Tallies are per digest, but `isRequestDone` is per req
 
 **Q: Is the evaluation key a secret held by the coprocessors?**
 
-No. It is `KeyType.Server`, and its digest and download URLs are published by `ActivateKey` exactly like the public key's. Coprocessors hold it because they are the ones computing; anyone may fetch it. The protocol's public verifiability argument depends on that being true — a third party has to be able to re-run an operation.
+No. It is `KeyType.Server`, and its digest and download URLs are published by `ActivateKey` exactly like the public key's. Coprocessors hold it because they are the ones computing; anyone may fetch it. The protocol's public verifiability argument depends on that being true: a third party has to be able to re-run an operation.
 
 **Q: Why does the contract store both a signer address and a transaction sender address for every node?**
 
@@ -328,27 +401,47 @@ They are different keys with different exposure. The signer key authenticates th
 
 **Q: What does `ParamsType.Test` do?**
 
-It selects a different FHE parameter set for the ceremony. The contract only stores and echoes it — `getKeyParamsType` reads it back through the preprocessing ID — and it is hashed into nothing, so it is a label for the off-chain nodes rather than a security control.
+It selects a different FHE parameter set for the ceremony. The contract only stores and echoes it (`getKeyParamsType` reads it back through the preprocessing ID); it is hashed into nothing, so it is a label for the off-chain nodes rather than a security control.
 
 **Q: Can a key be rotated?**
 
 `keygen` with `existingKeyId == 0` produces a new key and sets `activeKeyId` to it. Nothing migrates the ciphertexts encrypted under the old one, and both remain readable through `getKeyMaterials` since `completedKeyIds` keeps the history. Rotation in the sense of *re-encrypting existing state* is not this contract's concern.
 
-## Glossary
+## Gaps
 
-| Term | Meaning |
-|---|---|
-| **Context** | The set of KMS nodes, with their signer addresses, transaction senders and storage URLs, held in `ProtocolConfig` and identifiable by a type-tagged ID |
-| **Epoch** | A counter recorded beside the context in `extraData` v2 |
-| **Preprocessing keygen** | The first phase of the DKG, producing key-independent correlated randomness |
-| **`KeyDigest`** | A `(keyType, digest)` pair, signed as a nested EIP-712 struct |
-| **CRS** | Common reference string, the public parameter the client-side ZK proof of a ciphertext is defined against |
-| **Compressed key set** | A compressed bundle of key material added to an already-active key by a migration request |
-| **Consensus storage URLs** | The download locations of the agreeing nodes, published with the digests on activation |
+The points below are not settled by the source the article reads, or were added from general knowledge, and are worth checking before relying on them.
 
-## Sources
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article reads the `host-contracts` copy of the contract (`KMSGeneration v0.3.0`) at one commit and gives no deployed address, chain or version. | The Gateway copy at the same commit is view-only and still answers for older keys, so a reader checking a live key must know which contract and version to query. | `host-contracts/contracts/KMSGeneration.sol` and `gateway-contracts/contracts/KMSGeneration.sol` in [zama-ai/fhevm at `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14), and the contract addresses Zama publishes (not opened for this article). |
+| The production value of the generation threshold returned by `getKmsGenThresholdForContext` is not given. | The article shows that a threshold of 1 would be accepted, so the guarantee depends on the value set in production. | The `ProtocolConfig` state on the host chain and the deployment configuration in the [fhevm repository](https://github.com/zama-ai/fhevm). |
+| The epoch is described only as a counter beside the context, without its link to the KMS's MPC epochs and resharing. | A reader cannot tell whether a resharing between a request and its responses changes what the pinned epoch means. | `getCurrentKmsContextAndEpoch` in `ProtocolConfig.sol` of the [fhevm repository](https://github.com/zama-ai/fhevm), and the epoch RPCs (`NewMpcEpoch`) of [zama-ai/kms](https://github.com/zama-ai/kms). |
+| The hash function and the serialisation behind a key or CRS digest are not stated. | A third party who downloads the material has to reproduce the digest exactly to check it. | The digest computation in the KMS core of [zama-ai/kms](https://github.com/zama-ai/kms) and the Keychain DA section of the site's [KMS article]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/). |
+| The one-at-a-time rule is stated only for key generation. `crsgenRequest` applies it to CRS generation too: it reverts with `CrsgenOngoing` while the previous CRS request is not done, and `abortCrsgen` is the matching escape hatch. | A stalled CRS ceremony blocks every later CRS request until the ACL owner aborts it, as a stalled key ceremony does. | `crsgenRequest` and `abortCrsgen` in `host-contracts/contracts/KMSGeneration.sol` of [zama-ai/fhevm at `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29). |
+| Two excerpts are shortened: `_buildConsensusStorageUrls` omits the array allocation, and `_checkMigrationRequest` replaces two conditions with comments. | The exact checks matter to anyone auditing the contract rather than reading the article. | `KMSGeneration.sol` at the pinned commit of [zama-ai/fhevm](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14). |
+| The prerequisites (the host chain, Gateway and KMS roles, DKG, EIP-712 nested types, events, UUPS proxies with ERC-7201 storage, the CRS) were added from general knowledge and the site's other Zama articles. | They frame how the body is read. | [EIP-712](https://eips.ethereum.org/EIPS/eip-712), [ERC-7201](https://eips.ethereum.org/EIPS/eip-7201) and the site's [architecture article]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/). |
+| On 2026-12-29 the repositories `zama-ai/fhevm` and `zama-ai/kms` both answered HTTP 404 on GitHub and no longer appeared among the zama-ai organisation's public repositories. | Every link to them in this article, the analysed commit included, cannot be opened until the repository is restored or moved; the commits cited exist in clones taken before that date. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
 
-- [zama-ai/fhevm](https://github.com/zama-ai/fhevm), commit `ac6ff45ebb27c1300cc44669235751c657b3ce14` — `host-contracts/contracts/KMSGeneration.sol`, `interfaces/IKMSGeneration.sol`, `shared/Constants.sol`, `shared/ACLOwnable.sol`, `ProtocolConfig.sol`
+## References
+
+### Analyzed source
+
+- [zama-ai/fhevm](https://github.com/zama-ai/fhevm), analyzed at commit [`ac6ff45ebb27c1300cc44669235751c657b3ce14`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) — `host-contracts/contracts/KMSGeneration.sol`, `interfaces/IKMSGeneration.sol`, `shared/Constants.sol`, `shared/ACLOwnable.sol`, `ProtocolConfig.sol`
+
+### Specifications and code
+
 - [zama-ai/kms](https://github.com/zama-ai/kms) — the node implementation that answers these events
-- [The Zama KMS, from MPC protocol to enclave deployment]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/)
-- [The Zama FHEVM: architecture, components and trust model]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)
+- [EIP-712 — Typed structured data hashing and signing](https://eips.ethereum.org/EIPS/eip-712)
+- [ERC-7201 — Namespaced Storage Layout](https://eips.ethereum.org/EIPS/eip-7201)
+
+### Related articles
+
+- [Inside the Zama KMS — Threshold Key Management for FHE, From MPC Protocol to Enclave Deployment]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/)
+- [Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)
+- [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
+- [Zero-Knowledge Proofs in the Zama Protocol — What They Prove and Where They Are Verified]({{site.url_complet}}/2026/07/24/zero-knowledge-proofs-zama-protocol/)
+- [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)
+
+### Tooling
+
+- [Claude Code](https://claude.com/product/claude-code)

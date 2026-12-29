@@ -2,12 +2,12 @@
 layout: post
 title: "Inside the Zama KMS — Threshold Key Management for FHE, From MPC Protocol to Enclave Deployment"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography security zama
 tags: zama fhe fhevm mpc threshold-cryptography privacy security enclave
-description: "How the Zama KMS holds the FHE decryption key as 13 shares, what its gRPC operations do, how a node is built (core, connector, vaults, backups) and deployed in Nitro Enclaves."
+description: "How the Zama KMS holds the FHE decryption key as 13 shares: its gRPC operations, a node's core, connector and vaults, backups, and Nitro Enclave deployment."
 image: /assets/article/blockchain/zamafhe/2026-09-18-zama-kms-mindmap.png
 isMath: true
 ---
@@ -19,6 +19,18 @@ Two earlier articles placed the KMS in the protocol: the [architecture article](
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article relies on the following mechanisms without deriving them.
+
+- **LWE ciphertexts in TFHE.** A TFHE ciphertext is a learning-with-errors (LWE) sample: a random mask and a body that hides the message under the inner product of the mask with the secret key, plus a small random noise. Recovering the message without the key is the LWE problem, for which no efficient classical or quantum algorithm is known; the decryption formula in the second section uses exactly this form.
+- **gRPC.** A remote-procedure-call framework in which a service declares its operations and message types in Protocol Buffers and clients call them over HTTP/2. The KMS core exposes its operations this way, and the article names them by their RPC names.
+- **EIP-712 signatures and `ecrecover`.** [EIP-712](https://eips.ethereum.org/EIPS/eip-712) defines how a typed, structured record is hashed and signed under a domain separator. An EVM contract recovers the signer's address from such a signature with `ecrecover`, which supports only ECDSA over secp256k1, and that limit shapes the KMS's choice of signature schemes.
+- **Mutual TLS.** Both ends of the connection present a certificate, and each checks the other's against its trust store, so the server authenticates the client as well. The [mTLS overview]({{site.url_complet}}/2024/12/16/mtls-overview/) covers the protocol; the KMS parties use it between themselves.
+- **Remote attestation.** A trusted execution environment can obtain a document, signed by the platform, that lists measurements of the code it runs; a remote party compares them with expected values before trusting it. The [AWS Nitro Enclaves overview]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/) describes the Nitro version, whose measurements are PCR values.
+- **Key encapsulation and hybrid encryption.** A key-encapsulation mechanism (KEM) lets a sender derive a fresh shared secret from the recipient's public key and transmit it as an encapsulation; that secret then keys a symmetric cipher such as AES-GCM, which encrypts the payload. [ML-KEM (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/) is the lattice-based KEM the KMS uses.
+- **Terraform, Kubernetes and Helm.** Terraform declares cloud infrastructure as code. Kubernetes runs containers, and a StatefulSet is its workload type for pods that keep a stable identity and storage; Helm packages Kubernetes manifests as charts configured by a values file. The deployment section uses all three on EKS, AWS's managed Kubernetes.
 
 ## What the KMS replaces
 
@@ -65,7 +77,7 @@ b - \langle a, s\rangle = \sum_i \lambda_i \left( b - \langle a, s_i\rangle \rig
 \end{aligned}
 $$
 
-So party $$i$$ computes $$b - \langle a, s_i\rangle$$ — a **partial decryption** — and publishes it. The combiner interpolates the parts and rounds, obtaining $$m$$. The implementation is that literal: `partial_decrypt128` in `core/threshold-execution` reads the mask and body out of the ciphertext, folds the party's key share against the mask, and returns `b - <a, s>` computed on that share alone.
+So party $$i$$ computes $$b - \langle a, s_i\rangle$$, a **partial decryption**, and publishes it. The combiner interpolates the parts and rounds, obtaining $$m$$. The implementation is that literal: `partial_decrypt128` in `core/threshold-execution` reads the mask and body out of the ciphertext, folds the party's key share against the mask, and returns `b - <a, s>` computed on that share alone.
 
 Two properties follow.
 
@@ -109,7 +121,12 @@ One party runs one **KMS node**, which the documentation splits into pieces that
 
 The **core service** (`kms-server`) is the gRPC front. It validates a request, packages the result, signs it, and talks to storage. Behind it, the **threshold service** runs the MPC protocols with the other twelve parties over its own port; it is never called directly. The two live in one binary and one process, and the same binary serves two modes, chosen by the presence of a `[threshold]` section in the TOML configuration: a *centralized* mode, where a single `RealCentralizedKms` holds the whole key, for tests and single-operator setups, and the *threshold* mode.
 
-The Cargo workspace reflects the split. Under `core/`, `threshold-algebra`, `threshold-execution`, `threshold-networking` and `threshold-hashing` are the MPC stack (with `threshold-bgv` as an experimental BGV/BFV variant), and `core/service` is the packaging around it: RPC handlers and state machines under `engine/` (`centralized/` and `threshold/`), the storage abstraction under `vault/`, backup under `backup/`, and the cryptography for signcryption, hybrid ML-KEM, attestation and multi-scheme signing under `cryptography/`. The validation of user-decryption responses is compiled twice, natively and to WASM, so that a browser can verify what the KMS returns.
+The Cargo workspace reflects the split between the protocols and the service that wraps them:
+
+- **The MPC stack** sits under `core/`, in `threshold-algebra`, `threshold-execution`, `threshold-networking` and `threshold-hashing`, with `threshold-bgv` as an experimental BGV/BFV variant.
+- **The packaging around it** is `core/service`: RPC handlers and state machines under `engine/` (`centralized/` and `threshold/`), the storage abstraction under `vault/`, backup under `backup/`, and the cryptography for signcryption, hybrid ML-KEM, attestation and multi-scheme signing under `cryptography/`.
+
+The validation of user-decryption responses is compiled twice, natively and to WASM, so that a browser can verify what the KMS returns.
 
 ### The connector
 
@@ -185,7 +202,7 @@ The production deployment guide is written for one party, deploying into its own
 3. **The Helm release.** The `kms-core` chart (version 1.9.2 for release 0.15.x) deploys a StatefulSet. The values carry the party's ID, the `peersList` with every party's host, port and PEM certificate, the trusted-release PCR list, the threshold parameters, the enclave configuration, both vaults, and the AWS KMS root key. Resources are 8 CPUs and 16 GiB requested, 32 GiB limit, with a gRPC timeout of 360 seconds and a 100 MiB message size, since key material is large.
 4. **Signing identity.** `kms-gen-keys` creates the seed and the ECDSA key and, in threshold mode, the party's self-signed certificate. The guide insists the seed reach the backup vault before the node is registered on the Gateway.
 5. **PRSS initialisation.** `kms-init`, run once against all parties, sets up the pseudo-random secret sharing the protocols rely on; the material lands in private storage under `PrssSetup`, a restarted node reuses it, and a changed party set requires a new initialisation.
-6. **Key generation**, triggered through the Gateway in production; the health-check tool reports key IDs, CRS availability and preprocessing status as it progresses.
+6. **Key generation**, triggered on-chain in production; the health-check tool reports key IDs, CRS availability and preprocessing status as it progresses. The KMS documentation names the fhevm Gateway as the place key generation is requested, while the fhevm commit analysed for the [reading of KMSGeneration.sol]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/) has the connector read the `KMSGeneration` contract on Ethereum (see Gaps).
 
 Monitoring uses a `ServiceMonitor` on port 9646 and the `kms-health-check` probe. The security page reduces its advice to three ports: 50100 (gRPC) never leaves the host, 50001 (P2P) is open only between KMS nodes, 9646 (metrics) only to monitoring.
 
@@ -201,7 +218,7 @@ The KMS is the part of the protocol with the least to do here.
 
 **Two post-quantum algorithms are already deployed here**, both NIST standards:
 
-- **ML-KEM-512 with AES-256-GCM** protects every share returned by a user decryption. The keypair the SDK generates before a request is an ML-KEM keypair, so the path from the parties back to the one authorised reader is post-quantum end to end.
+- **ML-KEM-512 with AES-256-GCM** protects every share returned by a user decryption. The keypair the SDK generates before a request is an ML-KEM keypair, so a share recorded in transit stays confidential against a quantum adversary, at the level of ML-KEM-512, NIST security category 1. The path as a whole is not post-quantum, because two ECDSA/secp256k1 signatures remain on it. The user's EIP-712 signature is what binds the ML-KEM public key to the authorised address, so whoever can forge it can have the shares encrypted to a key of their own. The signature inside each signcrypted share authenticates the party, and the signcryption module explains that choice by the need for server identities that an EVM contract can verify.
 - **ML-KEM again in the custodian backup**, where the code explains the dual arrangement in its own words: the RSA-OAEP key lives in AWS KMS and the ML-KEM key in Secret Manager, *"because post quantum algorithms are not supported on AWS KMS at the moment"*.
 
 **And one that is available but unusable on-chain.** The `signing_schemes` list offers ML-DSA at three levels, as noted above, but a contract verifying a decryption result can only call `ecrecover`. The KMS can sign post-quantum; the EVM cannot check it.
@@ -213,18 +230,24 @@ A component-by-component treatment, including the input proof and the host chain
 The Zama KMS is the one component of the protocol whose failure would read every ciphertext, and the repository is organised around making that failure require thirteen independent mistakes.
 
 - **Threshold model**: $$n = 13$$, $$t = 4$$, maliciously secure and robust MPC with guaranteed output delivery; key generation, decryption and CRS generation all run as protocols among the parties, and $$sk$$ never exists.
-- **Operations**: preprocessing and key generation take hours and are driven by the Gateway; public and user decryption take seconds; user decryption returns signcrypted shares that only the recipient can open; results are signed under ECDSA by default and optionally Ed25519 or ML-DSA.
+- **Operations**: preprocessing and key generation take hours and are requested on-chain, on Ethereum through `KMSGeneration` at the fhevm commit analysed (the KMS documentation still names the Gateway); public and user decryption take seconds; user decryption returns signcrypted shares that only the recipient can open; results are signed under ECDSA by default and optionally Ed25519 or ML-DSA.
 - **A node** is a core service on localhost, a threshold service on mTLS, a connector that enforces the ACL and speaks to the Gateway, and three stores: private, public (the Keychain DA) and backup.
 - **Authorisation is not the KMS's job**: the gRPC surface decides nothing; the Gateway validates and the connector checks the host chain ACL.
 - **Enclaves** keep the share from the operator and let peers refuse unapproved software through attested TLS with a PCR allowlist.
 - **Backups** are automatic and encrypted; the wrapping key is an AWS KMS key or a Shamir-shared custodian key with paper seed phrases, and resharing rotates every party's share.
 - **Deployment** is one AWS account per party, Terraform plus a Helm StatefulSet, PrivateLink to the other twelve, and a one-time PRSS initialisation.
 
+The diagram summarises the checks a decryption request passes before it reaches a key share, the two ways a result leaves the parties, and what keeps the shares available.
+
+![Zama KMS summary: a request passes the Gateway, the connector's ACL check, the localhost core and the attested mTLS threshold service before reaching thirteen enclave-held shares; public results are signed by the KMS, user results are signcrypted shares; backups and resharing keep the shares alive]({{site.url_complet}}/assets/article/blockchain/zamafhe/zama-kms-conclusion-summary-concept.png)
+
 ![Mindmap of the Zama KMS: threshold model, gRPC operations, node anatomy, networking and enclaves, backup and recovery, deployment, performance]({{site.url_complet}}/assets/article/blockchain/zamafhe/2026-09-18-zama-kms-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for the threshold model, the decryption protocol and the node's storage.
 
 | Term | Definition |
 |------|------------|
@@ -241,6 +264,8 @@ The Zama KMS is the one component of the protocol whose failure would read every
 
 ### Invariants
 
+Each row states a property the KMS preserves, the mechanism that enforces it, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | The FHE private key never exists in one place. | Distributed key generation; each party persists only its share; resharing produces new shares of the same key. | More than $$t$$ parties collude, or an enclave breach exposes more than $$t$$ shares. |
@@ -252,6 +277,8 @@ The Zama KMS is the one component of the protocol whose failure would read every
 | A node's on-chain identity survives upgrades. | The ECDSA key is stored on its own and never re-derived from the seed. | `kms-gen-keys` is run with `overwrite = true` on a registered node. |
 
 ### Integration Notes
+
+The rows list behaviours an operator or integrator might not expect, each with what to do about it.
 
 | Behaviour | What an integrator or operator should do |
 |-----------|------------------------------|
@@ -301,6 +328,21 @@ The same list is attached to MPC contexts, and a context with an empty list is r
 
 Because the check must distinguish corrupted material from a format change. If the node deserialized a key and re-serialized it with a newer TFHE-rs version, the bytes could differ from those hashed at generation time, and intact material would fail verification. Hashing the stored bytes ties the check to what was written, and a mismatch then means the object changed.
 
+## Gaps
+
+The points below are left open by the sources the article cites, or were added from general knowledge, and are worth checking before relying on them.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Verified correction: at the fhevm commit analysed, key management runs on Ethereum, not on the Gateway. Commit `650816b36` (2026-05-04), "migrate KMS management to Ethereum contracts", moved it there. `KMSGeneration` (preprocessing, key and CRS generation, the key and CRS digests) and `ProtocolConfig` (KMS contexts, epochs, thresholds) sit among the host contracts, with "Ethereum the canonical host". The connector polls both contracts on Ethereum and sends its key-generation answers there. The Gateway copy of `KMSGeneration` is view-only, kept for historical queries, and decryption requests and responses stay on the Gateway (`Decryption.sol`). The KMS repository's `docs/guides/entry_points.md` still describes the earlier layout. | The preprocessing row of the operations table ("the Gateway drives it"), the Auditability bullet ("every operation is triggered by a transaction on the Gateway"), the digests "recorded on the Gateway" in the public-storage bullet, the Keychain DA term and the Invariants table, and the `KMSGeneration` box inside the Gateway package of the node-anatomy figure describe the layout before the move. | `host-contracts/contracts/KMSGeneration.sol`, `host-contracts/contracts/ProtocolConfig.sol`, `gateway-contracts/contracts/KMSGeneration.sol` and `kms-connector/crates/gw-listener/src/core/ethereum.rs` in [zama-ai/fhevm at `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29); [commit `650816b36`](https://github.com/zama-ai/fhevm/commit/650816b36f497498cbc3ec99f8fdbc6383e31c58) (2026-05-04, accessed 2026-12-29); `docs/guides/entry_points.md` in [zama-ai/kms at `8badd09`](https://github.com/zama-ai/kms/tree/8badd0959ac2b494371c30930b335bf65844cdd8) (2026-09-18, accessed 2026-12-29). |
+| Only the confidentiality of a recorded user-decryption share is post-quantum, at ML-KEM-512 (NIST category 1), with the 32-byte ML-KEM shared secret used directly as the AES-256-GCM key. Two links of the path are ECDSA/secp256k1: the user's EIP-712 signature that binds the ML-KEM public key to the authorised address, which the Gateway checks with `ECDSA.recover`, and the party's signature inside each signcrypted share. | A quantum adversary able to forge the user's signature could request the shares under its own ML-KEM key and read them; one able to forge the parties' signatures could pass false shares to a user. | `core/service/src/cryptography/signcryption.rs` and `hybrid_ml_kem.rs` in [zama-ai/kms at `8badd09`](https://github.com/zama-ai/kms/tree/8badd0959ac2b494371c30930b335bf65844cdd8) (2026-09-18, accessed 2026-12-29); `_validateUserDecryptRequestEIP712Signature` in `gateway-contracts/contracts/Decryption.sol` of [zama-ai/fhevm at `ac6ff45`](https://github.com/zama-ai/fhevm/tree/ac6ff45ebb27c1300cc44669235751c657b3ce14) (2026-09-18, accessed 2026-12-29). |
+| The benchmark figures come from `c5a.8xlarge` nodes in one EC2 region, while production runs `c7a.16xlarge` instances in thirteen AWS accounts linked by PrivateLink. | Latency and throughput in production may differ from the LAN figures, and the sources give no production measurement. | The benchmarks page of the [zama-ai/kms](https://github.com/zama-ai/kms) documentation, and any published mainnet latency figures. |
+| The custodian keychain's recovery quorum is a configured `threshold`; the article gives no production value or rule for choosing it. | Too low a quorum lets a few custodians decrypt a node's backup; too high a quorum risks losing it. | The backup guide and `core/service/src/backup/custodian.rs` in [zama-ai/kms](https://github.com/zama-ai/kms), and the operators' custodian configuration. |
+| `NoiseFloodLarge` and the two bit-decomposition decryption modes are named but not described, nor when each is preferable. | The security and cost of a decryption depend on the mode, and the production values file fixes only `NoiseFloodSmall`. | The decryption chapters of the [threshold FHE cryptographic documentation](https://github.com/zama-ai/threshold-fhe/blob/main/docs/CryptographicDocumentation.pdf) and the site's [Noah's Ark article]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/). |
+| The sentence on "the deck-level numbers" refers to a presentation the article does not cite. | A reader cannot tell which deck states that four parties are tolerated and five are needed. | Which Zama presentation was meant, and whether it belongs in the References. |
+| The prerequisites (LWE ciphertexts, gRPC, EIP-712 and `ecrecover`, mutual TLS, remote attestation, KEMs and hybrid encryption, Terraform, Kubernetes and Helm) were added from general knowledge. | They frame how the body is read. | A standard cryptography textbook, [EIP-712](https://eips.ethereum.org/EIPS/eip-712), and the site's [ML-KEM article]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/). |
+| On 2026-12-29 the repositories `zama-ai/fhevm` and `zama-ai/kms` both answered HTTP 404 on GitHub and no longer appeared among the zama-ai organisation's public repositories. | Every link to them in this article, the analysed commit included, cannot be opened until the repository is restored or moved; the commits cited exist in clones taken before that date. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
+
 ## References
 
 ### Analyzed source
@@ -329,10 +371,10 @@ Because the check must distinguish corrupted material from a format change. If t
 
 - [Zama FHEVM Architecture — Components, Data Flow and What Has to Be Trusted]({{site.url_complet}}/2026/09/18/zama-fhevm-architecture-components-trust-model/)
 - [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
-- [Running a Zama Coprocessor — Architecture, Services and Operator Setup]({{site.url_complet}}/2026/09/18/zama-coprocessor-architecture-and-operator-setup/)
 - [Overview, security and applications of Multi-Party Computation (MPC)]({{site.url_complet}}/2024/10/21/mpc-protocol-overview/)
 - [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
 - [Noah's Ark: Threshold FHE by Noise Flooding, and What Zama Actually Shipped]({{site.url_complet}}/2026/10/02/noahs-ark-threshold-fhe-paper-vs-implementation/)
+- [Reading KMSGeneration.sol — How the Zama Protocol Requests, Certifies and Activates Its FHE Keys On-Chain]({{site.url_complet}}/2026/09/28/zama-kmsgeneration-contract/)
 
 ### Tooling
 

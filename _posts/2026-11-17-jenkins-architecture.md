@@ -2,7 +2,7 @@
 layout: post
 title: "How Jenkins Works - Controller, Agents, Plugins, Pipeline and JENKINS_HOME"
 date:   2026-11-17
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: programmation
@@ -473,11 +473,42 @@ Jenkins is a Java web application whose controller holds all state and schedules
 - **Pipeline.** The Groovy script runs on the controller under a CPS interpreter that writes `program.dat` so it can resume after a restart; work in the workspace (processes and file steps) happens on agents.
 - **Operations.** JCasC rebuilds global configuration from YAML; the Jenkins project's own controllers combine an image with pinned plugins, a Helm chart, JCasC and ephemeral agents: pods over WebSocket, plus Azure VMs over SSH on infra.ci.
 
+The diagram summarises how a build reaches an executor and what the controller keeps for itself.
+
+```mermaid
+flowchart LR
+    TRIG["Trigger: webhook, timer, user, API"]
+    subgraph CTRL["Controller: one JVM, all state"]
+        Q["Build queue and quiet period"]
+        PIPE["Pipeline Groovy under CPS, state in program.dat"]
+        HOME[("JENKINS_HOME: XStream XML, no database")]
+        WEB["Stapler: URLs and /api/json on the Jenkins object graph"]
+        BIN["Built-in node, zero executors"]
+        PLUG["Plugins: @Extension implementations, one class loader each"]
+    end
+    CASC["JCasC YAML"]
+    M{"Free executor with the label?"}
+    CLOUD["Cloud provisions an agent"]
+    AG["Agent executor runs processes and file steps"]
+    TRIG --> Q
+    PIPE -->|"each node block"| Q
+    Q --> M
+    M -->|"yes"| AG
+    M -->|"no"| CLOUD
+    CLOUD --> AG
+    AG <-->|"Remoting: SSH from the controller, or inbound TCP or WebSocket"| CTRL
+    PIPE --> HOME
+    WEB --> HOME
+    CASC -->|"rebuilds global configuration"| HOME
+```
+
 ![Mindmap of how Jenkins works covering its purpose, nodes and executors, Remoting, the queue, the object model, plugins, JENKINS_HOME, Stapler, Pipeline and operations]({{site.url_complet}}/assets/article/devops/jenkins/2026-11-17-jenkins-architecture-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Jenkins terms the article uses, from the controller and its nodes to the Pipeline engine and Configuration as Code.
 
 | Term | Definition |
 |------|------------|
@@ -508,6 +539,8 @@ Jenkins is a Java web application whose controller holds all state and schedules
 
 ### Invariants
 
+The table lists the properties the architecture keeps, the mechanism that enforces each one, and the case in which it stops holding.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | Pipeline Groovy code runs in the controller JVM; workspace work (processes, file steps) runs on agents. | The workflow-cps interpreter, which executes the script on the controller and delegates `sh`/`bat` to the node of the enclosing block. | Never; heavy parsing in Groovy therefore always loads the controller. |
@@ -518,6 +551,8 @@ Jenkins is a Java web application whose controller holds all state and schedules
 | Configuration set by JCasC is the configuration after a restart. | The plugin re-applying `jenkins.yaml` at startup. | Values are only edited in the UI, which are then lost at the next restart. |
 
 ### Integration Notes
+
+The table lists behaviours that plugin authors, API clients and operators run into, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -595,7 +630,7 @@ Several internals are not documented on jenkins.io, or only as stubs, and some f
 | The encrypted values (`secrets/`, sops), the `jenkins-infra/helm-charts` and `pipeline-library` repositories were not read. | Agent pod templates and shared-library code are part of the real setup. | [jenkins-infra/helm-charts](https://github.com/jenkins-infra/helm-charts) and [jenkins-infra/pipeline-library](https://github.com/jenkins-infra/pipeline-library). |
 | Version-dependent facts (WebSocket agents since 2.217, CLI WebSocket default since 2.391, built-in node rename in 2.307, image and plugin versions) were read on 2026-11-17. | They change with each release, and the infra repositories change weekly through updatecli. | `content/doc/book/managing/system-properties.adoc`, the changelogs in the jenkins.io repository, and the pinned commits below. |
 | The agent size quoted from the node documentation ("a small (170KB single jar)") may be out of date; it is a documentation figure, not a measurement. | The number gives a reader a sense of how light an agent is. | The size of `agent.jar` served at `/jnlpJars/agent.jar` by a current controller, and `content/doc/book/managing/nodes.adoc` in the jenkins.io repository. |
-| Four statements come from general knowledge, not from the local documentation: the remote API's `tree=` parameter, the multibranch orphaned-item strategy, JCasC binding through `@DataBoundSetter`, and Oracle's acquisition of Sun as the background of the Hudson dispute. | They are widely documented but were not checked against a source read for this article. | The `/api/` help page of a running controller, the Branch API plugin documentation, the `configuration-as-code` plugin's developer documentation, and the 2011 project blog posts. |
+| Four statements come from general knowledge, not from the documentation read for this article: the remote API's `tree=` parameter, the multibranch orphaned-item strategy, JCasC binding through `@DataBoundSetter`, and Oracle's acquisition of Sun as the background of the Hudson dispute. | They are widely documented but were not checked against a source read for this article. | The `/api/` help page of a running controller, the Branch API plugin documentation, the `configuration-as-code` plugin's developer documentation, and the 2011 project blog posts. |
 | The scaling equations come from the scaling guide without the data they were derived from. | They are rules of thumb, not measured limits. | [Architecting for Scale](https://www.jenkins.io/doc/book/scaling/architecting-for-scale/) and a load test on the actual workload. |
 
 ## References
@@ -659,7 +694,6 @@ Several internals are not documented on jenkins.io, or only as stubs, and some f
 
 ### Related articles
 
-- [Jenkins Security - Threat Model, Permissions, Groovy, Credentials and Nine Years of Advisories]({{site.url_complet}}/2026/11/17/jenkins-security/)
 - [How GitHub Dependabot Works: From an Update Job to a Pull Request]({{site.url_complet}}/2026/11/05/how-github-dependabot-works/)
 - [Isolating Untrusted Build Tools: How Dependabot's Credential Proxy Works]({{site.url_complet}}/2026/11/05/dependabot-credential-proxy-isolation/)
 - [Linux Isolation Primitives - Defense in Depth Beyond the Castle Model]({{site.url_complet}}/2026/06/29/linux-isolation-primitives-defense-in-depth/)

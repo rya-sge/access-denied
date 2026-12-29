@@ -2,7 +2,7 @@
 layout: post
 title: "SSZ vs RLP: How Ethereum Serialises Data on Each Layer"
 date:   2026-11-04
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum solidity
@@ -250,7 +250,7 @@ SSZ is equally strict about canonical form. Its rules differ because lengths com
 | `e0` | `BitVector[5]` | padding bits set | refused |
 | `0100ff` | `Uint16` | spare byte | refused |
 
-The first-offset rule closes the gap that would otherwise allow hidden bytes between the two parts. In the fuzz run, every accepted input re-encoded to the same bytes. The inputs were 200,000 mutations of one valid encoding of a container mixing a `Uint16`, two lists, a `BitList` and a `Boolean`: one to three bytes changed, and a fifth of the inputs also truncated. 27,067 were accepted.
+The first-offset rule forbids any space between the fixed part and the first body, where hidden bytes could otherwise sit. In the fuzz run, every accepted input re-encoded to the same bytes. The inputs were 200,000 mutations of one valid encoding of a container mixing a `Uint16`, two lists, a `BitList` and a `Boolean`: one to three bytes changed, and a fifth of the inputs also truncated. 27,067 were accepted.
 
 Without a type, however, the bytes mean nothing. `0100020003000400` is `Vector[Uint16,4](1,2,3,4)`, `Vector[Uint8,8](1,0,2,0,3,0,4,0)` and `List[Uint16,4](1,2,3,4)`.
 
@@ -469,11 +469,31 @@ RLP and SSZ answer different questions, and Ethereum's blocks use both, one insi
 - **In Solidity**, reading a field cost 296 gas against 4,102, and committing cost 2,732 against 177.
 - **What is scheduled:** EIP-7688 for Glamsterdam, which requires the progressive types. SSZ transactions and receipts are in no fork, and EIP-7807 was declined for Hegotá.
 
+The diagram summarises what each encoding gives and what it costs on the measured block, and what the forks schedule; the numbers are those of the bullets above.
+
+```mermaid
+flowchart TD
+    B["One block, both encodings,<br/>one inside the other"]
+    B --> R["RLP, execution layer<br/>compact and untyped, schema in the clients"]
+    B --> S["SSZ, consensus layer<br/>typed and positional, 4-byte offsets"]
+    R --> RD["Strict decoder,<br/>integers need a typed check"]
+    S --> SD["Strict decoder,<br/>limits set the tree depth"]
+    R --> RC["Commitment over the bytes as one unit<br/>keccak256 in Solidity: 177 gas"]
+    S --> SC["hash_tree_root over the type<br/>about four times a flat hash first, 39 hashes per update<br/>2,732 gas in Solidity"]
+    R --> RR["Reading a field: 4,102 gas"]
+    S --> SR["Reading a field: 296 gas"]
+    S --> SZ["20 to 26% larger on one block,<br/>close to RLP after zlib"]
+    S --> G["Glamsterdam schedules EIP-7688<br/>and the progressive types"]
+    R --> N["SSZ transactions and receipts in no fork,<br/>EIP-7807 declined for Hegotá"]
+```
+
 ![Mindmap of SSZ versus RLP covering the RLP rules, the SSZ layout, hash_tree_root, the measurements on one mainnet block and the direction of travel]({{site.url_complet}}/assets/article/blockchain/ethereum/serialization/2026-11-04-ssz-vs-rlp-ethereum-serialization-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the encoding and merkleization terms the article uses for both formats.
 
 | Term | Definition |
 |------|------------|
@@ -502,6 +522,8 @@ RLP and SSZ answer different questions, and Ethereum's blocks use both, one insi
 
 #### RLP readers
 
+Each row is a check that an on-chain RLP reader must make, with what goes wrong without it.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Reject a single byte below `0x80` written with a prefix. | Two encodings of one value, so equal values can hash differently. |
@@ -513,6 +535,8 @@ RLP and SSZ answer different questions, and Ethereum's blocks use both, one insi
 | ☐ | Bound the list walk when the index comes from a caller. | Gas grows with position, which can be used to exhaust a call. |
 
 #### SSZ readers
+
+The same for an SSZ reader, whose rules follow from offsets, limits and the type.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -526,6 +550,8 @@ RLP and SSZ answer different questions, and Ethereum's blocks use both, one insi
 | ☐ | Tie a compared root to a known type or domain. | Different types can share bytes and a root. |
 
 ### Integration Notes
+
+Each row pairs a property of the two encodings with what a contract or tool that crosses the layers should do.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|

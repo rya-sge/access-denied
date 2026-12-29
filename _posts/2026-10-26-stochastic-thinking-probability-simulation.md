@@ -2,7 +2,7 @@
 layout: post
 title: "Stochastic Thinking - Probability, Simulation and the Birthday Problem (MIT 6.0002, Lecture 4)"
 date:   2026-10-26
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: programmation
@@ -369,11 +369,28 @@ Lecture 4 replaces the functional view of programs with a probabilistic one and 
 - **The birthday problem** has a closed form for two people sharing (0.506 at 23 people). Three people sharing (0.644 at 100) and non-uniform dates (0.749) are harder to derive by hand, while the simulation changes by one argument or one list.
 - **Pseudo-random generators** are deterministic sequences started from a seed. A fixed seed makes runs reproducible for debugging, several seeds guard against a lucky one, and the `random` module is not for security.
 
+The diagram summarises the two routes to a probability that the lecture compares: counting, when a formula is easy to derive, and simulation, whose answer is a sample probability drawn from a seeded generator.
+
+```mermaid
+flowchart TD
+    W["Predictive nondeterminism: model the world as random"] --> Q{"Is a closed form easy to derive?"}
+    Q -- "yes" --> C["Count equally likely outcomes: P(11111) = 1/7776"]
+    C --> R["Complement rule; multiplication only for independent events"]
+    R --> X["Patriots-Broncos: about 0.34 becomes nearly 1 without independence"]
+    C --> B2["Two sharing a birthday: 0.506 at N = 23"]
+    Q -- "no" --> S["Simulate: trials, a test per trial, a counter, a division"]
+    G["Seeded pseudo-random generator: reproducible, several seeds, not for security"] --> S
+    S --> E["Sample probability, not the actual one: 1,000 trials gave 0 for 0.0001286"]
+    S --> B3["Three sharing: 0.644 at N = 100; non-uniform dates: 0.749; one changed argument or list"]
+```
+
 ![Mindmap of MIT 6.0002 lecture 4 covering the determinism debate, stochastic processes, probability by counting, simulation, the birthday problem, pseudo-random numbers and simulation models]({{site.url_complet}}/assets/article/programmation/mit-6-0002/2026-10-26-stochastic-thinking-probability-simulation-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are the probability, simulation and random-number notions the lecture introduces.
 
 | Term | Definition |
 |------|------------|

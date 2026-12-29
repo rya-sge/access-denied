@@ -2,7 +2,7 @@
 layout: post
 title: "Bio's Voter Stake Registry - Vote-Escrow Governance on Solana with spl-governance"
 date:   2026-09-18
-last_modified_at: 2026-11-17
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solana defi
@@ -20,6 +20,18 @@ The VSR is not a token or a staking pool. It is an *add-in* to [spl-governance](
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows Solana accounts, SPL tokens and what a DAO vote is, and uses the following mechanisms without deriving them.
+
+- **Program-derived addresses (PDAs).** An address derived from a program id and a list of seeds, with no private key. Only the program that derived it can sign for it, by passing the same seeds; the VSR keeps its registrar, voters and records at PDAs and signs vault transfers with the voter's seeds. [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/) covers the account model.
+- **Cross-program invocation and the instructions sysvar.** A program can call another program within the same transaction (a CPI). The instructions sysvar lists the transaction's top-level instructions, so a program can compare the program id of the current top-level instruction with its own and detect that it was reached through another program. Bio's change sits on this check.
+- **spl-governance `TokenOwnerRecord`.** The per-member account a realm keeps for each governing mint, which also counts the member's outstanding votes. spl-governance refuses to release governing tokens while that count is not zero, and the VSR reuses the same check before a withdrawal.
+- **Slots.** The unit of time in which a Solana leader produces a block. A record whose expiry is the current slot is valid only for instructions executed in that slot.
+- **Anchor account discriminator.** Anchor prefixes every account it creates with eight bytes derived from the account type's name, and refuses to deserialise an account whose prefix does not match. Changing the type's name or the derivation therefore makes existing accounts unreadable. [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/) covers the framework.
+- **Zero-copy accounts and `Pod`.** A zero-copy account is read in place as a fixed-layout struct instead of being deserialised. The `bytemuck` crate allows this only for `Pod` types, for which every bit pattern is a valid value; `bool` is not one, since only 0 and 1 are valid.
+- **Upgrade authority.** A program deployed with the upgradeable loader keeps an upgrade authority, the only key allowed to replace its code at the same program id.
 
 ## What a voter-weight add-in is
 
@@ -184,18 +196,24 @@ The `Constant` kind is the closest analogue to `veBIO` with auto-renewal switche
 
 Bio's Solana governance program is a lightly modified Mango VSR, and reading it shows what "vote-escrow on spl-governance" consists of.
 
-- **Add-in, not token.** The program never calls spl-governance. It writes a `VoterWeightRecord` that expires after one slot, and the client refreshes it in the same transaction as `cast_vote`.
+- **A separate add-in program.** The program never calls spl-governance. It writes a `VoterWeightRecord` that expires after one slot, and the client refreshes it in the same transaction as `cast_vote`.
 - **Two-part weight.** Baseline factor times everything deposited, plus a lockup bonus on the locked part that scales with time remaining up to a saturation duration; both factors are per-mint, in $$10^{-9}$$ units, over up to four mints.
 - **Five lockup kinds** with a strictness order that `reset_lockup` and internal transfers can never decrease; `Constant` does not decay, `Daily` and `Monthly` release tokens while still counting a decaying bonus.
 - **Grants with clawback** let the realm authority lock tokens for contributors and reclaim the unvested part, and that path intentionally ignores active votes.
 - **One Bio change** to behaviour: `create_voter` accepts a CPI from the Squads V4 program, so a multisig can hold a locked position. Everything else in the fork is the port to Anchor 0.31 and Solana 2.2, with account layouts and the record discriminator preserved.
 - **Open question.** The source keeps upstream's program id, and the documentation does not name a realm, so the on-chain deployment is not verifiable from the repository alone.
 
+The diagram summarises the path from a deposit to a vote, with Bio's change at the entry and the clawback path beside it.
+
+![Bio VSR summary: a wallet or Squads V4 creates a Voter, deposit entries carry a lockup kind whose strictness never decreases, vote weight is written to a one-slot VoterWeightRecord that cast_vote reads]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-voter-stake-registry-vote-escrow-spl-governance-conclusion.png)
+
 ![Mindmap of Bio's voter-stake-registry covering the spl-governance add-in model, its accounts, the vote weight formula, the five lockup kinds, grants and clawback, and Bio's changes]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-voter-stake-registry-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the program's accounts and the spl-governance terms as this article uses them.
 
 | Term | Definition |
 |------|------------|
@@ -212,6 +230,8 @@ Bio's Solana governance program is a lightly modified Mango VSR, and reading it 
 
 ### Invariants
 
+Each row gives a property of the program, the code that enforces it and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A `VoterWeightRecord` used by `cast_vote` reflects the deposits at the vote's slot. | `voter_weight_expiry = Some(current_slot)` on every refresh; spl-governance rejects a stale expiry. | spl-governance's expiry check is relaxed, or a refresh path writes a non-current slot. |
@@ -225,6 +245,8 @@ Bio's Solana governance program is a lightly modified Mango VSR, and reading it 
 | Clawback returns exactly the still-locked amount and never vested tokens. | `amount_locked(now)` computed before the entry is reset to `None`. | Clawback is made to honour the active-vote check, letting a grantee block it. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of the program with what a client or a realm operator should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -285,6 +307,21 @@ The realm authority can at any time reclaim what is still locked, after which th
 **Q: How does this compare with the veBIO lock on Base?**
 
 Both grant time-weighted governance power for locking `BIO`, but `veBIO` weights only the locked amount, over at most two years, with a single linear decay and an optional auto-renewal. The VSR gives unlocked deposits a baseline weight, lets the realm tune the ratio of baseline to lockup bonus per mint, supports vesting schedules and permanent locks, and feeds on-chain votes in spl-governance directly rather than an off-chain points system.
+
+## Gaps
+
+The points below are left open by the repository and the documentation this article read, or rest on background rather than on a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The program address and upgrade authority of Bio's deployment are unknown; the source keeps upstream's `declare_id!`. | Every statement about the deployed program assumes it runs the analysed commit. | Look for a program id on Bio's [Solana Programs](https://docs.bio.xyz/bio/developers/dao-setup/solana-programs) page, then compare its upgrade authority and a verified build with commit `3dbc0ea` of [bio-xyz/voter-stake-registry](https://github.com/bio-xyz/voter-stake-registry/tree/3dbc0ead93f64795f613d2cf8c50a839b50b1040). |
+| The realm Bio uses and its `VotingMintConfig` values (baseline factor, maximum lockup factor, saturation, `digit_shift`) are not published. | Without them the weight of one locked `BIO` cannot be computed; the FAQ example uses illustrative values. | Read the registrar account of Bio's realm once its address is known. |
+| The trust placed in Squads V4 (its vault acts only on member-approved transactions) comes from the Squads design, not from a reading of its code. | The allowlist is only as narrow as the set of paths by which Squads can issue a CPI. | Review the execute paths of [Squads Protocol V4](https://github.com/Squads-Protocol/v4) that can invoke an arbitrary program. |
+| spl-governance's owner and expiry checks on the `VoterWeightRecord` are described from the add-in API, not from the `cast_vote` code. | The add-in's safety rests on spl-governance enforcing both checks. | Read the voter-weight resolution in [spl-governance](https://github.com/solana-labs/solana-program-library/tree/master/governance) at a pinned commit. |
+| No audit of Bio's fork is listed; the published Bio reports cover the launchpad and auction programs. | The port to Anchor 0.31, the `Pod` changes and the forced discriminator have no third-party review that the article could cite. | Check Bio's audit index for a later report, and whether upstream audits of [blockworks-foundation/voter-stake-registry](https://github.com/blockworks-foundation/voter-stake-registry) cover the fork point. |
+| The `veBIO` side of the comparison table comes from documentation, since its code is private. | The rows on decay, auto-renewal and grants for `veBIO` could differ from the deployed contract. | [Staking BIO](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/staking-and-vebio/staking-bio) is the only source; compare it with the contract once published. |
+| The comparison table and the FAQ place `veBIO` on Base. [Staking BIO](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/staking-and-vebio/staking-bio) (undated, accessed 2026-12-29) says staking is "initially" Base only, but [Basic Token Information](https://docs.bio.xyz/bio/introduction/bio-token/basic-token-information) (undated, accessed 2026-12-29) also lists `veBIO` on Ethereum Mainnet at `0xF91a12742Aa609d41513a137d3c36b749F56f40C`. | `veBIO` runs on both Ethereum and Base; the comparison holds for both deployments as long as they share the documented formula. | Compare the two deployments once their code is published. |
+| The prerequisites (PDAs, CPI and the instructions sysvar, `TokenOwnerRecord`, slots, the Anchor discriminator, `Pod`, upgrade authority) come from outside the analysed repository. The discriminator, `Pod` and `TokenOwnerRecord` points were checked on 2026-12-29 against Anchor's [Program Structure](https://www.anchor-lang.com/docs/basics/program-structure) page ("the first 8 bytes of the SHA256 hash of `account:<AccountName>`"), the [bytemuck `Pod` documentation](https://docs.rs/bytemuck/latest/bytemuck/trait.Pod.html) ("no `bool` or `char`") and spl-governance's [`token_owner_record.rs`](https://github.com/solana-labs/solana-program-library/blob/master/governance/program/src/state/token_owner_record.rs) (`assert_can_withdraw_governing_tokens` refuses while `unrelinquished_votes_count > 0`), all undated, accessed 2026-12-29. | They frame how the reader reads the account and toolchain sections. | The PDA, slot and upgrade-authority points against the Solana documentation (not linked here). |
 
 ## References
 

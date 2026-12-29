@@ -2,7 +2,7 @@
 layout: post
 title: "Hyperliquid HIPs in Practice - Risks, Failure Scenarios and Market Quality"
 date:   2026-10-26
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi
@@ -11,6 +11,7 @@ series: hyperliquid
 description: "What users lose when a HIP-1 to HIP-4 market fails on Hyperliquid, how to judge a market before trading it, and worked examples for each proposal."
 image: /assets/article/blockchain/hyperliquid/hyperliquid-hip-risks-market-quality.png
 isMath: false
+isMermaid: true
 ---
 
 Hyperliquid lets anyone list a spot token (HIP-1), seed it with automatic liquidity (HIP-2), run a perpetual exchange under a bond (HIP-3) or deploy outcome markets from validator-approved templates (HIP-4). How each mechanism works is covered in [The Hyperliquid Improvement Proposals - HIP-1 to HIP-4]({{site.url_complet}}/2026/09/02/hyperliquid-improvement-proposals-hip-1-to-hip-4/). This article covers what that article leaves to the reader: who loses money when a market built on a HIP goes wrong, how much of that loss any protection covers, and what to check before trading a market or depending on one.
@@ -228,6 +229,21 @@ The HIP design puts permission behind a price and conduct behind a vote. In prac
 - **Market quality is the deployer's quality.** Depth, oracle behaviour, leverage and settlement all come from one party, and every signal needed to judge that party is onchain.
 - **HIP-4 swaps liquidation risk for settlement risk.** A share cannot be liquidated, but its value is decided by whoever settles it, at a timestamp that can turn on seconds.
 
+The diagram follows a loss from the deployer's choices to the user. On the HIP-3 path a clamp slows the wrong price, on the HIP-4 path settlement replaces liquidation, and both end with the loss on the user; the dashed arrows show the punishment and the one discretionary refund, neither of which a user can count on.
+
+```mermaid
+flowchart TD
+    D["One deployer sets depth, oracle, leverage and settlement, all readable onchain"] --> H3["HIP-3: wrong oracle feed"]
+    D --> H4["HIP-4: share cannot be liquidated"]
+    H3 --> K["1% clamp per update slows the price, does not stop it"]
+    K --> Q["10x position liquidated in about 20 seconds"]
+    H4 --> S["Value decided by the settler, at a timestamp that turns on seconds"]
+    Q --> U["Loss stays with the user"]
+    S --> U
+    D -.-> B["Slashed stake is burned, not paid to users"]
+    J["JELLY: discretionary foundation refund, validator-operated market"] -.-> U
+```
+
 The [developer reference]({{site.url_complet}}/2026/10/26/hyperliquid-hip-developer-reference/) turns these points into deployment and integration checklists.
 
 ![Mindmap of Hyperliquid HIP risks covering the risk matrix, worked examples for each HIP, market-quality checks, validator discretion and per-proposal risks]({{site.url_complet}}/assets/article/blockchain/hyperliquid/hyperliquid-hip-risks-market-quality.png)
@@ -235,6 +251,8 @@ The [developer reference]({{site.url_complet}}/2026/10/26/hyperliquid-hip-develo
 ## Annex
 
 ### Key Terms
+
+The terms below are the market and risk notions the worked examples use.
 
 | Term | Definition |
 |------|------------|
@@ -247,6 +265,8 @@ The [developer reference]({{site.url_complet}}/2026/10/26/hyperliquid-hip-develo
 | **HIP-3\*** | A testnet-only HIP-3 variant with an allow-list and deployer-proxied user actions. |
 
 ### Integration Notes
+
+Each row turns a behaviour shown in the article into what a wallet, frontend or bot should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -300,15 +320,15 @@ The documentation leaves several points open that this article depends on:
 
 ### Hyperliquid documentation
 
-- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard) — genesis, auction, bridged assets
-- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity) — ladder parameters and update rule
-- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) — staking, settlement, oracle, slashing, cross margin, backstop liquidator
-- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — `setOracle` clamps and timing, fee changes, HIP-3\*
-- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) — mechanics, merged books, questions
-- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — templates, `semanticRestriction`, settlement
-- [Contract specifications, Recurring outcomes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications#recurring-outcomes) — the interpolation rule
-- [Info endpoint, Perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals) — `perpDexs`, `metaAndAssetCtxs`, `perpDexLimits`, `perpDexStatus`
-- [Info endpoint, Spot](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot) — `tokenDetails`, `spotDeployState`, `outcomeMeta`
+- [HIP-1: Native token standard](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-1-native-token-standard) — genesis, auction, bridged assets; undated, accessed 2026-10-26
+- [HIP-2: Hyperliquidity](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-2-hyperliquidity) — ladder parameters and update rule; undated, accessed 2026-10-26
+- [HIP-3: Builder-deployed perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-3-builder-deployed-perpetuals) — staking, settlement, oracle, slashing, cross margin, backstop liquidator; undated, accessed 2026-10-26
+- [HIP-3 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-3-deployer-actions) — `setOracle` clamps and timing, fee changes, HIP-3\*; undated, accessed 2026-10-26
+- [HIP-4: Outcome markets](https://hyperliquid.gitbook.io/hyperliquid-docs/hyperliquid-improvement-proposals-hips/hip-4-outcome-markets) — mechanics, merged books, questions; undated, accessed 2026-10-26
+- [HIP-4 deployer actions](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/hip-4-deployer-actions) — templates, `semanticRestriction`, settlement; undated, accessed 2026-10-26
+- [Contract specifications, Recurring outcomes](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications#recurring-outcomes) — the interpolation rule; undated, accessed 2026-10-26
+- [Info endpoint, Perpetuals](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/perpetuals) — `perpDexs`, `metaAndAssetCtxs`, `perpDexLimits`, `perpDexStatus`; undated, accessed 2026-10-26
+- [Info endpoint, Spot](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint/spot) — `tokenDetails`, `spotDeployState`, `outcomeMeta`; undated, accessed 2026-10-26
 
 ### SDK
 
@@ -323,4 +343,3 @@ The documentation leaves several points open that this article depends on:
 - [Pricing a Lending Position During an Incident - What the Oracle Reads, When, and Who Bears the Gap]({{site.url_complet}}/2026/10/11/oracle-kinds-pricing-lending-position-incident/)
 - [Traditional Futures vs. Perpetual Futures: A Technical Comparison]({{site.url_complet}}/2025/12/29/traditional-vs-perpetual-futures/)
 - [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
-- [Hyperliquid HIP-1 to HIP-4 in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/10/26/hyperliquid-hip-flashcards/)

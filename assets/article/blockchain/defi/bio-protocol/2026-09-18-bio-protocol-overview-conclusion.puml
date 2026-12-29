@@ -1,0 +1,54 @@
+@startuml
+title Bio Protocol in summary: tokens, launchpad, public contracts and audits
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam component {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor white
+  BorderColor #2E8B67
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+package "Tokens" as TK {
+  [BIO\n3.32 B deployed\nuncapped MINTER_ROLE] as bio
+  [veBIO\nlock up to 2 years\nlinear decay] as vebio
+  [BioXP\noff-chain, 14-day expiry] as xp
+}
+
+package "V2 launchpad (private code)" as LP {
+  [Ignition Sale\nUSDC goal met, or full refund\nmax 1 % of supply per wallet] as sale
+  [Liquidity Engine\n1 % swap fee, 70 % project / 30 % Bio] as le
+  [Limit sells at FDV milestones\nteam funding] as lsf
+  [Airdrop to veBIO\nsix-month unlock] as drop
+}
+
+package "Public DAO contracts (OpenZeppelin 4.x)" as PC {
+  [Token\none-way transfer gate] as tok
+  [TokenVesting\nvBIO, non-transferable ERC-20] as vest
+  [MerkleAirdrop\nclaims reset on root rotation] as air
+}
+
+bio --> vebio : lock
+vebio --> xp : earns daily
+xp --> sale : weights allocation\nwhen oversubscribed
+sale --> le : seeds the pool
+le --> lsf
+sale --> drop
+drop ..> vebio : pro rata
+
+note bottom of LP
+  Audits: both criticals of the
+  six reports are in the launchpad
+end note
+
+note bottom of PC
+  Audits: no high-severity finding
+end note
+@enduml

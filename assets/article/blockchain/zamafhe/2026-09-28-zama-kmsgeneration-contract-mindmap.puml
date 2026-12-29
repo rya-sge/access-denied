@@ -1,0 +1,47 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #F3EEFB
+    LineColor #7A5BB5
+  }
+  :depth(1) {
+    BackgroundColor #7A5BB5
+    FontColor white
+  }
+}
+</style>
+* KMSGeneration.sol
+** Role
+*** Records an off-chain ceremony
+*** Never touches key material
+*** Names the active key and CRS
+** Two-phase key generation
+*** Preprocessing, then keygen
+*** Preprocessing consensus emits KeygenRequest
+*** One ceremony at a time
+** Consensus checks
+*** Tally per EIP-712 digest
+*** One signature per signer
+*** Signer and tx sender: same node
+*** Threshold set per context
+** Contexts and request IDs
+*** Context and epoch pinned in extraData
+*** extraData hashed into every signed struct
+*** Type tag in the first byte of an ID
+left side
+** Publication
+*** ActivateKey: digests and storage URLs
+*** Public and evaluation keys are public
+** CRS generation
+*** Single phase
+*** maxBitLength inside the signed struct
+** Migration and abort
+*** Compressed key set, once, active key only
+*** Abort: done with no consensus digest
+** Taken on faith
+*** DKG correctness
+*** Threshold value
+*** Owner's aborts
+*** URLs actually served
+@endmindmap

@@ -2,7 +2,7 @@
 layout: post
 title: "Bio Protocol Overview - DeSci Launchpad, BIO Token Economy and Open-Source DAO Contracts"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ethereum
@@ -20,6 +20,18 @@ This article gives an overview of the protocol as it stands in 2026: the assets 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article assumes the reader knows ERC-20 tokens and smart contracts, and uses the following mechanisms without deriving them.
+
+- **Vote-escrow tokens.** Locking a token for a chosen period mints a non-transferable balance that grows with the amount and the lock time remaining, and falls as the lock runs down. Curve's veCRV introduced the model; `veBIO` follows it, and its Solana counterpart is covered in [Bio's Voter Stake Registry - Vote-Escrow Governance on Solana with spl-governance]({{site.url_complet}}/2026/09/18/bio-voter-stake-registry-vote-escrow-spl-governance/).
+- **Fully diluted valuation (FDV).** The token price multiplied by its total supply, circulating or not. The launchpad uses FDV thresholds as the milestones that release a project's funding.
+- **Concentrated liquidity as limit orders.** In an AMM with concentrated liquidity, a liquidity provider places tokens in a chosen price range. A position holding only the project token, placed above the current price, is sold for the other asset as the price rises through the range, so it behaves like a limit sell order. [Automated Market Makers (AMMs) - Overview]({{site.url_complet}}/2025/07/29/automated-market-makers-amm/) covers the pool designs.
+- **Merkle-proof claims.** The contract stores only the root of a Merkle tree built off-chain over the list of recipients; a claimant submits their leaf data and the sibling hashes, and the contract recomputes the root. The airdrop and the Merkle vesting contracts below both work this way; [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) covers the leaf formats and their pitfalls.
+- **Role-based access control in OpenZeppelin.** `AccessControl` grants named roles to addresses, and `DEFAULT_ADMIN_ROLE` manages the others. `AccessControlDefaultAdminRules` makes a change of that admin a two-step hand-over, begun by the current admin and accepted by the new one, with an optional delay.
+- **The OpenZeppelin 4.x transfer hook.** `_beforeTokenTransfer(from, to, amount)` runs before every mint, burn and transfer; a mint has `from == address(0)` and a burn has `to == address(0)`. Overriding it is how `Token.sol` gates transfers.
+- **Upgradeable proxies (UUPS) and initializers.** A proxy forwards calls to an implementation contract and keeps the state; in the UUPS pattern the upgrade function lives in the implementation. State is set by an `initialize` function instead of a constructor, and calling `_disableInitializers()` in the implementation's constructor stops anyone from initialising the implementation itself. [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) covers the patterns.
 
 ## What Bio Protocol funds
 
@@ -250,16 +262,22 @@ On Solana, one program is public: [bio-xyz/voter-stake-registry](https://github.
 Bio Protocol applies a conventional DeFi toolkit, a vote-escrow token, a points system, fixed-price sales that seed AMM pools and a swap tax, to a narrow purpose: funding biotech research and its AI tooling. Its governance layer is still transitioning from `BIO`/`vBIO` voting to `veBIO`.
 
 - **Assets.** BioDAOs, IP-Tokens and BioAgents are all launched through the same Ignition Sale and the same Liquidity Engine; what differs is who governs the resulting token and what it entitles the holder to.
-- **Tokens.** `BIO` has a fixed deployed supply that only a replacement contract could extend; `vBIO` is a vesting balance exposed as a non-transferable ERC-20; `veBIO` decays linearly over a lock of at most two years; BioXP is off-chain, expires in 14 days and decides allocation only when a sale is oversubscribed.
+- **Tokens.** `BIO` was deployed with 3.32 B tokens; its contract keeps an uncapped `MINTER_ROLE`, while the documentation says that issuing more would take a replacement contract; `vBIO` is a vesting balance exposed as a non-transferable ERC-20; `veBIO` decays linearly over a lock of at most two years; BioXP is off-chain, expires in 14 days and decides allocation only when a sale is oversubscribed.
 - **Launchpad.** A sale either meets its USDC goal or refunds everything; participants get liquid tokens capped at 1 % of supply each; `veBIO` holders get a six-month-unlocking airdrop; the team's funding arrives through FDV-triggered limit orders and a 1 % swap fee split 70/30 with the protocol.
 - **Contracts.** The public code is three small Foundry projects on OpenZeppelin 4.x with a shared multisig hand-over pattern. The vesting contract doubles as the `vBIO` governance token, and the airdrop contract resets its claim state on every root rotation.
 - **Audits.** Six reports, two criticals, both in the launchpad; the DAO building blocks have had no high-severity finding. The launchpad code itself is not public, so the audit scopes are the only place its contract surface is documented.
+
+The diagram summarises how a launch moves through the token layer, the private launchpad and the public contracts, with what the audits found in each part.
+
+![Bio Protocol summary: veBIO earns BioXP that weights Ignition Sales, sales seed a 1 % fee pool and airdrop to veBIO, and both audit criticals sit in the private launchpad]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-protocol-overview-conclusion.png)
 
 ![Mindmap of Bio Protocol covering launched assets, the BIO, vBIO, veBIO and BioXP tokens, the V2 launchpad mechanics, the open-source Token, Vesting and MerkleAirdrop contracts, and the audit history]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-18-bio-protocol-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol's own vocabulary as this article uses it.
 
 | Term | Definition |
 |------|------------|
@@ -276,6 +294,8 @@ Bio Protocol applies a conventional DeFi toolkit, a vote-escrow token, a points 
 
 ### Invariants
 
+Each row gives a property of the public contracts, the code that enforces it and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | `Token` transfers by ordinary holders are impossible until `enableTransfers()` is called, and possible forever after. | `_beforeTokenTransfer` check on `from`; `transfersEnabled` has no setter to `false`. | A future version adds a disable path or exempts additional senders. |
@@ -287,6 +307,8 @@ Bio Protocol applies a conventional DeFi toolkit, a vote-escrow token, a points 
 | Every vested amount is a whole number of slices of at most 60 seconds. | Bounds in `_createVestingSchedule` and the floor division in `_computeReleasableAmount`. | The slice bound is relaxed, reintroducing the rounding concern from Pashov M-02. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of the contracts with what an integrator should do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -339,6 +361,22 @@ The launchpad repositories `launchpad-evm` and `launchpad-agent-evm`, the Solana
 `Token` is deployed with transfers disabled, and the multisig holds `MINTER_ROLE` and `TRANSFER_ROLE`. It mints the supply and pushes tokens to the vesting and airdrop contracts; these transfers succeed because the sender is the multisig. Beneficiaries then claim schedules and accumulate `vBIO`-style balances.
 
 They cannot yet receive released tokens in a transferable form, since a release is a `safeTransfer` *from the vesting contract*, which is blocked unless the multisig has granted that contract `TRANSFER_ROLE`. Once the DAO calls `enableTransfers()`, releases and airdrop claims go through, and the switch cannot be reversed.
+
+## Gaps
+
+The points below are left open by the sources this article read, or rest on background and inference rather than on a cited source.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The V2 launchpad, the `veBIO` staking contract and the `AgentToken` tax logic are private, so their behaviour is known only from documentation and audit scopes. | Every launchpad mechanic in this article (allocation formula, 1 % fee split, limit-sell unlock, airdrop burn) is the documented intent, not verified code. | Check whether the code promised in the [Audits](https://docs.bio.xyz/bio/developers/audits) page has been published under [bio-xyz](https://github.com/bio-xyz), and compare it with the [FYEO July 2025 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FuYIpl4lmoMs2hOgnrj18%2FLaunchpad%20v2%20Contracts%20(FYEO).pdf?alt=media&token=a30d98e2-2b1b-4b00-bca0-d29692d9bd9b). |
+| The deployed `BIO` contract keeps an uncapped `MINTER_ROLE`, yet the documentation says more supply would need a replacement contract. | If an address still holds `MINTER_ROLE`, the supply is extendable without any new deployment. | Read the role members of `MINTER_ROLE` on the [BIO token contract](https://etherscan.io/address/0xcb1592591996765Ec0eFc1f92599A19767ee5ffA#code) (it inherits `AccessControlEnumerable`). |
+| The article states six-year vesting for team and investors. [Basic Token Information](https://docs.bio.xyz/bio/introduction/bio-token/basic-token-information) (undated, accessed 2026-12-29) says "6 year vesting schedules of core team and investors" in its prose, but its own allocation table gives Investors "1yr cliff - 4yr vest", and Core Contributors and Advisors "1yr cliff - 6yr vest". | Per the table, the six-year figure holds for the team and advisors only; investors finish two years earlier, as the tokenomics article of this series states. | Ask Bio which of the two statements on that page is current, or read the investor schedules held by the [vBIO master contract](https://etherscan.io/address/0x0d2ADB4Af57cdac02d553e7601456739857D2eF4#code). |
+| `veBIO` staking is described as "initially available only on Base". [Staking BIO](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/staking-and-vebio/staking-bio) (undated, accessed 2026-12-29) does say "Initially, `veBIO` staking will only be available on the Base network", but [Basic Token Information](https://docs.bio.xyz/bio/introduction/bio-token/basic-token-information) (undated, accessed 2026-12-29) also lists "veBio on Ethereum Mainnet" at `0xF91a12742Aa609d41513a137d3c36b749F56f40C`, and the tokenomics article of this series measured 59.7 M `BIO` locked there on 2026-09-18. | The sentence describes the launch state: staking is open on Ethereum as well as Base. | Read the `BIO` balance of the [Ethereum veBIO contract](https://etherscan.io/address/0xF91a12742Aa609d41513a137d3c36b749F56f40C). |
+| BioXP balances and the front-end exclusion of direct contract commitments live off-chain. | The oversubscription formula cannot be checked against on-chain data, and its enforcement depends on the platform's back end. | The [Launcher](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/launcher) page is the only source; no contract or API for BioXP is cited. |
+| The match between the FYEO scope (`AgentFactory`, `AgentToken`, `AgentVeToken`) and Virtuals Protocol's contracts rests on contract names only. | A shared name does not prove shared code or shared weaknesses. | Compare the functions listed in the [FYEO July 2025 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FuYIpl4lmoMs2hOgnrj18%2FLaunchpad%20v2%20Contracts%20(FYEO).pdf?alt=media&token=a30d98e2-2b1b-4b00-bca0-d29692d9bd9b) with Virtuals' published contracts. |
+| The DEX and pool type the Liquidity Engine uses are not named, and the limit-sell ladder is read as concentrated liquidity from the [Liquidity Engine](https://docs.bio.xyz/bio/introduction/bio-protocol-v2/liquidity-engine) page alone. | Fee handling, range placement and the two-week hold rule depend on the pool implementation. | Look for the pool addresses of a launched project and the DEX they belong to. |
+| Each BioDAO token's hand-over to its multisig is only begun by the deploy script. | Until the multisig accepts, the deployer EOA stays default admin of that token. | Call `defaultAdmin()` and `pendingDefaultAdmin()` on a deployed BioDAO token built from [bio-xyz/token-contracts](https://github.com/bio-xyz/token-contracts). |
+| The prerequisites (veCRV as origin of vote-escrow, concentrated liquidity behaving as a limit order, `AccessControlDefaultAdminRules`, the 4.x transfer hook, UUPS initializers) come from outside Bio's sources. They were checked on 2026-12-29 against the [OpenZeppelin Contracts v4.9.6 source](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/v4.9.6/contracts) (release of 2024-02-29), Curve's [VotingEscrow.vy](https://github.com/curvefi/curve-dao-contracts/blob/master/contracts/VotingEscrow.vy) (undated) and Uniswap's [Range Orders](https://github.com/Uniswap/docs/blob/d49ac3efc2ed8c8291aaf0e0194fd9c5b3c5d55a/content/get-started/concepts/liquidity-providers/range-orders.mdx) documentation source (commit of 2026-11-18), all accessed 2026-12-29. | They frame how the reader understands the body; that veCRV was the first vote-escrow design is the usual attribution, not a sourced fact. | The [OpenZeppelin 4.x access-control documentation](https://docs.openzeppelin.com/contracts/4.x/api/access#AccessControlDefaultAdminRules) for the two-step admin hand-over. |
 
 ## References
 

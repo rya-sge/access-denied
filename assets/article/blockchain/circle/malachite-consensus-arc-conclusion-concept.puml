@@ -1,0 +1,54 @@
+@startuml
+title Malachite on Arc: each design choice, what it gives and what it costs
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam rectangle {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+  RoundCorner 8
+}
+skinparam ArrowColor #2E8B67
+left to right direction
+
+rectangle "**Choice**" as H1 #2E8B67;text:white
+rectangle "**Gives**" as H2 #2E8B67;text:white
+rectangle "**Costs**" as H3 #2E8B67;text:white
+
+rectangle "Tendermint rounds in Malachite,\ndriving Reth through the Engine API" as C1
+rectangle "A decided block is final:\nhead = safe = finalized, no reorg" as G1
+rectangle "More than one third offline\nhalts the chain" as K1 #FFF4E0
+
+rectangle "Timeouts and 500 ms target\nblock time in ProtocolConfig" as C2
+rectangle "Read at the decided height,\napplied from the next one" as G2
+rectangle "One controller account\ncan change them" as K2 #FFF4E0
+
+rectangle "Round-robin proposer,\nnot weighted by voting power" as C3
+rectangle "Equal turns while every\nvalidator has equal power" as G3
+rectangle "Stake-weighted proposers need\na new ProposerSelector" as K3 #FFF4E0
+
+rectangle "Validator set read at H-1\nfrom the registry contract" as C4
+rectangle "A change takes effect at H+1,\none height sooner than CometBFT" as G4
+rectangle "The one-third bound is checked\nonly by an operator script" as K4 #FFF4E0
+
+rectangle "Double votes and double proposals\nstored as evidence" as C5
+rectangle "Served over HTTP at\n/misbehavior-evidence" as G5
+rectangle "No slashing: the owner\ncan only remove an operator" as K5 #FFF4E0
+
+H1 -[hidden]-> H2
+H2 -[hidden]-> H3
+C1 --> G1
+G1 --> K1
+C2 --> G2
+G2 --> K2
+C3 --> G3
+G3 --> K3
+C4 --> G4
+G4 --> K4
+C5 --> G5
+G5 --> K5
+H1 -[hidden]right- C1
+C1 -[hidden]right- C2
+C2 -[hidden]right- C3
+C3 -[hidden]right- C4
+C4 -[hidden]right- C5
+@enduml

@@ -2,7 +2,7 @@
 layout: post
 title: "Three Launchpad Bugs from the Bio Protocol EVM Audits - Units, Donations and Partial Claims"
 date:   2026-09-22
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum security
@@ -15,13 +15,26 @@ isMath: false
 
 [Bio Protocol](https://www.bio.xyz/) is a decentralised-science launchpad: contributors commit a token, the protocol decides who receives how much of a new project token, and the result is handed to a vesting contract. Its EVM launchpad went through three generations between 2024 and 2025, and each was reviewed before deployment: the `FairAuctionVesting` Genesis swap by Pashov Audit Group in June 2024, the `Curation` and `LaunchFactory` pledging contracts by Pashov Audit Group in March 2025, and the V2 Launchpad Agent contracts by FYEO in July 2025. The launchpad source itself is private, so these reports are the only public description of how the code works and where it went wrong.
 
-This article takes three findings from those reports and explains each one from the code up: what the contract was trying to do, the exact line that broke it, how the failure plays out for a user or an attacker, and the fix. The three were chosen because they belong to three different classes of launchpad bug, each of which recurs in other protocols: a **unit mismatch at the seam between two contracts**, a **balance equality check that a one-wei donation defeats**, and a **"safe" partial transfer that quietly destroys a user's claim**. A companion article covers the Solana programs.
+This article takes three findings from those reports and explains each one from the code up: what the contract was trying to do, the exact line that broke it, how the failure plays out for a user or an attacker, and the fix. The three were chosen because they belong to three different classes of launchpad bug, each of which recurs in other protocols: a **unit mismatch in a value one contract passes to another**, a **balance equality check that a one-wei donation defeats**, and a **"safe" partial transfer that quietly destroys a user's claim**. A companion article, [Three Launchpad Bugs from the Bio Protocol Solana Audits - Stranded Supply, Refund Races and Dust Denial of Service]({{site.url_complet}}/2026/09/22/bio-launchpad-solana-audit-findings/), does the same for the Solana programs.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
 
+## What you need to know first
+
+The three findings rest on a few Solidity and audit-report conventions that the body uses without deriving them.
+
+- **Vesting schedules.** A vesting contract releases a beneficiary's tokens over time: nothing before the cliff, then an amount that grows with the time elapsed since the start, released in slices, until the duration has passed. In Bio's `TokenVesting`, `_start` is a Unix timestamp while `_cliff` and `_duration` are lengths in seconds, the distinction Finding 1 turns on.
+- **Push-funded vesting.** `TokenVesting` does not pull tokens from its caller. The sale transfers them first, and `createVestingSchedule` only checks that the contract's uncommitted balance covers the new schedule, which is why Findings 1 and 3 both happen at this hand-off.
+- **Role-gated functions.** OpenZeppelin's `AccessControl` limits a function to accounts that hold a named role, here `onlyRole(VESTING_CREATOR_ROLE)` on `createVestingSchedule`. A sale contract has to be granted that role before its claims can create schedules.
+- **Anyone can raise a contract's `balanceOf`.** An ERC-20 transfer to a contract address does not call the receiving contract, so the contract cannot refuse tokens sent to it. Finding 2 rests on that property.
+- **Upgradeable contracts and initializers.** Behind a proxy, the implementation's constructor never runs for the proxy's storage, so set-up moves to an `initialize` function that has to call each parent's initializer. The implementation itself is locked with `_disableInitializers()` so that nobody can initialise it directly; [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/) covers the pattern.
+- **Severity in the reports.** Pashov Audit Group rates each finding's impact and likelihood as High, Medium or Low and reads the severity from a matrix: High impact with High likelihood gives Critical, with Medium likelihood High, with Low likelihood Medium. Its identifiers carry the severity letter (C-01, H-02, M-01). FYEO weighs impact, ease of exploitation and probability of attack.
+
 ## The three reports
+
+The table lists the three reports in date order, with the scope and result of each and the status of the findings this article takes from it.
 
 | Report | Date | Scope | Result | Status of the three findings |
 |--------|------|-------|--------|------------------------------|
@@ -86,7 +99,7 @@ That does not make the bug harmless. A reverting `claim()` means **nobody can cl
 
 The fix is to compute a duration: `vestingDuration - vestingStart`, or to store a duration and derive the end timestamp for the comparison. The general lesson is that **every parameter crossing a contract boundary needs its unit checked at the call site**, not only its type. `uint256` carries no unit, and a value that is a timestamp in one contract and a duration in another compiles without a warning.
 
-The same seam produced FYEO's V2 informational finding a few months later: the `VestingSchedule` struct field named `cliff` is documented as a duration but stored as `start + cliff`, a timestamp. Tests would have caught C-01 in a minute, which suggests the claim path had no test that asserted the schedule's end date.
+The same seam produced FYEO's V2 informational finding a few months later: the `VestingSchedule` struct field named `cliff` is documented as a duration but stored as `start + cliff`, a timestamp. A single test asserting the schedule's end date would have caught C-01, the timestamp passed as a duration, which suggests the claim path had no such test.
 
 ## Finding 2: a one-wei donation bricks finalisation (Curation H-02, High)
 
@@ -192,7 +205,7 @@ The recommendation was to delete `_safeClaimTransfer` and use a plain `safeTrans
 
 Four others are short enough to summarise:
 
-- **Cap bypass through a counter that never decrements (Curation H-01, High).** `_whitelistPledge` increased `whitelistPledges[user]` but `_unpledge` never decreased it. A whitelisted user who pledged and unpledged 10 tokens twice had `whitelistPledges == 20` with nothing pledged, and the public phase then allowed them `maxTotalPledgePerAddress + 20`. The sibling M-02 is the same drift on the global `totalPledgedForWhitelist`. Every counter used in a cap check needs a reverse path.
+- **Cap bypass through a counter that never decrements (Curation H-01, High).** `_whitelistPledge` increased `whitelistPledges[user]` but `_unpledge` never decreased it. A whitelisted user who pledged and unpledged 10 tokens twice had `whitelistPledges == 20` with nothing pledged, and the public phase then allowed them `maxTotalPledgePerAddress + 20`. The sibling finding M-02, a whitelist total that unpledging never reduces, is the same drift on the global `totalPledgedForWhitelist`. Every counter used in a cap check needs a reverse path.
 - **Wrong denominator after unpledging (Curation M-01, Medium).** `claim()` computed `amount * bioDaoTokenToDistribute / bioTarget`, but users could still unpledge after success, so `totalPledged` fell below `bioTarget`, each claimer received less than their share and the remainder was stranded. The fix divides by the final `totalPledged`.
 - **An admin sweep with no scope (FYEO V2-15, Informational).** `withdrawLeftAssetsAfterFinalized(to, token, amount)` lets an admin withdraw any ERC-20 up to the full balance as soon as a launch ends, including participants' deposits and unclaimed launch tokens. FYEO left it as an open recommendation to "make sure this can not be abused by a malicious admin".
 - **Upgradeable hygiene (FYEO V2-01, 03, 06, 11).** Missing `_disableInitializers()` in the `VeBIO` and `Launch` implementations, an `initialize` that called only `__Pausable_init()` while inheriting non-upgradeable `AccessControl`, and a `ReentrancyGuard` never initialised under a proxy. These are the standard UUPS mistakes and were remediated.
@@ -201,17 +214,23 @@ Four others are short enough to summarise:
 
 Three findings, three classes of launchpad failure, all at points where one contract hands value or state to another:
 
-- **Units at the seam.** `Curation.claim()` passed a timestamp where `TokenVesting` expected seconds. Solidity's `uint256` does not carry a unit; the call site has to.
+- **Units across a contract call.** `Curation.claim()` passed a timestamp where `TokenVesting` expected seconds. Solidity's `uint256` does not carry a unit; the call site has to.
 - **Equality on `balanceOf`.** `updateFundraiser()` required the live balance to equal an expected amount, and one donated wei made the launch unfinalisable forever. Compare with `>=`, or account internally.
 - **Clamped transfers.** `_safeClaimTransfer` turned an underfunded sale into a silent loss: `hasClaimed` set, zero paid, a vesting schedule recorded for tokens that never arrived. Claims must pay in full or revert.
 
 All three were resolved before deployment, which is the point of a pre-launch review. The launchpad code is not public, so the reports remain the reference for anyone integrating with or reasoning about these contracts.
+
+The diagram summarises the three hand-offs: what each contract did wrong, how it fails, and the fix.
+
+![Summary diagram: from one contract handing value or state to another, three branches; a timestamp passed where TokenVesting expects seconds locks pledgers' tokens for decades or makes every claim revert, fixed by checking units at the call site; an equality on balanceOf lets one donated wei block finalisation, fixed by comparing with greater-or-equal or internal accounting; a clamped claim transfer sets hasClaimed and records a schedule while paying zero, fixed by paying in full or reverting]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-22-bio-launchpad-evm-findings-conclusion.png)
 
 ![Mindmap of the three EVM findings: the timestamp-as-duration critical, the one-wei donation denial of service, the partial-claim medium, other findings from the same reports, and the three audits they come from]({{site.url_complet}}/assets/article/blockchain/defi/bio-protocol/2026-09-22-bio-launchpad-evm-findings-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the contract names and the bug classes the three findings use.
 
 | Term | Definition |
 |------|------------|
@@ -232,6 +251,8 @@ Derived from the three findings and their siblings, for any contract that sells 
 
 #### Cross-contract hand-off
 
+These checks cover the call in which a sale passes tokens and schedule parameters to the vesting contract.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Every argument passed to another contract is checked for unit as well as type: seconds vs timestamp, absolute vs relative, basis points vs percent. | A timestamp used as a duration locks tokens for decades, or reverts every claim (Curation C-01). |
@@ -241,6 +262,8 @@ Derived from the three findings and their siblings, for any contract that sells 
 
 #### Balance and accounting
 
+These checks cover the balances and counters a sale reads to decide caps, shares and finalisation.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | No check compares `balanceOf(address(this))` for equality with an expected amount; use `>=` or internal accounting. | One wei of donation makes finalisation revert forever (Curation H-02). |
@@ -249,6 +272,8 @@ Derived from the three findings and their siblings, for any contract that sells 
 | ☐ | Unsold or residual tokens have a defined recipient and a computed amount, not "whatever is left". | Admin sweeps participants' funds or unclaimed tokens (FYEO V2-15, FairAuction L-01). |
 
 #### Claims and admin actions
+
+These checks cover the claim path, the admin's withdrawal powers and the contracts' initialisation.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -287,6 +312,19 @@ Keep internal accounting of what the contract has received and what it owes, and
 
 No. `TokenVesting`, `Token` and `MerkleAirdrop` are public; the sale contracts that call them, `FairAuctionVesting`, `Curation`, `LaunchFactory` and the V2 `Launch` and `AgentFactory` family, are private, and the audit reports are the only public source for their code. The one contract the findings touch that is public, `TokenVesting`, behaved as designed; the bugs were in how the callers used it.
 
+## Gaps
+
+The points below are not settled by the three reports and the vesting repository, and are worth checking before relying on the article.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The launchpad contracts are private, so every code excerpt comes from the reports, and "resolved" is the reports' status, not a check of deployed code. | A fix described in a report can differ from what was deployed, or have been changed since. | Compare the fix commits named in the [Pashov 2024 report](https://499247139-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FXm1EkQX20KCOrH0s1e3Y%2FBio-security-review.pdf?alt=media&token=5e15e865-c639-491a-95e8-9a46715e280e) and the [Pashov 2025 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FW7mPQHDWHGApxw1jl6CO%2FBio-security-review_2025-03-12.pdf?alt=media&token=e715feb0-d7f7-4297-b0da-f68fc4686dc9) with the verified source of the deployed contracts; the article gives no deployed addresses. |
+| Finding 1 concludes that the call most likely reverts, from the 7-day to 50-year bound in `TokenVesting` at commit `b6bb5a8`; neither the actual `vestingDuration` value nor the vesting contract `Curation` was wired to is given. | If the deployed vesting contract lacked the bound, or the timestamp were smaller, the schedule would have been created instead of reverting. | The C-01 section of the [Pashov 2025 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FW7mPQHDWHGApxw1jl6CO%2FBio-security-review_2025-03-12.pdf?alt=media&token=e715feb0-d7f7-4297-b0da-f68fc4686dc9) and the bounds in `src/TokenVesting.sol` of [bio-xyz/vesting-contracts at the analyzed commit](https://github.com/bio-xyz/vesting-contracts/tree/b6bb5a8252259e6679a0e737c72d53d795530397), against the vesting contract deployed for `Curation`. |
+| "A single test asserting the schedule's end date would have caught C-01 [...], which suggests the claim path had no such test" is the article's inference; the report does not describe the test suite. | It reads as a fact about Bio's tests. | The test section, if any, of the [Pashov 2025 report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FW7mPQHDWHGApxw1jl6CO%2FBio-security-review_2025-03-12.pdf?alt=media&token=e715feb0-d7f7-4297-b0da-f68fc4686dc9); the repository is private. |
+| Finding 3's step "as long as earlier claims' tokens are sitting in the pool the schedule is accepted" is derived from the `getWithdrawableAmount()` precondition, not quoted from the report. | The exact sequence under which the over-commitment happens depends on the order of claims and the admin withdrawal. | The M-01 section of the [Pashov 2024 report](https://499247139-files.gitbook.io/~/files/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FXm1EkQX20KCOrH0s1e3Y%2FBio-security-review.pdf?alt=media&token=5e15e865-c639-491a-95e8-9a46715e280e) and `_createVestingSchedule` in `src/TokenVesting.sol` of [bio-xyz/vesting-contracts at the analyzed commit](https://github.com/bio-xyz/vesting-contracts/tree/b6bb5a8252259e6679a0e737c72d53d795530397). |
+| FYEO V2-15 (the unscoped admin sweep) was an open recommendation at report time, and the "remediated" status of the upgradeable-initialisation findings V2-01, 03, 06 and 11 is taken from the report's remediation commit `b24d9d4`. | A reader may assume the sweep was later restricted; nothing in the article says so. | The finding statuses in the [FYEO Launchpad Agent EVM report](https://files.gitbook.com/v0/b/gitbook-x-prod.appspot.com/o/spaces%2F3ba2jNU6BPQUl4RXgHor%2Fuploads%2FuYIpl4lmoMs2hOgnrj18%2FLaunchpad%20v2%20Contracts%20(FYEO).pdf?alt=media&token=a30d98e2-2b1b-4b00-bca0-d29692d9bd9b) and any later Bio audit listed in the [audits index](https://docs.bio.xyz/bio/developers/audits). |
+| The prerequisites on `AccessControl` roles, ERC-20 transfers not calling the recipient, and proxy initializers are not taken from the cited sources. They were checked on 2026-12-29 against the [OpenZeppelin Contracts v4.9.6 source](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/v4.9.6/contracts) (release of 2024-02-29, accessed 2026-12-29): `ERC20._transfer` makes no call to the recipient, and `Initializable._disableInitializers()` locks the implementation. | They hold for plain ERC-20 tokens; a token with transfer hooks, such as ERC-777 or ERC-1363's `transferAndCall`, does call the recipient. | The [ERC-20 standard](https://eips.ethereum.org/EIPS/eip-20) (2015-11-19, accessed 2026-12-29). |
+
 ## References
 
 ### Audit reports
@@ -305,3 +343,4 @@ No. `TokenVesting`, `Token` and `MerkleAirdrop` are public; the sale contracts t
 
 - [Cyfrin First Fight 42 - Snowman Merkle Airdrop]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-42-snowman-merkle-aidrop/)
 - [Cross-Chain Bridge Hacks - What Went Wrong and What Was Learned]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
+- [Programming proxy contracts with OpenZeppelin \| Summary]({{site.url_complet}}/2022/10/31/proxy-contract-summary/)

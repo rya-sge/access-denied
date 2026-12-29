@@ -2,7 +2,7 @@
 layout: post
 title: "How LayerZero V2 Works - Endpoint, DVNs, Executors, OFT and the Kelp DAO Lesson"
 date:   2026-11-16
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain security defi
@@ -368,11 +368,38 @@ LayerZero V2 keeps its core small and immutable and moves every security decisio
 - **The OFT** moves amounts in 6 shared decimals; its adapter variant holds all backing in one contract.
 - **The Kelp DAO incident** shows a 1-of-1 DVN stack failing through its data sources, not its code. The main risk of a LayerZero integration is its configuration: the DVN set, the delegate key and the defaults it still inherits.
 
+The diagram summarises how these claims connect: the endpoint enforces a per-application configuration, the owners' defaults fill what the application leaves unset, and the Kelp DAO incident shows where that configuration fails.
+
+```mermaid
+flowchart TB
+    EP["EndpointV2: immutable, holds nonces, payload hashes and the library registry"]
+    DEF["Defaults from two owners: endpoint owner for libraries, each library owner for DVN and executor configs"]
+    CFG["Security stack per OApp and pathway, set by the delegate: receive library, UlnConfig, executor"]
+    MSG["Message: sent on the source, attested by DVNs, committed and executed by anyone"]
+    EXE["Executor delivers but cannot forge"]
+    NON["Nonces: out-of-order execution but no gaps, skip, clear, nilify and burn for stuck messages"]
+    OFT["OFT: 6 shared decimals, the adapter holds all backing in one contract"]
+    KELP["Kelp DAO: a 1-of-1 DVN stack failed through its data sources, not its code"]
+    RISK["Main risk: the configuration, meaning the DVN set, the delegate key and inherited defaults"]
+    EP -->|"enforces"| CFG
+    DEF -->|"fill unset fields, field by field"| CFG
+    CFG --> MSG
+    MSG --> EXE
+    MSG --> NON
+    MSG --> OFT
+    CFG --> KELP
+    OFT -->|"one forged message drains the adapter"| KELP
+    KELP --> RISK
+    DEF -->|"LayerZero guidance: pin everything"| RISK
+```
+
 ![Mindmap of LayerZero V2 covering EndpointV2, the per-OApp security stack, the message lifecycle, nonces and recovery, options and fees, defaults, OApp and OFT, lzRead and the Kelp DAO incident]({{site.url_complet}}/assets/article/blockchain/defi/cross-chain-bridge/2026-11-16-layerzero-v2-architecture-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the LayerZero V2 vocabulary the article uses, from identifiers and roles to the message libraries, nonces, options and token variants.
 
 | Term | Definition |
 |------|------------|
@@ -403,6 +430,8 @@ LayerZero V2 keeps its core small and immutable and moves every security decisio
 
 ### Invariants
 
+Each row states a property the LayerZero V2 contracts maintain, the code that enforces it, and the condition under which it fails.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | A message executes at most once. | `_clearPayload` deletes the payload hash before calling the OApp. | The hash were deleted after the external call, opening reentrancy. |
@@ -413,6 +442,8 @@ LayerZero V2 keeps its core small and immutable and moves every security decisio
 | OFT supply on all other chains equals the adapter's balance. | Lock on debit, unlock on credit, one adapter per mesh. | A forged message is verified, or a second adapter is deployed. |
 
 ### Integration Notes
+
+The table lists the behaviours an OApp or OFT integrator is most likely to get wrong, each with the action the body recommends.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -466,6 +497,8 @@ LayerZero is infrastructure: the risks below fall on an application that integra
 - None found that is specific to the messaging layer.
 
 #### Summary
+
+The table condenses the categories above: each risk, its origin, what the design does about it and what is left to the integrator.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|
@@ -569,7 +602,7 @@ The protocol description comes from the pinned EVM sources and the incident post
 
 - Code4rena, [LayerZero Endpoint V2 - Sui Findings & Analysis Report](https://code4rena.com/reports/2025-09-layerzero-endpoint-v2-sui), 2025-11-05
 - [LayerZero-Labs/Audits](https://github.com/LayerZero-Labs/Audits), audit collection (not read)
-- LayerZero Labs, [Endpoint V2 - EVM audit folder](https://github.com/LayerZero-Labs/Audits/tree/main/audits/Endpoint%20V2%20-%20EVM/EndpointV2) (December 2023 Endpoint V2 and MessageLib reports), listed 2026-11-25
+- LayerZero Labs, [Endpoint V2 - EVM audit folder, December 2023 Endpoint V2 and MessageLib reports](https://github.com/LayerZero-Labs/Audits/tree/main/audits/Endpoint%20V2%20-%20EVM/EndpointV2) — undated, accessed 2026-11-25
 
 ### Timeline sources
 
@@ -587,4 +620,3 @@ The protocol description comes from the pinned EVM sources and the incident post
 - [Chainlink CCIP — from DONs to Cross-Chain Verifiers]({{site.url_complet}}/2026/11/16/chainlink-ccip-architecture/)
 - [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
 - [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)
-- [Across Protocol - How an Intent Bridge Settles Through UMA]({{site.url_complet}}/2026/11/23/across-protocol-intent-bridge/)

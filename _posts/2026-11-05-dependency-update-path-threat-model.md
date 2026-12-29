@@ -2,7 +2,7 @@
 layout: post
 title: "A Threat Model of the Dependency Update Path: What Dependabot Protects and What It Exposes"
 date:   2026-11-05
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -251,11 +251,28 @@ An update bot delivers third-party code on a schedule, under a trusted name. Its
 - **Auto-merge removes the last check.** It should be narrow, use the pull request author and stop on maintainer, script or attestation changes.
 - **Review still matters.** No control here replaces reading a bump to an important dependency, and volume works against that.
 
+The diagram summarises which control answers each threat in the Conclusion, and where review is left as the last check.
+
+```mermaid
+flowchart LR
+    T1["Short-lived malicious release"] --> C1["Cooldown"]
+    C1 -.->|"fails against"| T2["Patient backdoor"]
+    T4["Tag moved, version unchanged"] --> C4["SHA pinning"]
+    T5["Actor confusion in a workflow"] --> C5["Author check, fixed on every branch"]
+    T3["Dependency code in CI"] --> C3["Reduced rights, worth what Dependabot secrets hold"]
+    T6["Forged commit or confused merge"] --> C6["The bot's name is not authentication"]
+    T2 --> R["Review of the bump"]
+    C6 --> R
+    AM["Auto-merge: narrow, author check, stops on warnings"] -.->|"removes"| R
+```
+
 ![Mindmap of the dependency update path threat model covering trust boundaries, threats, public incidents, controls and auto-merge rules]({{site.url_complet}}/assets/article/outil-securite/dependabot/2026-11-05-dependency-update-path-threat-model-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The terms below are used in the article with the meaning given here.
 
 | Term | Definition |
 |------|------------|
@@ -281,14 +298,18 @@ The rows below apply to a repository that uses automated dependency updates.
 
 #### Configuration
 
+These rows cover the settings in `dependabot.yml` and the repository that decide what an update can bring in.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The cooldown stays enabled for version updates. | A short-lived malicious release is proposed within minutes. |
 | ☐ | GitHub Actions are pinned to full commit SHAs. | A moved tag changes the code with no pull request. |
 | ☐ | Lockfiles are committed. | The version under review is not the version installed. |
-| ☐ | Grouped updates keep risky packages separate. | One approval covers a change nobody read. |
+| ☐ | Grouped updates keep risky packages separate. | A single approval merges a risky package along with routine ones. |
 
 #### CI
+
+These rows limit what new dependency code can reach when the pull request's checks run.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -298,6 +319,8 @@ The rows below apply to a repository that uses automated dependency updates.
 | ☐ | Untrusted values such as branch names are passed through environment variables. | A crafted value causes command injection. |
 
 #### Merging
+
+These rows cover the decision to merge, where most of the threats turn into incidents.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -310,6 +333,8 @@ The rows below apply to a repository that uses automated dependency updates.
 | ☐ | Security updates receive review despite their urgency. | "Security fix" is treated as "safe". |
 
 #### Trust
+
+These rows cover the names, tokens and text that the path asks people to trust.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -389,7 +414,7 @@ The points below remain open.
 - Carlin Cherry, [The case for a cooldown](https://github.blog/security/supply-chain-security/the-case-for-a-cooldown-why-dependabot-now-waits-before-issuing-version-updates/), 2026-07-23
 - [Dependabot version updates introduce default package cooldown](https://github.blog/changelog/2026-07-14-dependabot-version-updates-introduce-default-package-cooldown/), 2026-07-14
 - [Changes to GitHub Dependabot pull request comment commands](https://github.blog/changelog/2026-01-27-changes-to-github-dependabot-pull-request-comment-commands/), 2026-01-27
-- [Troubleshooting Dependabot on GitHub Actions](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions), read 2026-11-05
+- [Troubleshooting Dependabot on GitHub Actions](https://docs.github.com/en/code-security/dependabot/troubleshooting-dependabot/troubleshooting-dependabot-on-github-actions) — undated, accessed 2026-11-05
 
 ### Methods
 
@@ -401,3 +426,6 @@ The points below remain open.
 
 - [Crypto Hacks of 2026 So Far - January to September, from Truebit to Bitget]({{site.url_complet}}/2026/10/07/crypto-hacks-2026-year-to-date/)
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
+- [Jenkins Security - Threat Model, Permissions, Groovy, Credentials and Nine Years of Advisories]({{site.url_complet}}/2026/11/17/jenkins-security/)
+- [Cross-Chain Bridge Threat Model - Assets, Trust Boundaries, STRIDE and Threat Register]({{site.url_complet}}/2026/07/31/cross-chain-bridge-threat-model/)
+- [Microsoft qlib - Architecture, Alpha Research Workflow, Backtesting and Security Review]({{site.url_complet}}/2026/11/18/microsoft-qlib-quant-research-platform/)

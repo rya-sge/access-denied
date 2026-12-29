@@ -2,7 +2,7 @@
 layout: post
 title: "How GitHub Dependabot Works: From an Update Job to a Pull Request"
 date:   2026-11-05
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security
@@ -226,7 +226,7 @@ end
 
 Finding the target then differs from a version update in four ways:
 
-- **It picks the lowest version, not the highest.** The patched release is the smallest change that closes the advisory.
+- **It picks the lowest version.** A version update takes the highest; here the patched release is the smallest change that closes the advisory.
 - **It removes vulnerable versions** by testing each candidate against every advisory with `filter_vulnerable_versions`, then drops every version not above the current one with `filter_lower_versions`.
 - **It skips the cooldown.** The operation builds its checker without one. The code does not say why, and the likely reason is that delaying a fix costs more than proposing a recent release.
 - **It does not apply the shared pre-release filter.** That line is commented out in `fetch_lowest_security_fix_version`, although an ecosystem can still filter on its own, as Go does. In the shared finder, a pre-release that is the lowest non-vulnerable version can therefore become the target. Which ecosystems use this path without a filter of their own was not checked.
@@ -438,11 +438,42 @@ Dependabot is a job system. A private service decides what to do, and an open-so
 - **The update path matches versions.** It does not use govulncheck, and it does not check that vulnerable code is called. GitHub's reachability analysis is a separate preview that adds a verdict to alerts, for JavaScript and TypeScript.
 - **The trust boundary sits around the updater.** It has no direct internet route and no registry credentials, and it asks for a pull request rather than creating one.
 
+The diagram summarises the path of one job: what the private service supplies, how the updater picks a target for each kind of update, and where the trust boundary sits.
+
+```mermaid
+flowchart LR
+    ALERTS["Dependabot alerts: detection only"]
+    API["Private Dependabot API"]
+    ADV["Reviewed advisories, while only 3 of 362,041 unreviewed ones name an ecosystem"]
+    subgraph box["Updater: no direct internet route, no registry credentials"]
+        UP["Open-source updater, 34 ecosystem gems"]
+        T{"Kind of update"}
+        V["Version update: highest version after filters, 3-day default cooldown"]
+        S["Security update: lowest non-vulnerable version, no cooldown"]
+        M["Version range comparison, no check that vulnerable code is called"]
+    end
+    PROXY["Credential proxy adds registry credentials"]
+    PR["Pull request created outside the updater"]
+    ADV -.->|"copied into the job"| API
+    ALERTS -.->|"an alert starts a security update"| API
+    API -->|"job definition"| UP
+    UP --> T
+    T -->|"version"| V
+    T -->|"security"| S
+    S --> M
+    UP -->|"all outbound traffic"| PROXY
+    V -->|"create_pull_request request"| API
+    M -->|"create_pull_request request"| API
+    API --> PR
+```
+
 ![Mindmap of GitHub Dependabot covering its three features, public and private components, the update job, version and security targets, advisories and trust boundaries]({{site.url_complet}}/assets/article/outil-securite/dependabot/2026-11-05-how-github-dependabot-works-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses for Dependabot's components and for the data an update job carries.
 
 | Term | Definition |
 |------|------------|
@@ -467,6 +498,8 @@ Dependabot is a job system. A private service decides what to do, and an open-so
 
 ### Invariants
 
+The table lists the properties the update path keeps, the code that enforces each one, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | The updater has no direct route to the internet. | `Internal: true` on the network it joins, in `NewNetworks` | The updater is attached to a network with outbound access. |
@@ -477,6 +510,8 @@ Dependabot is a job system. A private service decides what to do, and an open-so
 | A refresh rebuilds the change rather than editing the branch. | The separate refresh operations | An operation reuses old file contents. |
 
 ### Integration Notes
+
+The table lists behaviours of the updater that surprise integrators, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -572,11 +607,11 @@ The points below were not settled by the code and documentation read for this ar
 
 ### GitHub documentation
 
-- [About Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts), read 2026-11-05
-- [About Dependabot security updates](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates), read 2026-11-05
-- [About Dependabot version updates](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/about-dependabot-version-updates), read 2026-11-05
-- [About reachability analysis for Dependabot alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-reachability-analysis-for-dependabot-alerts), public preview, read 2026-11-05
-- [About the GitHub Advisory Database](https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database), read 2026-11-05
+- [About Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) — undated, accessed 2026-11-05
+- [About Dependabot security updates](https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates) — undated, accessed 2026-11-05
+- [About Dependabot version updates](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/about-dependabot-version-updates) — undated, accessed 2026-11-05
+- [About reachability analysis for Dependabot alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-reachability-analysis-for-dependabot-alerts), public preview — undated, accessed 2026-11-05
+- [About the GitHub Advisory Database](https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database) — undated, accessed 2026-11-05
 - [GitHub Advisory Database](https://github.com/advisories)
 
 ### Vulnerability tools and formats

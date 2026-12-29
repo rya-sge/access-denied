@@ -2,7 +2,7 @@
 layout: post
 title: "Who Absorbs the Loss? Tranched Stablecoins Compared - infiniFi, f(x) Protocol and Liquity"
 date:   2026-11-16
-last_modified_at: 2026-11-24
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain defi ethereum
@@ -63,7 +63,7 @@ The loss order of V1 is therefore: the borrower's collateral, then the stability
 
 ### Liquity V2
 
-[How Liquity V2 Works - BOLD, User-Set Interest Rates, Redemption Routing and Branch Shutdown]({{site.url_complet}}/2026/10/22/liquity-v2-bold-user-set-interest-rates/) covers BOLD in full; three changes to the waterfall matter here.
+[How Liquity V2 Works - BOLD, User-Set Interest Rates, Redemption Routing and Branch Shutdown]({{site.url_complet}}/2026/10/22/liquity-v2-bold-user-set-interest-rates/) covers BOLD in full; four changes to the waterfall matter here.
 
 - **One pool per collateral branch.** WETH, wstETH and rETH each have their own stability pool, and redistribution only reaches troves of the same branch.
 - **A capped penalty.** Both liquidation paths seize at most a fixed multiple of the debt, and any collateral above it goes to `CollSurplusPool`, where the borrower can claim it. In V1, by contrast, the whole collateral was seized in Normal Mode.
@@ -132,7 +132,7 @@ FixedPriceOracle(oracle).setPrice(newPrice);
 Each tier has its own rule:
 
 - **The safety buffer is all or nothing.** It is iUSD held by `YieldSharingV3`, refilled first out of profits up to `safetyBufferSize`. It absorbs a loss only if it covers the whole of it; a larger loss skips it, and the buffer's iUSD then takes only the last-tier repricing like any other iUSD.
-- **Lockers are hit pro rata, not by multiplier.** The loss is split between the unwinding positions and the duration buckets in proportion to their iUSD balances. The reward multiplier of a longer bucket earns it more yield but does not change its share of a loss. A loss larger than 99.9999 % of the locked balance wipes every locker and pauses the `LockingController`.
+- **Lockers are hit pro rata by balance.** The loss is split between the unwinding positions and the duration buckets in proportion to their iUSD balances. The reward multiplier of a longer bucket earns it more yield but does not change its share of a loss. A loss larger than 99.9999 % of the locked balance wipes every locker and pauses the `LockingController`.
 - **siUSD loses principal.** The vault burns iUSD from its principal, which lowers the share price for every staker. One part of the stakers' money is outside the vault at that moment: the profit share still waiting in the escrow. `accrue()` first moves the part already vested into the vault; the iUSD still vesting is not part of the vault's balance, so it escapes this tier and takes only the last-tier repricing. That iUSD belongs to the stakers: it reaches the vault over the following hours, so whoever holds siUSD then receives it without the siUSD tier's write-down. The worked example below puts numbers on it.
 - **iUSD is repriced last.** Whatever is left lowers the iUSD price written in its `FixedPriceOracle`, by `price × (supply − loss) / supply`. Every holder is hit, including iUSD waiting in the redemption queue, which stays in `totalSupply` until it is funded.
 
@@ -285,6 +285,8 @@ flowchart TD
 
 ## The three designs side by side
 
+The table compares the three designs row by row, from the event that creates a loss to how the junior value is marked.
+
 | | Liquity (V1, V2) | infiniFi | f(x) Protocol |
 |---|---|---|---|
 | What creates a loss | a trove liquidated with collateral worth less than its debt | a fall in the farms' reported `assets()` | a tick whose collateral falls below its debt and bonus |
@@ -314,11 +316,42 @@ The three designs place the same economic loss in different hands: Liquity in a 
 - **fxBASE and fxSAVE** do not hold liquidated collateral; their depositors are exposed to the fxUSD Curve EMA, the USDC price and lent USDC, with a cooldown or an instant fee to leave.
 - **The main risks** are the self-reported farm marks and the keeper schedule in infiniFi, the admin-set zone thresholds and the Curve EMA mark of fxUSD in f(x), and liquidations below 100 % or a branch shutdown in Liquity.
 
+The diagram summarises the order in which each design charges a loss, from the first tier on the left of each chain to the last; the two dashed boxes are side exposures, infiniFi's pending-loss window and fxBASE's own risks.
+
+```mermaid
+flowchart LR
+    LOSS["Collateral or farm value falls"]
+    subgraph LQ["Liquity"]
+        L1["Stability pool: gains above 100% ICR, loses below"] --> L2["Redistribution to other troves"]
+        L2 --> L3["V2: shut-down branch can leave bad debt"]
+    end
+    subgraph IF["infiniFi"]
+        I0["Safety buffer, only if it covers the whole loss"] --> I1["Lockers, pro rata"]
+        I1 --> I2["siUSD principal, vesting rewards spared"]
+        I2 --> I3["iUSD price, every holder"]
+        IP["Pending until role-gated accrue: exits blocked, entries open"]
+    end
+    subgraph FX["f(x) Protocol"]
+        F1["Rebalance zone: tick deleveraged"] --> F2["Liquidation bonus, topped up by the reserve"]
+        F2 --> F3["Unpaid debt to the same pool via debtIndex"]
+        FB["fxBASE and fxSAVE: no collateral, exposed to fxUSD EMA and USDC"]
+    end
+    LOSS --> L1
+    LOSS --> I0
+    LOSS --> F1
+    IP -.-> I0
+    FB -.-> F2
+    style IP stroke-dasharray: 5 5
+    style FB stroke-dasharray: 5 5
+```
+
 ![Mindmap of loss absorption in tranched stablecoins covering the Liquity stability pool baseline, infiniFi's buffer, liUSD, siUSD and iUSD repricing with pending loss, and f(x)'s rebalance, reserve, debtIndex and fxBASE]({{site.url_complet}}/assets/article/blockchain/defi/tranched-stablecoins/2026-11-16-tranched-stablecoins-loss-waterfall-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms of the three protocols the article uses, Liquity's first, then infiniFi's and f(x)'s.
 
 | Term | Definition |
 |------|------------|
@@ -352,6 +385,8 @@ The three designs place the same economic loss in different hands: Liquity in a 
 
 ### Invariants
 
+Each row states a property of the loss path that the code keeps, what enforces it, and what would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | infiniFi lockers are charged before siUSD, and siUSD before the iUSD price. | The sequence in `YieldSharingV3._handleNegativeYield`. | A new YieldSharing version reorders the tiers or governance replaces the contract. |
@@ -362,6 +397,8 @@ The three designs place the same economic loss in different hands: Liquity in a 
 | Liquity V1 stability pool deposits cannot leave while a trove is under 110 %. | The withdrawal check in `StabilityPool`. | A fork removes the check, letting depositors avoid pending liquidations. |
 
 ### Integration Notes
+
+The rows list behaviours of the junior tokens and stability pools that differ from what an integrator would assume, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -423,6 +460,8 @@ The three protocols disclose risks in their code and READMEs rather than in a de
 None found specific to the loss design.
 
 #### Summary
+
+The table gathers the risks above, with what each design does about them and what is left to the holders.
 
 | Risk | Where it comes from | What the design does about it | What remains |
 |---|---|---|---|
@@ -517,7 +556,6 @@ The points below were not settled by the sources read for this article.
 - [How Pendle V2 Works - SY, PT and YT, the Rate AMM, Oracles and PT as Collateral]({{site.url_complet}}/2026/11/16/pendle-v2-pt-yt-amm/)
 - [Risk of Ethena's USDe and sUSDe - Backing Venues, Depeg Priors and a Leveraged PT Position]({{site.url_complet}}/2026/10/11/ethena-usde-risk-backing-venues-leveraged-positions/)
 - [How Morpho Blue Works - Isolated Lending Markets, Shares, Liquidations and Bad Debt]({{site.url_complet}}/2026/10/10/morpho-blue-lending-markets/)
-- [How Frankencoin Works - an Oracle-Free Swiss Franc Stablecoin with Veto Governance and Challenge Auctions]({{site.url_complet}}/2026/11/23/frankencoin-oracle-free-stablecoin/)
 
 ### Tooling
 

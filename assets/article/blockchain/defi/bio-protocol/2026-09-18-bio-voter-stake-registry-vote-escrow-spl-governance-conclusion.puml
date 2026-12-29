@@ -1,0 +1,47 @@
+@startuml
+title Bio's Voter Stake Registry in summary: from a deposit to a vote
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam defaultTextAlignment center
+skinparam component {
+  BackgroundColor #EAF6F0
+  BorderColor #2E8B67
+}
+skinparam package {
+  BackgroundColor white
+  BorderColor #2E8B67
+}
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #2E8B67
+}
+
+[Wallet, or Squads V4 by CPI\n(Bio's one behavioural change)] as caller
+[Realm authority] as ra
+
+package "Voter Stake Registry (add-in)" as VSR {
+  [create_voter\nany other CPI caller rejected] as cv
+  [Deposit entry with a lockup kind\nNone < Daily < Monthly < Cliff = Constant\nstrictness never decreases] as dep
+  [Vote weight\nbaseline x deposited\n+ bonus x locked x time left, up to saturation\nper-mint factors, up to 4 mints] as w
+  [VoterWeightRecord\nexpires after one slot] as vwr
+  [Grant with clawback\nunvested part reclaimed,\nactive votes ignored] as gc
+}
+
+package "spl-governance" as GOV {
+  [cast_vote\nsame transaction as the refresh] as vote
+}
+
+caller --> cv
+cv --> dep
+dep --> w
+w --> vwr : refresh writes
+vwr --> vote : read, never called
+ra --> gc
+gc --> dep : locked entry
+
+note bottom of VSR
+  Source keeps upstream's program id:
+  the on-chain deployment is not
+  verifiable from the repository alone
+end note
+@enduml

@@ -2,6 +2,7 @@
 layout: post
 title: "kg, a Local Search Index for Hundreds of Repositories: SQLite FTS5, Ranking and Evaluation"
 date:   2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: ai programmation
@@ -375,6 +376,8 @@ A smaller finding remains open: a rebuild killed with `SIGKILL` leaves its tempo
 
 ## Design choices and their trade-offs
 
+Each row of the table names a choice, the alternative it was weighed against, the reason it was kept and what it costs.
+
 | Choice | Alternative | Why this one | What it costs |
 |---|---|---|---|
 | SQLite FTS5 in one file | A search server (Elasticsearch, Meilisearch) | No service to run, Python's standard library, a file that can be deleted and rebuilt | One writer at a time; no distributed search |
@@ -439,11 +442,32 @@ The evaluation and the verification left these points open, ordered roughly by h
 - **Stack traps found by verification.** A contentless FTS5 table keeps deleted rows in its BM25 statistics, so rankings drift until a fresh rebuild. An `immutable` read-only connection is unsafe beside a writer, and readers must create no side files.
 - **Assumptions.** The questions are mostly about exact identifiers and named concepts, the repositories are on disk, and the index is rebuilt when the drift ratio says so.
 
+The diagram summarises how the design choices lead to the measured result, and which trap and which assumption each one brings. Solid arrows lead to a result, dashed arrows to a cost or a condition.
+
+```mermaid
+flowchart TB
+    q["Where, inside a known project, is the answer?"]
+    q --> fts["Contentless SQLite FTS5 index of file chunks"]
+    q --> cat["File categories as ranking weights and filters"]
+    q --> inc["Incremental updates keyed on git commits and content hashes"]
+    q --> cli["Command-line tool with explained, line-anchored results"]
+    fts --> res["Held-out: top 5 for 18 of 20 questions, against 4 for ripgrep"]
+    cat --> res
+    cli --> res
+    res --> mrr["MRR 0.783 against 0.110, p95 131 ms against 3.4 s"]
+    fts -.-> drift["Deleted rows stay in BM25 statistics: rankings drift"]
+    drift -.-> rebuild["Rebuild when the drift ratio says so"]
+    inc -.-> lock["immutable reader unsafe beside a writer: rollback journal, no side files"]
+    res -.-> scope["Holds for exact identifiers and named concepts, repositories on disk"]
+```
+
 ![Mindmap of kg covering the problem, the corpus rules, the SQLite FTS5 index, search and ranking, the evaluation against ripgrep, the verification findings and the next improvements]({{site.url_complet}}/assets/article/programmation/kg/2026-11-25-kg-local-search-index-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the search, SQLite and evaluation terms the article uses.
 
 | Term | Definition |
 |------|------------|
@@ -464,6 +488,8 @@ The evaluation and the verification left these points open, ordered roughly by h
 
 ### Invariants
 
+The table lists the properties the tool keeps at all times, the mechanism that keeps each one, and the change that would break it.
+
 | Invariant | Enforced by | Breaks if |
 |-----------|-------------|-----------|
 | Only `kg index` writes the database. | Every read command opens it through a read-only connection with no pragma and no migration. | A command reaches the read-write entry point to read. |
@@ -474,6 +500,8 @@ The evaluation and the verification left these points open, ordered roughly by h
 | An exact resource id wins over a basename alias. | The resolver tries the exact id first. | Alias matching runs before the exact match. |
 
 ### Integration Notes
+
+The table lists the behaviours a script or an agent calling `kg` may not expect, with what to do about each.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|

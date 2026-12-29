@@ -2,7 +2,7 @@
 layout: post
 title: "Gates on Aztec — What a Private Function Costs, Where the Cost Hides, and Seven Measured Ways to Lower It"
 date:   2026-09-18
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum ZKP aztec
@@ -21,6 +21,17 @@ Gate optimisation therefore follows different rules from gas optimisation. The b
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
 [TOC]
+
+## What you need to know first
+
+The article uses the following mechanisms from zero-knowledge proofs and from Aztec's design without deriving them.
+
+- **Arithmetic circuits and zero-knowledge proofs.** A zero-knowledge proof shows that a computation was done correctly without revealing its private inputs. The computation is first compiled into an arithmetic circuit over a finite field, a fixed list of constraints, and the work of producing the proof grows with that list; the [zk-SNARK overview]({{site.url_complet}}/2025/07/29/zk-snark-overview/) covers the construction.
+- **Private and public functions, notes and nullifiers.** Aztec runs private functions on the user's device and public functions on the sequencer. Private state is a set of encrypted notes: a balance is the sum of the holder's notes, and spending one publishes a nullifier. The [hub article on Aztec's execution model]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/) explains both.
+- **Recursive proofs.** A recursive proof verifies an earlier proof inside a new circuit. Aztec's private kernel circuits use this to fold the proof of each function call into one proof for the transaction, which is where the per-call overhead below comes from; [the Halo article]({{site.url_complet}}/2026/06/19/halo-recursive-proofs/) covers proof recursion.
+- **Merkle membership proofs.** A Merkle tree commits to many leaves with one root, and a path of sibling hashes proves that a leaf is in it. A private function that reads a public value, or proves that a note or a nullifier existed at a past block, proves such a path inside its own circuit, which is why a "tree read" has a gate price. An ordinary note read is different: the function emits a read request, and the kernel's reset circuit checks it against the note hash tree.
+- **`DelayedPublicMutable`.** A public value that a private function may read, because every change to it takes effect only after a delay, so a proof made against a past block stays valid until the change lands. [A separate article]({{site.url_complet}}/2026/09/14/aztec-delayed-public-mutable-pause-privacy-delay/) covers it; here it matters for what one read costs.
+- **Loop-invariant code motion.** A compiler optimisation that moves a computation whose result does not change across iterations out of the loop, so it runs once. Case 2 applies it by hand.
 
 ## The cost model
 
@@ -154,7 +165,7 @@ The screening of a transfer reads five `DelayedPublicMutable` values in private:
 
 The lesson is not to drop them. Reads are the cost of a *feature*, and a design that reads the same slot in two places (case 1) or reads per iteration what is constant per call (case 2) pays for the feature twice.
 
-### 6. Packing is a storage saving, not always a gate saving
+### 6. Packing saves storage slots, and only sometimes gates
 
 Storage on Aztec is field elements, and a struct's default encoding spends one field per member. A `CreditEventsStruct { bool, bool, string }` took three slots; a hand-written `Packable` put the two flags into one field as bits and brought it to two. Fewer slots means fewer public storage operations and, for notes, fewer inputs to the note hash. But packing and unpacking is bit arithmetic inside a circuit, and bit arithmetic is the expensive kind:
 
@@ -190,11 +201,17 @@ A private function's gate count is the proving work the user's device does, and 
 - **Some refactors are free and some optimisations are not.** Library functions inline exactly like internal helpers; asserts on constants vanish; storage packing saves slots and only sometimes gates.
 - **Measure with `aztec profile gates`**, before and after, with the tests green on both sides.
 
+The diagram summarises these claims: what a gate costs the user, the four places the cost comes from or does not, and the measurement that settles each case.
+
+![Summary of gate costs on Aztec: kernel overhead per call, circuits paid at their bound, costly side effects and free refactors, each checked with aztec profile gates]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-18-aztec-gate-count-optimization-private-functions-conclusion.png)
+
 ![Mindmap of gate optimisation on Aztec covering the cost model (worst-case circuits, kernel overhead, operation costs, tools), the seven measured cases and the general lessons]({{site.url_complet}}/assets/article/blockchain/aztec/2026-09-18-aztec-gates-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the cost model and the seven cases rely on, with the gate figures the body gives for each.
 
 | Term | Definition |
 |------|------------|
@@ -264,6 +281,23 @@ Whether the cheaper common case is worth the dearer fragmented one depends on ho
 When the sender is the party who wants the message received and nobody else relies on its content: a note a user creates for itself, a self-send, a message whose only reader is the sender's own future wallet state.
 
 Unconstrained delivery skips the in-circuit encryption and saves about 20,000 gates, but the circuit then proves nothing about the ciphertext, so the sender's software could post one that decrypts to something else. A receipt, an audit copy, a payment to a third party: anything a recipient acts on must be constrained.
+
+## Gaps
+
+The points below are left open by the measurements and the documentation this article relies on, or rest on background and inference it brings in without a specific citation.
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| The proving times in the introduction ("tens of seconds on a laptop", "a quarter faster" at 120,000 gates) are not backed by a measurement; the reviews measured gates, not seconds. | They are the article's translation of gates into what the user experiences. | Time `aztec-wallet profile` or `.profile()` runs on a named device, as described in [Profiling Transactions](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/how_to_profile_transactions). |
+| The kernel figures (about 290,000 gates of fixed overhead, about 101,000 per extra private call, the 427,000 worked example) are quoted from the documentation and were not measured for this token. In the documentation, 290,000 is `init` + `reset` + `tail`, and "each additional private function call" means every call after the account entrypoint, the user's own contract function included. A one-function transaction is therefore 14,000 + 22,000 (entrypoint) + 290,000 + 101,000 = 427,000. The Conclusion and the Integration Notes row read correctly only with that meaning of "extra". | The claim that a nested call outweighs most function-level savings rests on them, and a reader who counts the contract function as the first call underestimates the total by about 123,000 gates. | [Writing Efficient Contracts](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/writing_efficient_contracts) and [Private Kernel Circuit, "Performance Impact"](https://docs.aztec.network/developers/docs/foundational-topics/advanced/circuits/private_kernel#performance-impact) (undated, accessed 2026-12-29); compare with an `aztec-wallet profile` run of one transfer at the pinned version. |
+| The explanation of case 1 (a second read of one slot shares the membership proof and the delay logic with the first) is an inference from the 1,920-gate figure, not read from a flamegraph. | It is the reason given for not adding read prices linearly. | Run `aztec profile flamegraph` on `burn` with one and with two reads, and compare the read subtrees. |
+| The batch caps (two for `transfer_batch`, four for `mint_batch`) were found by trial against the test suite, and the article does not name the limit that binds them. At v5.2.0 a call may emit at most 16 note hashes, 16 nullifiers and 16 private logs, and make at most 16 note-hash read requests and 16 key-validation requests. The token's own comment models the transfer cap as two key-validation requests per constrained delivery, and records that as a model, not a measurement. | A protocol release that changes those limits moves the caps silently. | [`constants.nr`, aztec-packages tag v5.2.0](https://github.com/AztecProtocol/aztec-packages/blob/v5.2.0/noir-projects/noir-protocol-circuits/crates/types/src/constants.nr) (2026-08-17, accessed 2026-12-29) and `MAX_TRANSFER_ADDR_PER_CALL` in [the token at the reviewed commit](https://github.com/CMTA/private-CMTAT-aztec/blob/08c9c0f8470cabe55e3ed68ea73ce4967e6cd7be/contracts/cmtat-aztec/src/main.nr) (accessed 2026-12-29); rerun the suite at cap plus one. |
+| The case 3 table leaves out 11 and 12 notes. The token repository's v0.4.0 code-quality review, which the file says was produced with Claude Code and for which no human review is claimed, fills the gap: 11 or 12 notes still fit the fixed budget of 16 (161,493 gates, since 12 notes is the measured ceiling of one call), and the budget-2 scheme needs two recursive calls for them. The "3 to 10" row is one recursive call because 2 + 8 = 10. | A reader cannot tell from the table where the second recursive call starts. | The trade-off table in [`doc/audits/tools/v0.4.0/CLAUDE_ANALYSIS.md`](https://github.com/CMTA/private-CMTAT-aztec/blob/08c9c0f8470cabe55e3ed68ea73ce4967e6cd7be/doc/audits/tools/v0.4.0/CLAUDE_ANALYSIS.md) at the reviewed commit (accessed 2026-12-29), finding K-7; its figures are the tool's, not re-measured here. |
+| **Correction, verified at the reviewed token commit:** case 4 says a mint recipient costs one constrained delivery, and the FAQ says one or two. Each mint recipient costs two: `mint_to_private` and `mint_batch` deliver the recipient's note constrained and the `Transfer` event to the issuer constrained, plus an offchain copy to the issuer. The FAQ is right that a transfer recipient costs four, change note included, because `transfer_batch` debits the sender once per recipient. | The delivery count is the article's explanation of the batch caps. | `mint_to_private`, `mint_batch` and `transfer_batch` in [`contracts/cmtat-aztec/src/main.nr`](https://github.com/CMTA/private-CMTAT-aztec/blob/08c9c0f8470cabe55e3ed68ea73ce4967e6cd7be/contracts/cmtat-aztec/src/main.nr) and `credit_private` in [`lib/src/modules/tokenModule.nr`](https://github.com/CMTA/private-CMTAT-aztec/blob/08c9c0f8470cabe55e3ed68ea73ce4967e6cd7be/lib/src/modules/tokenModule.nr) (accessed 2026-12-29). |
+| The case 3 trade-off depends on how many notes holders usually spend, which nobody measured. | If balances are often spread over three or more notes, the budget-2 scheme costs more than the fixed budget of 16. | Collect the note count per debit from a test network or a pilot deployment of [CMTA/private-CMTAT-aztec](https://github.com/CMTA/private-CMTAT-aztec). |
+| The gate effect of packing on a struct read in a private function (case 6) was not measured; only the public-side variant was. | Packing a private-side struct could cost more gates than the field it saves. | Profile a private function that reads a packed and an unpacked struct, using the hand-written `Packable` from [Data Packing and Serialization](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/data_packing). |
+| Every figure comes from aztec-nr v5.2.0 and the reviewed token commit; gate counts change with the framework and the proving backend. | A reader on a later release may see different numbers and different caps. | Rerun `aztec profile gates` on the [aztec-nr](https://github.com/AztecProtocol/aztec-nr) release the reader targets. |
+| The prerequisites (arithmetic circuits, notes and nullifiers, recursive proofs, Merkle membership proofs, `DelayedPublicMutable`, loop-invariant code motion) are general background, not drawn from the cited pages. | They frame how the reader understands the cost model. | Check them against the site's linked articles and [Writing Efficient Contracts](https://docs.aztec.network/developers/docs/aztec-nr/framework-description/advanced/writing_efficient_contracts). |
 
 ## References
 

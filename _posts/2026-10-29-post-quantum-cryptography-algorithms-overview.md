@@ -2,7 +2,7 @@
 layout: post
 title: "Post-Quantum Cryptography in 2026 — The Algorithms, What They Do and Who Deploys Them"
 date:   2026-10-29
-last_modified_at: 2026-11-05
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -93,6 +93,8 @@ The stateful hash-based schemes of SP 800-208, and the [Winternitz one-time sign
 
 ### Sizes compared
 
+The table puts the classical algorithms next to their post-quantum replacements, in bytes, so the cost of each switch can be read across a row.
+
 | Scheme | Category | Public key (bytes) | Signature or ciphertext (bytes) |
 |--------|---------:|-------------------:|--------------------------------:|
 | X25519 (classical) | n/a | 32 | 32 (key share) |
@@ -173,11 +175,32 @@ Post-quantum cryptography is standardised and deployed for key exchange, and sti
 - **Signatures lag** because they are 10 to 270 times larger than Ed25519 (from Falcon-512 to SLH-DSA-128f). Cloud services (AWS KMS, Windows CNG) offer ML-DSA keys, but no browser-trusted certificate is post-quantum, and Merkle Tree Certificates are being tested to reduce the size cost.
 - **The threat estimates keep falling**: under one million noisy qubits for RSA-2048 (2025) and under 500,000 physical qubits for 256-bit elliptic curves (Google, March 2026).
 
+The diagram summarises how the two halves of the transition differ: key exchange has moved to hybrid ML-KEM, while signatures are held back by their size.
+
+```mermaid
+flowchart TD
+    Q["Shor's algorithm breaks RSA and elliptic curves"]
+    Q --> KE["Key exchange, exposed to harvest now, decrypt later"]
+    Q --> SIG["Signatures and certificates"]
+    KE --> MLKEM["ML-KEM, FIPS 203, final since August 2024"]
+    MLKEM --> HYB["Hybrid X25519MLKEM768, RFC 10024"]
+    HYB --> DEP["Default in Chrome, Apple systems, OpenSSL 3.5 and OpenSSH 10"]
+    KE --> MSG["Signal and iMessage: initial agreement and ratchet"]
+    KE -.-> HQC["HQC, code-based backup KEM, draft"]
+    SIG --> STD["ML-DSA and SLH-DSA final, FN-DSA draft"]
+    STD --> SIZE["10 to 270 times larger than Ed25519"]
+    SIZE --> CLOUD["ML-DSA keys in AWS KMS and Windows CNG"]
+    SIZE --> CERT["No browser-trusted post-quantum certificate"]
+    CERT --> MTC["Merkle Tree Certificates under test"]
+```
+
 ![Mindmap of post-quantum cryptography in 2026 covering the quantum threat, the NIST standards ML-KEM, ML-DSA, SLH-DSA, FN-DSA and HQC, hybrid TLS, deployments by Google, Cloudflare, Apple, Signal, AWS and Microsoft, and the open certificate problem]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-10-29-post-quantum-cryptography-algorithms-overview-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the quantum threat to the standards and the deployment formats.
 
 | Term | Definition |
 |------|------------|
@@ -280,13 +303,6 @@ Several facts above come from secondary coverage or from general knowledge rathe
 - [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
 - [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
 - [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
-- [Lattice-Based Cryptography - The Short Integer Solution (SIS) Problem]({{site.url_complet}}/2025/04/23/short-integer-solution/)
 - [Winternitz One-Time Signature(OTS)]({{site.url_complet}}/2024/05/30/winternitz-signature-scheme/)
 - [Post-Quantum Cryptography on Blockchains — Where Bitcoin, Ethereum, Solana and Others Stand in 2026]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-blockchains/)
 - [Grover's Algorithm: Quantum Search and Its Real Cost for Symmetric Cryptography]({{site.url_complet}}/2026/11/06/grover-algorithm-quantum-search/)
-- [Post-Quantum Migration Deadlines by Country - What Each Issuer Requires and When]({{site.url_complet}}/2026/12/04/post-quantum-migration-deadlines-by-country/)
-- [From Post-Quantum Deadlines to a Migration Roadmap - Inventory, Hybrids, Parameter Sets and Suppliers]({{site.url_complet}}/2026/12/04/post-quantum-migration-roadmap-inventory-hybrids-suppliers/)
-- [Signal's Post-Quantum Protocol - The PQXDH Handshake and the Triple Ratchet, Read from the Code]({{site.url_complet}}/2026/12/04/signal-post-quantum-pqxdh-spqr-triple-ratchet/)
-- [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)
-- [How Computers Sign Messages That Even a Quantum Computer Cannot Fake — Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/03/ml-dsa-post-quantum-signatures-eli10/)
-- [How Two Computers Agree on a Secret Code That a Quantum Computer Cannot Steal — Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/03/ml-kem-post-quantum-key-encapsulation-eli10/)

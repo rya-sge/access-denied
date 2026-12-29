@@ -1,0 +1,35 @@
+@startuml
+title Gates on Aztec: where a private function's cost comes from
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BackgroundColor #EEF5FF
+  BorderColor #4A78B5
+  RoundCorner 8
+}
+skinparam ArrowColor #4A78B5
+
+rectangle "**Gate count of a private function**\nproving work on the user's device,\nnot a fee the network sees" as G
+rectangle "**Kernel**\n~290,000 gates fixed per transaction,\n~101,000 per call after the account entrypoint" as K #FFFFFF
+rectangle "**Worst-case circuit**\nloops, arrays and note budgets\npaid at their bound" as W #FFFFFF
+rectangle "**Side effects**\nconstrained delivery 20,000-24,000,\ntree read ~3,500, delayed read ~4,000\n(about half for a repeat)" as S #FFFFFF
+rectangle "**Refactors**\nfree: library functions inline like helpers,\nasserts on constants vanish" as F #FFFFFF
+rectangle "Inline helpers instead of\nadding nested calls" as K2
+rectangle "Budget 2 + recursion of 8:\n-42,000 on a transfer,\na nested call for fragmented balances" as W2
+rectangle "Field arithmetic nearly free;\nbit operations and comparisons not" as S2
+rectangle "Packing saves slots,\nonly sometimes gates" as F2
+rectangle "**Measure** with aztec profile gates,\nbefore and after, tests green on both sides" as M
+
+G --> K
+G --> W
+G --> S
+G --> F
+K --> K2
+W --> W2
+S --> S2
+F --> F2
+K2 --> M
+W2 --> M
+S2 --> M
+F2 --> M
+@enduml

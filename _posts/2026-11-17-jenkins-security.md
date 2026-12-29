@@ -2,7 +2,7 @@
 layout: post
 title: "Jenkins Security - Threat Model, Permissions, Groovy, Credentials and Nine Years of Advisories"
 date:   2026-11-17
-last_modified_at: 2026-11-25
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: security programmation
@@ -320,6 +320,8 @@ The sections above describe protections built into Jenkins core, yet most publis
 
 ### Where the issues are
 
+The table splits the 1,541 issues between plugins and core, and counts the plugin issues published without a fix.
+
 | Measure | Count | Share of 1,541 |
 |---|---:|---:|
 | Plugin issues | 1,354 | 87.9 % |
@@ -330,6 +332,8 @@ The sections above describe protections built into Jenkins core, yet most publis
 When a plugin maintainer does not respond, the Jenkins security team publishes the issue anyway, with "As of publication of this advisory, there is no fix", so that administrators can decide to remove the plugin. The project explains this policy on its [unresolved issues page](https://www.jenkins.io/security/plugins/#unresolved). In 518 of 1,354 plugin issues, none of the affected plugins had a fixed version listed when the advisory was published. A plugin can be fixed after publication without the advisory file listing the fix, so the figure is an upper bound on what is still open today, not a count of it.
 
 ### Severity
+
+The table gives the issues by the severity label the Jenkins security team assigned.
 
 | Severity | Issues | Share |
 |---|---:|---:|
@@ -348,6 +352,8 @@ Of the ten Critical issues, seven concern core or what ships with it:
 Three are in plugins: SECURITY-2117 is a hardcoded password, SECURITY-3481 an authentication bypass, and SECURITY-3574 an insufficient validation of token claims.
 
 ### Classes
+
+The table gives the issues by vulnerability class, assigned from title keywords, with the most frequent severity in each class.
 
 | Class (title keywords) | Issues | Share of 1,541 | Most frequent severity |
 |---|---:|---:|---|
@@ -377,7 +383,7 @@ The agent-to-controller class is mostly Medium because 19 of its 24 issues are b
 
 ### What these counts do not show
 
-- **They count published issues, not vulnerabilities.** A popular plugin that is audited often will have more advisories than an abandoned one that nobody reads, so the per-plugin counts measure scrutiny as much as quality.
+- **They count published issues.** The number of vulnerabilities is unknown: a popular plugin that is audited often will have more advisories than an abandoned one that is seldom reviewed, so the per-plugin counts measure scrutiny as much as quality.
 - **The severity is the Jenkins team's scoring.** Its conventions raise stored XSS, path traversal and, since 2024, file read to high impact on all three CVSS metrics, and score plain-text secrets in global configuration as requiring local access.
 - **The classifier reads titles only.** In a random sample of 40 titles read by hand, every assigned label matched the title and the two unlabelled titles belonged to none of the classes. That checks precision on a small sample, not how many issues a title describes too vaguely to classify.
 - **The yearly series is not a trend.** Among full years, issues per year range from 47 in 2024 to 299 in 2019, and two years, 2019 and 2022, carry 593 of them. Large batches of plugin issues published at once can produce such peaks; the files do not say why a batch was published when it was, and 2026 is counted only to 28 October.
@@ -481,11 +487,45 @@ Jenkins concentrates credentials, code execution and release artifacts behind on
 
 The Security Implementation Checklist in the annex turns these points into checks, and the Jenkins project's own `infra.ci.jenkins.io` configuration shows most of them applied in code.
 
+The diagram summarises the controls between each party and the controller, and what follows when one of them is missing.
+
+```mermaid
+flowchart LR
+    BLD["Build or Jenkinsfile author"]
+    PRA["Pull request author"]
+    FR["CVE-2024-23897 file read"]
+    PLG["Plugins: 87.9 % of 1,541 issues, 38.3 % with no fix listed"]
+    C1{"Built-in node at zero executors?"}
+    C2{"Agent boundary holds?"}
+    C3{"Approvals and trusted libraries kept tight?"}
+    C4{"Build authorization configured?"}
+    F4["Build runs as SYSTEM and starts other jobs"]
+    F5["Secret exfiltrated, masking does not stop it"]
+    KEYS["Keys from secrets/ forge a resource URL, cookie or crumb"]
+    ADM["Script Console as Overall/Administer: code execution, every credential decrypted"]
+    CTRL["Controller files and credentials"]
+    BLD --> C1
+    C1 -->|"no"| CTRL
+    C1 -->|"yes, build on an agent"| C2
+    C2 -->|"no: Critical bypasses in 2021, 2024, 2026"| CTRL
+    BLD --> C3
+    C3 -->|"no: sandbox removed for the instance"| CTRL
+    BLD --> C4
+    C4 -->|"no"| F4
+    PRA -->|"tests run inside a credential binding"| F5
+    FR --> KEYS
+    KEYS -->|"under the conditions the advisory lists"| ADM
+    PLG -->|"missing permission checks, CSRF, XSS"| CTRL
+    ADM --> CTRL
+```
+
 ![Mindmap of Jenkins security covering the threat model, the security model and permissions, controller isolation, Groovy sandboxing, secrets, web and CLI exposure, advisory statistics and hardening]({{site.url_complet}}/assets/article/devops/jenkins/jenkins-security-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the Jenkins security terms the article uses, from the trust boundaries to the browser-side controls.
 
 | Term | Definition |
 |------|------------|
@@ -516,6 +556,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 
 #### Updates and plugins
 
+These checks keep known issues off the instance.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Core is a current LTS or weekly release, and installed plugins are updated after each advisory. | Published issues, including Critical file reads and agent boundary bypasses, stay exploitable. |
@@ -523,6 +565,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 | ☐ | Plugins come from a reviewed list (container image or CasC), not installed ad hoc from the UI. | A plugin added for one job widens the attack surface of every user. |
 
 #### Authentication and authorization
+
+These checks limit who holds which permission, and which identity builds run as.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -534,6 +578,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 
 #### Nodes and agents
 
+These checks keep build code away from the controller and from other teams' builds.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | The built-in node has 0 executors, or job restrictions limit what runs there. | A `Jenkinsfile` reads `secrets/` and `JENKINS_HOME` directly. |
@@ -542,6 +588,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 | ☐ | Builds of untrusted code (fork pull requests, other teams) run on ephemeral or dedicated agents. | One build reads another team's workspace or persists on a shared agent. |
 
 #### Groovy
+
+These checks keep the sandbox in place for every Pipeline.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -552,6 +600,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 
 #### Credentials
 
+These checks limit which builds can bind a credential and where its keys can leak.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Credentials are defined at the lowest folder that needs them; controller-level credentials meant only for Jenkins itself use the `SYSTEM` scope. | Every Pipeline on the instance can bind every credential. |
@@ -561,6 +611,8 @@ The checklist is derived from the Jenkins documentation read for this article. E
 | ☐ | `secrets/` is readable only by the Jenkins user, excluded from backups and SCM, and stored separately. | A backup or repository leak decrypts every credential. |
 
 #### Web, CLI and network
+
+These checks cover the browser-side protections and the services the controller exposes.
 
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
@@ -655,14 +707,14 @@ The points below were not settled by the sources read for this article.
 
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
-| The fork pull request trust settings of the GitHub Branch Source plugin (which `Jenkinsfile` revision an untrusted PR uses) are not in the local Jenkins documentation. | The pull request section relies only on "branch writers are trusted". | The [GitHub Branch Source plugin documentation](https://plugins.jenkins.io/github-branch-source/) on trust settings. |
+| The fork pull request trust settings of the GitHub Branch Source plugin (which `Jenkinsfile` revision an untrusted PR uses) are not in the jenkins.io documentation read at the pinned commit. | The pull request section relies only on "branch writers are trusted". | The [GitHub Branch Source plugin documentation](https://plugins.jenkins.io/github-branch-source/) on trust settings. |
 | The 518 plugin issues without a fixed version are counted at publication; later fixes may exist without the advisory file listing them. | The "38.3 %" is not the share still unfixed today. | The [unresolved plugin list](https://www.jenkins.io/security/plugins/) and the update center's security warnings. |
 | The cause of the 2019 and 2022 peaks in issue counts is not stated in the advisory files. | Readers may read the yearly series as a trend. | The Jenkins security team's blog posts for those years, not read for this article. |
 | The vulnerability classes come from keyword matching on titles, checked on a 40-title sample for precision only. | Class counts are approximate and recall is unmeasured. | Re-run [the classification script](https://github.com/rya-sge/access-denied/tree/main/verification/jenkins-security) with a larger manual sample, or classify descriptions. |
-| The meaning of disabling `jenkins.security.QueueItemAuthenticatorMonitor` on `infra.ci.jenkins.io` is inferred from the class name; the local documentation does not describe the monitor. | The reference-configuration section does not claim what the warning was about. | The class in [jenkinsci/jenkins](https://github.com/jenkinsci/jenkins) core. |
+| The meaning of disabling `jenkins.security.QueueItemAuthenticatorMonitor` on `infra.ci.jenkins.io` is inferred from the class name; the jenkins.io documentation read for this article does not describe the monitor. | The reference-configuration section does not claim what the warning was about. | The class in [jenkinsci/jenkins](https://github.com/jenkinsci/jenkins) core. |
 | That the CasC `globalLibraries` key configures Global Trusted Pipeline Libraries (as opposed to untrusted ones) comes from general knowledge of the plugin, not from a document read. | The statement that push rights on `pipeline-library` equal administrator rights depends on it. | The [Pipeline: Groovy Libraries plugin](https://plugins.jenkins.io/pipeline-groovy-lib/) CasC reference. |
 | The `pipeline-library` retriever on `infra.ci` discovers `pull/*` refs and excludes `pull/` versions from caching, which suggests pull-request versions are loaded; whether a Pipeline can request `@Library('pipeline-library@pull/N/head')` (version override) and whether trusted status then applies was not checked. | If both hold, the exposure extends from users with push rights to pull-request authors whose ref is loaded. | The [Pipeline: Groovy Libraries plugin documentation](https://plugins.jenkins.io/pipeline-groovy-lib/) (`allowVersionOverride`, default) and the `pipeline-library` retriever under `globalLibraries` in `config/privatek8s-sponsored/infra.ci.jenkins.io.yaml`. |
-| Advisories after 2026-10-28 are not included; the local documentation copy is dated 2026-11-17. | Version advice and counts age quickly. | The [Jenkins security advisories index](https://www.jenkins.io/security/advisories/). |
+| Advisories after 2026-10-28 are not included; the jenkins.io documentation was read at a commit of 2026-11-17. | Version advice and counts age quickly. | The [Jenkins security advisories index](https://www.jenkins.io/security/advisories/). |
 | The mechanism by which CVE-2024-23897 file contents reach the attacker (command error output) is described generally; the advisory does not detail it. | The sequence diagram simplifies that step. | The [2024-01-24 advisory](https://www.jenkins.io/security/advisory/2024-01-24/) and the SonarSource write-up it credits. |
 
 ## References
@@ -723,7 +775,6 @@ The points below were not settled by the sources read for this article.
 
 ### Related articles
 
-- [How Jenkins Works - Controller, Agents, Plugins, Pipeline and JENKINS_HOME]({{site.url_complet}}/2026/11/17/jenkins-architecture/)
 - [Isolating Untrusted Build Tools: How Dependabot's Credential Proxy Works]({{site.url_complet}}/2026/11/05/dependabot-credential-proxy-isolation/)
 - [A Threat Model of the Dependency Update Path: What Dependabot Protects and What It Exposes]({{site.url_complet}}/2026/11/05/dependency-update-path-threat-model/)
 - [Inside the GitHub Advisory Database: What the Data Says and What It Does Not]({{site.url_complet}}/2026/11/05/github-advisory-database-what-the-data-says/)
