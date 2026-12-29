@@ -205,3 +205,7 @@ GNOSIS, 2022d. Terms and Conditions. *Gnosis Safe*. Online. 2022. [Accessed 12 A
 SCHOR, Lukas, 2022. What is Gnosis Safe? *help.gnosis-safe*. Online. 2022. [Accessed 12 August 2022]. Retrieved from: [https://help.gnosis-safe.io/en/articles/3876456-what-is-gnosis-safe](https://help.gnosis-safe.io/en/articles/3876456-what-is-gnosis-safe)
 
 SCHUBOTZ, Tobias, 2022. What Safe setup should I use? *help.gnosis-safe*. Online. 2022. [Accessed 12 August 2022]. Retrieved from: [https://help.gnosis-safe.io/en/articles/4772567-what-safe-setup-should-i-use](https://help.gnosis-safe.io/en/articles/4772567-what-safe-setup-should-i-use)
+
+### Related articles
+
+- [The Bybit Hack of February 2025 - One Blind-Signed delegatecall and the Largest Exchange Thefts Compared]({{site.url_complet}}/2026/10/30/bybit-hack-february-2025/)

@@ -529,3 +529,4 @@ The command list comes from the CLI's help output, and a few points about it are
 
 - [Introduction to Solana and the spl-token command line]({{site.url_complet}}/2022/08/06/solana-spl-token/)
 - [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/)
+- [Three Launchpad Bugs from the Bio Protocol Solana Audits - Stranded Supply, Refund Races and Dust Denial of Service]({{site.url_complet}}/2026/09/22/bio-launchpad-solana-audit-findings/)

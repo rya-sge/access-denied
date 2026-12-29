@@ -359,3 +359,5 @@ r) [npmjs.com - openzeppelin/hardhat-upgrades](https://www.npmjs.com/package/@op
 - [Multicall in Solidity: CALL vs DELEGATECALL Explained]({{site.url_complet}}/2025/04/03/solidity-multicall/)
 - [Tether USDT smart contract - Overview]({{site.url_complet}}/2025/07/06/tether-stablecoin-overview/)
 - [Cyfrin First Fight 39 - Hawk High]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-39-hawk-high/)
+- [Three Launchpad Bugs from the Bio Protocol EVM Audits - Units, Donations and Partial Claims]({{site.url_complet}}/2026/09/22/bio-launchpad-evm-audit-findings/)
+- [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)

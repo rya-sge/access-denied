@@ -281,3 +281,4 @@ Reference: [Solanacookbook.com/core-concepts/cpi.html#facts](https://solanacookb
 - [Solana Staking - Overview]({{site.url_complet}}/2025/11/09/solana-staking-overview/)
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
 - [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)
+- [Bio's Voter Stake Registry - Vote-Escrow Governance on Solana with spl-governance]({{site.url_complet}}/2026/09/18/bio-voter-stake-registry-vote-escrow-spl-governance/)

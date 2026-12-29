@@ -534,6 +534,7 @@ The points below are open in the sources the article cites, or were added from g
 - [Betting Stickers at the School Fair — How Prediction Market Tokens Work, Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/28/conditional-tokens-eli10/)
 - [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
 - [Transient Storage in Practice: Reentrancy Locks, Solidity's `transient` and Two Real Failures]({{site.url_complet}}/2026/11/04/transient-storage-solidity-reentrancy-locks/)
+- [Building on Hyperliquid HIPs - A Developer Reference for Deployment and Integration]({{site.url_complet}}/2026/10/26/hyperliquid-hip-developer-reference/)
 
 ### Tooling
 

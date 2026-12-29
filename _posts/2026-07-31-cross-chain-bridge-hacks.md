@@ -574,6 +574,7 @@ The points below are left open by the sources this article uses, or rest on back
 - [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)
 - [Insuring Composable DeFi - First-Loss Capital Along the Attack Graph]({{site.url_complet}}/2026/07/02/defi-composable-first-loss-capital-insurance/)
 - [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
+- [LI.FI Security - How the Diamond Was Exploited and What the Audits Found]({{site.url_complet}}/2026/11/25/lifi-security-exploits-audits/)
 
 ### Tooling
 

@@ -480,3 +480,4 @@ The article is a set of notes taken during a code review, so several points rest
 - [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)
 - [Introduction to Solana and the spl-token command line]({{site.url_complet}}/2022/08/06/solana-spl-token/)
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
+- [Three Launchpad Bugs from the Bio Protocol Solana Audits - Stranded Supply, Refund Races and Dust Denial of Service]({{site.url_complet}}/2026/09/22/bio-launchpad-solana-audit-findings/)
