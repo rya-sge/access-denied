@@ -158,3 +158,9 @@ Using convolution layers, pooling layers and fully connected layers, they learn 
 - [unibas - Deep Neural Networks - Hyperparameters](https://dmi.unibas.ch/fileadmin/user_upload/dmi/Studium/Computer_Science/Vorlesung_HS19/Pattern_Recongnition/09_Deep_Neural_Networks_hyperparameters_2019.pdf) 
 - [Stanford - Convolutional Neural Networks cheatsheet](https://stanford.edu/~shervine/teaching/cs-230/cheatsheet-convolutional-neural-networks)
 - ChatGPT with the following inputs: "Write me an article about CNN with key terms", "What are hyperparameters in a CNN"
+
+### Related articles
+
+- [Transformers - Attention is All You Need]({{site.url_complet}}/2025/01/13/transformers/)
+- [Recurrent Neural Networks (RNNs) - Overview]({{site.url_complet}}/2025/11/14/recurrent-neural-network-overview/)
+- [Gradient Descent in Machine Learning - Overview]({{site.url_complet}}/2025/04/09/gradient-descent-overview/)

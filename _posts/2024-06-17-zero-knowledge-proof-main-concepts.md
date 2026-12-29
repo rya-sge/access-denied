@@ -184,3 +184,7 @@ Reference: [Panther - Understanding Trusted Setups: A Guide](https://blog.panthe
 - ChatGPT with the input "List a short explanation for the 15 most important terms to know about zero knowledge proof. Regroup them in difference topics"
 - ChatGPT with the input "In zero knowledge system, what is the meaning of Language L"
 
+### Related articles
+
+- [Chainlink DECO, zkTLS oracle]({{site.url_complet}}/2025/01/13/chainlink-deco/)
+- [How Zero-Knowledge Proofs Get Hacked — Explained for a 10-Year-Old]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)

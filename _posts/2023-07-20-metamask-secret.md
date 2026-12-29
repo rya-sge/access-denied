@@ -227,3 +227,6 @@ The application was also analyzed by a security engineer at CertiK on his blog i
 - [14. dev.to - What are MetaMask "Accounts" or "Sub-Accounts"? And why are they not as private as they are supposed to be?](https://dev.to/luislucena16/what-are-metamask-accounts-or-sub-accounts-and-why-are-they-not-as-private-as-they-are-supposed-to-be-2c58)
 - [18. wispwisp.com - How MetaMask stores your wallet secret ?](https://www.wispwisp.com/index.php/2020/12/25/how-metamask-stores-your-wallet-secret/)
 
+### Related articles
+
+- [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)

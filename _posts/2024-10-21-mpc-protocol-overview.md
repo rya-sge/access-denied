@@ -276,3 +276,5 @@ The threat models considered in MPC protect against malicious adversaries, collu
 - [The Zama FHEVM Whitepaper — What It Specifies, and What the Code Does Differently]({{site.url_complet}}/2026/09/18/zama-fhevm-whitepaper-vs-implementation/)
 - [Inside the Zama KMS — Threshold Key Management for FHE, From MPC Protocol to Enclave Deployment]({{site.url_complet}}/2026/09/18/zama-kms-threshold-key-management-architecture-and-operation/)
 - [How Fireblocks Works - MPC Custody, Enclaves, HSMs and Lessons from Real Hacks]({{site.url_complet}}/2026/10/14/how-fireblocks-works-mpc-custody/)
+- [Blockchain wallets on AWS with Fireblocks and Circle]({{site.url_complet}}/2025/07/29/aws-blockchain-wallets/)
+- [Seal: Identity-Based Encryption for Onchain Access Control]({{site.url_complet}}/2025/09/27/seal-overview/)

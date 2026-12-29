@@ -278,3 +278,6 @@ Reference: [Solanacookbook.com/core-concepts/cpi.html#facts](https://solanacookb
 
 - [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)
 - [Solana Programs - Basic Security with Anchor]({{site.url_complet}}/2024/08/20/solana-smart-contract-basic-security/)
+- [Solana Staking - Overview]({{site.url_complet}}/2025/11/09/solana-staking-overview/)
+- [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
+- [Introduction to Solana Anchor — Core Concepts and Testing]({{site.url_complet}}/2026/03/13/solana-anchor-introduction/)

@@ -281,3 +281,4 @@ Finally, to check whether your Bitcoin wallet is open-source and secure, you can
 ### Related articles
 
 - [Becoming a CASP Under MiCA — Authorisation, Capital and Custody Obligations (Title V)]({{site.url_complet}}/2026/09/17/mica-casp-authorisation-capital-custody/)
+- [Blockchain wallets on AWS with Fireblocks and Circle]({{site.url_complet}}/2025/07/29/aws-blockchain-wallets/)

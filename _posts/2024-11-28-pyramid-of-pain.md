@@ -227,3 +227,7 @@ Answer: context triggered piecewise hashes
 - [attackiq.com - pyramid-of-pain/](https://www.attackiq.com/glossary/pyramid-of-pain/)
 - [Pyramid of Pain](ttps://tryhackme.com/r/room/pyramidofpainax) by TryHackMe
 - ChatGPT with the input "Write me an article about the pyramid of pain used in security"
+
+### Related articles
+
+- [Digital Forensics and Incident Response (DFIR) - Introduction]({{site.url_complet}}/2025/01/15/digital-forensics-incident-response-dfir/)

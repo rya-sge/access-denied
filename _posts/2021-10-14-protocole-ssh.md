@@ -178,6 +178,10 @@ Source : [www.better.dev/how-to-create-an-ssh-shortcut]( https://www.better.dev/
   - [https://askubuntu.com/questions/754450/shortcuts-to-ssh-clients](https://askubuntu.com/questions/754450/shortcuts-to-ssh-clients)
   - [https://www.better.dev/how-to-create-an-ssh-shortcut](https://www.better.dev/how-to-create-an-ssh-shortcut)
 
+### Related articles
+
+- [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)
+
 ## Mindmap
 
 La carte heuristique ci-dessous résume l'article.

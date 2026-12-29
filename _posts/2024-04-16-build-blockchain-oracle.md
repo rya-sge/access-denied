@@ -240,3 +240,5 @@ In the case of Chainlink, there are several different nodes maintained by known 
 
 - [Integrating Pyth Network Price Feeds — A Security-Focused Guide]({{site.url_complet}}/2026/03/13/pyth-integration-security/)
 - [The Hyperliquid Oracle - How Validator Medians Become Mark Price, Funding and Liquidation]({{site.url_complet}}/2026/09/02/hyperliquid-oracle-mark-price/)
+- [Chainlink DECO, zkTLS oracle]({{site.url_complet}}/2025/01/13/chainlink-deco/)
+- [Cyfrin First Fight 40 - Weather Witness]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-40-weather-witness/)

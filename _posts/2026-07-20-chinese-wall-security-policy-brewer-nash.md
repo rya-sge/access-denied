@@ -222,4 +222,4 @@ The real number is usually higher, since analysts choosing the same or scattered
 - Clark, D. R. and Wilson, D. R. — A Comparison of Commercial and Military Computer Security Policies, IEEE Symposium on Security and Privacy, 1987
 - Bell, D. E. and LaPadula, L. J. — Secure Computer Systems: Unified Exposition and Multics Interpretation, MTR-2997 Rev. 1, The MITRE Corporation, 1976
 - McLean, J. — The Algebra of Security, IEEE Symposium on Security and Privacy, 1988
-- [Main Security Models - Overview (Bell-LaPadula, Biba, Clark-Wilson)]({{site.url_complet}}/security/2025/01/15/security-models-overview.html)
+- [Main Security Models - Overview (Bell-LaPadula, Biba, Clark-Wilson)]({{site.url_complet}}/2025/01/15/security-models-overview/)

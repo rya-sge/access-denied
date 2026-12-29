@@ -350,6 +350,7 @@ Verifiability here is the ability to detect and prove misbehaviour after the fac
 - [AWS Nitro Enclaves: Secure and Isolated Compute for Sensitive Data]({{site.url_complet}}/2025/07/17/aws-nitro-enclaves-overview/)
 - [Introduction to Arbitrum, an Optimistic rollup protocol]({{site.url_complet}}/2024/01/31/arbitrum-introduction/)
 - [Risk of a Zama Confidential Morpho Vault - Losses, Exits, Contagion and What Can Be Watched]({{site.url_complet}}/2026/10/11/zama-confidential-morpho-vault-risk/)
+- [Canton Network — Architecture, Privacy Model, and Comparison with Ethereum, Railgun, Zcash, Zama fhEVM, and Besu]({{site.url_complet}}/2026/05/12/canton-network-architecture/)
 
 ### Tooling
 

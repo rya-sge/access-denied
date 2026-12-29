@@ -205,6 +205,11 @@ Anyone designing secure hardware-based systems has to account for these techniqu
 - Cryptography course (CRY) taught at HEIG-VD in 2023
 - ChatGPT with the input "Write me an article about fault injection attack"
 
+### Related articles
+
+- [The Chinese Remainder Theorem and its Cryptographic Applications]({{site.url_complet}}/2026/06/28/chinese-remainder-theorem-cryptography/)
+- [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
+
 ## Mindmap
 
 The mindmap below summarizes the article.

@@ -107,6 +107,10 @@ Reference : [[Sharma 2021]([https://www.tomshardware.com/how-to/recover-deleted-
 4. SHARMA, Shashank, 2021. How To Recover Deleted Files From Any Drive in Linux. *tom’sHardware*. Online. 21 August 2021. [Accessed 16 September 2022]. Retrieved from: [https://www.tomshardware.com/how-to/recover-deleted-files-from-any-drive-in-linux](https://www.tomshardware.com/how-to/recover-deleted-files-from-any-drive-in-linux)
 5. WHATISFILEEXTENSION, no date. What is DD File Extension? Understanding Forensic DD Image. *WhatIsFileExtension*. Online. [Accessed 16 September 2022]. Retrieved from: [https://www.whatisfileextension.com/dd/](https://www.whatisfileextension.com/dd/)
 
+### Related articles
+
+- [Digital Forensics and Incident Response (DFIR) - Introduction]({{site.url_complet}}/2025/01/15/digital-forensics-incident-response-dfir/)
+
 ## Mindmap
 
 The mindmap below summarizes the article.

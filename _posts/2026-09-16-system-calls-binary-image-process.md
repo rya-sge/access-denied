@@ -327,3 +327,4 @@ Debugging sections such as `.debug` are never loaded and are read from the file 
 - [Linux Isolation Primitives - Defense in Depth Beyond the Castle Model]({{site.url_complet}}/2026/06/29/linux-isolation-primitives-defense-in-depth/)
 - [GNU/Linux from the Adversary's Side - Buffer Overflows, the Boot Chain, and a Real Attack]({{site.url_complet}}/2026/06/29/linux-adversary-boot-and-exploitation/)
 - [Analyse de programmes avec GCC et GDB]({{site.url_complet}}/2021/05/18/analyse-programme-gcc-gdb/)
+- [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)

@@ -212,3 +212,8 @@ Although practical challenges exist, careful implementation and management can m
   - [Ledger Recover](https://www.ledger.com/academy/what-is-ledger-recover)
 
 - ChatGPT with the input "Write me an article about Shamir Secret Sharing. Talk also about its security with a thread model and its use for crypto wallet"
+
+### Related articles
+
+- [Seal: Identity-Based Encryption for Onchain Access Control]({{site.url_complet}}/2025/09/27/seal-overview/)
+- [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)

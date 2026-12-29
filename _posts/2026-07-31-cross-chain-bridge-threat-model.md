@@ -449,6 +449,8 @@ Given that the observed losses came from integrity failures and not from livenes
 - [Chainlink CCIP — from DONs to Cross-Chain Verifiers](https://rya-sge.github.io/access-denied/2026/11/16/chainlink-ccip-architecture/)
 - [Across Protocol - How an Intent Bridge Settles Through UMA]({{site.url_complet}}/2026/11/23/across-protocol-intent-bridge/)
 - [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)
+- [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)
+- [Hash Time-Locked Contracts — From First Principles to Garden Finance's Cross-Chain Bridge]({{site.url_complet}}/2026/05/11/htlc-garden-finance-bridge/)
 
 ### Tooling
 

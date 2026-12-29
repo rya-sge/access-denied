@@ -1165,3 +1165,10 @@ etching
 
 
 References. [ledger - OP_Return](https://www.ledger.com/academy/glossary/op_return),  [Zulu Research - Runes protocol](https://medium.com/@zulu_network/zulu-research-runes-protocol-444b40d8bf39),
+
+## References
+
+### Related articles
+
+- [Ethereum NFT Standards: ERC-721, ERC-1155, ERC-6551, and More]({{site.url_complet}}/2025/01/14/ethereum-nft-standard/)
+- [Deploying a SEP-41 Fungible Token on Stellar with OpenZeppelin]({{site.url_complet}}/2026/07/09/stellar-fungible-token-openzeppelin-sep41/)

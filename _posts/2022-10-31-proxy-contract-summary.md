@@ -354,3 +354,8 @@ r) [npmjs.com - openzeppelin/hardhat-upgrades](https://www.npmjs.com/package/@op
   - [bleepingcomputer.com - Hackers steal $6 million from blockchain music platform Audius](https://www.bleepingcomputer.com/news/security/hackers-steal-6-million-from-blockchain-music-platform-audius/)
   - offzone moscow - Upgradable Contract Vulnerability—Analysis on the Hack of Web3 Music Platform Audius
 
+### Related articles
+
+- [Multicall in Solidity: CALL vs DELEGATECALL Explained]({{site.url_complet}}/2025/04/03/solidity-multicall/)
+- [Tether USDT smart contract - Overview]({{site.url_complet}}/2025/07/06/tether-stablecoin-overview/)
+- [Cyfrin First Fight 39 - Hawk High]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-39-hawk-high/)

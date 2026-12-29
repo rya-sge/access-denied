@@ -209,3 +209,5 @@ From [Matter labs - awesome-zero-knowledge-proofs ](https://github.com/matter-la
 
 - [The Pedersen Commitment - Overview]({{site.url_complet}}/2025/11/22/pedersen-commitment/)
 - [Understanding zk-SNARK: A Deep Dive into Zero-Knowledge Proofs]({{site.url_complet}}/2025/07/29/zk-snark-overview/)
+- [Halo — How to Check an Endless Chain of Work with a Single Glance]({{site.url_complet}}/2026/06/19/halo-recursive-proofs-eli10/)
+- [Zero-Knowledge Proof Hacks — A Documented Record of Exploits and Vulnerabilities (2023–2026)]({{site.url_complet}}/2026/06/19/zkp-hacks-history/)

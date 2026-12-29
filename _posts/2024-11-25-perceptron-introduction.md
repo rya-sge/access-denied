@@ -126,3 +126,9 @@ The perceptron is a good place to start before moving on to larger neural networ
 - [Deep learning basics — Part 2 — Perceptron](https://medium.com/@sasirekharameshkumar/understanding-deep-learning-basics-part-2-466a7422d24b)
 
 - ChatGPT with the input "Write me an article about Perceptron. Include a paragraph to explain the difference/similarity with CNN"
+
+### Related articles
+
+- [Machine Learning - Supervised vs. Unsupervised Learning]({{site.url_complet}}/2025/01/22/supervised-unsupervised-learning/)
+- [Gradient Descent in Machine Learning - Overview]({{site.url_complet}}/2025/04/09/gradient-descent-overview/)
+- [Recurrent Neural Networks (RNNs) - Overview]({{site.url_complet}}/2025/11/14/recurrent-neural-network-overview/)

@@ -279,3 +279,7 @@ Main references are:
 - SOLANA-LABS, 2022a. Token Program. *Solana Program Library*. Online. 2022. [Accessed 3 August 2022]. Retrieved from: [https://spl.solana.com/token](https://spl.solana.com/token)
 - SOLANA-LABS, 2022b. Install the Solana Tool Suite. *Solana Documentation*. Online. 2022. [Accessed 3 August 2022]. Retrieved from: [https://docs.solana.com/cli/install-solana-cli-tools](https://docs.solana.com/cli/install-solana-cli-tools)
 - ZSOLT NAGY, no date. Solana Programming 101. *Moralis academy*. Online. [Accessed 3 August 2022]. Retrieved from: [https://academy.moralis.io/courses/solana-programming-101](https://academy.moralis.io/courses/solana-programming-101)
+
+### Related articles
+
+- [Solana SPL token - Command]({{site.url_complet}}/2025/10/13/solana-spl-cli/)

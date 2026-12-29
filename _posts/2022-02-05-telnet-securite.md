@@ -58,3 +58,7 @@ Dans le cas présent, une interface *metasploit* était accessible à travers le
 ## Source
 
 [adminsys-dev.com - Test de pénétration part 2 L'exploitation](https://adminsys-dev.com/securite/pentest/test-de-penetration-part-2-lexploitation)
+
+### Related articles
+
+- [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)

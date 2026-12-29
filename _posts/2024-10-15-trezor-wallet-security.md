@@ -495,3 +495,7 @@ All these features make them one of the most trusted hardware wallets in the cry
 - ChatGPT
   - With the input "Write me an article about the security of the crypto wallet Trezor, the protection put in place, the difference between the models and the algorithm cryptographic used"
   - PlantUML diagram have been also partially made with the help of ChatGPT 
+
+### Related articles
+
+- [Bitcoin Keys 102: How Wallets Generate Seed Phrases and Private Keys]({{site.url_complet}}/2025/03/27/bitcoin-keys-102/)

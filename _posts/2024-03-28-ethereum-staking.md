@@ -280,3 +280,4 @@ Reference: [Figment - What The Pectra And Fusaka Ethereum Upgrades Mean For Inst
 - [Ethereum's Hidden Contracts: The System Contracts Behind Every Block]({{site.url_complet}}/2026/11/04/ethereum-system-contracts/)
 - [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
 - [How Ethereum Finalises Blocks: LMD GHOST and Casper FFG]({{site.url_complet}}/2026/11/04/ethereum-finality-lmd-ghost-casper-ffg/)
+- [Solana Staking - Overview]({{site.url_complet}}/2025/11/09/solana-staking-overview/)

@@ -265,3 +265,4 @@ Each fold is also checked: the Inspector opens a few pairs of twin lines in the 
 - [FRI and Proximity Proofs — The Vocabulary, From Beginner to Advanced]({{site.url_complet}}/2026/09/11/fri-proximity-proofs-glossary/)
 - [The GKR Protocol — How to Check a Million Calculations Without Doing Them]({{site.url_complet}}/2026/06/19/gkr-protocol-explained/)
 - [Zero-Knowledge Proofs Explained Like You're Ten — Why Proofs Break and How to Spot It]({{site.url_complet}}/2026/06/19/zkp-vulnerabilities-eli10/)
+- [Halo — How to Check an Endless Chain of Work with a Single Glance]({{site.url_complet}}/2026/06/19/halo-recursive-proofs-eli10/)

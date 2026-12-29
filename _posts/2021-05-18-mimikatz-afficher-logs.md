@@ -98,3 +98,8 @@ Voici une partie des résultats obtenus
 ### Sources
 
 - Cours SOS enseigné à l'HEIG-VD en 2021
+
+### Related articles
+
+- [Windows Domain Persistence - Golden Tickets and the Skeleton Key]({{site.url_complet}}/2026/06/30/windows-persistence/)
+- [Windows Credentials Protection - LAPS, WDigest, LSA Protection, Credential Guard and Protected Users]({{site.url_complet}}/2026/06/30/windows-credentials-protection/)
