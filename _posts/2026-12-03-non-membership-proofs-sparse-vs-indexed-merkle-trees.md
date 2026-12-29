@@ -502,3 +502,4 @@ The sources leave these points open:
 - [Merkle Patricia Forestry on Cardano]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
 - [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
 - [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
+- [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/)

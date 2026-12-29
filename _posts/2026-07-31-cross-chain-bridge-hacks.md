@@ -573,6 +573,7 @@ The points below are left open by the sources this article uses, or rest on back
 - [Across Protocol - How an Intent Bridge Settles Through UMA]({{site.url_complet}}/2026/11/23/across-protocol-intent-bridge/)
 - [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)
 - [Insuring Composable DeFi - First-Loss Capital Along the Attack Graph]({{site.url_complet}}/2026/07/02/defi-composable-first-loss-capital-insurance/)
+- [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
 
 ### Tooling
 

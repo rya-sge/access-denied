@@ -250,6 +250,7 @@ The points below are not settled by the article's cited sources, and are worth c
 - [A Categorized Guide to Cardano Improvement Proposals]({{site.url_complet}}/2026/07/16/cardano-cip-categories/)
 - [Cardano Smart Contracts in Twelve Cards — The Definitions to Memorise]({{site.url_complet}}/2026/09/22/cardano-smart-contracts-flashcards/)
 - [Aptos Move Security Checklist]({{site.url_complet}}/2025/10/21/aptos-move-security-checklist/)
+- [CIP-113 Programmable Tokens on Cardano]({{site.url_complet}}/2026/08/26/cip-113-programmable-tokens-cardano/)
 
 ### Tooling used
 

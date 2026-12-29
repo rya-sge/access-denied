@@ -281,3 +281,6 @@ Online: [https://md5decrypt.net](https://md5decrypt.net), [https://hashkiller.io
 - [hashcat.net/hashcat/](https://hashcat.net/hashcat/)
 - [TryHackMe - Hashing - Crypto 101](https://tryhackme.com/room/hashingcrypto101)
 
+### Related articles
+
+- [Four ATT&CK Techniques for Getting Into Accounts - Valid Accounts, Brute Force, Password Guessing and Password Spraying]({{site.url_complet}}/2026/09/09/mitre-attack-valid-accounts-brute-force/)

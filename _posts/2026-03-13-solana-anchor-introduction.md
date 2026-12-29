@@ -594,3 +594,4 @@ These points are not settled by the article or the sources it cites, and are wor
 - [Fuzzing Solana Programs with Trident]({{site.url_complet}}/2026/03/13/fuzzing-solana-programs-with-trident/)
 - [Bio's Voter Stake Registry - Vote-Escrow Governance on Solana with spl-governance]({{site.url_complet}}/2026/09/18/bio-voter-stake-registry-vote-escrow-spl-governance/)
 - [Cyfrin First Fight 41 - SSSwap]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-41-ssswap/)
+- [Fluid on Solana — Porting a Liquidity Layer from the EVM to the SVM]({{site.url_complet}}/2026/08/26/fluid-solana-jupiter-lend/)

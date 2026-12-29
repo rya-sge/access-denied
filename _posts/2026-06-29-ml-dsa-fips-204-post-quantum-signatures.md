@@ -404,3 +404,4 @@ These points are not settled by the article or its sources, or come from general
 - [From Post-Quantum Deadlines to a Migration Roadmap - Inventory, Hybrids, Parameter Sets and Suppliers]({{site.url_complet}}/2026/12/04/post-quantum-migration-roadmap-inventory-hybrids-suppliers/)
 - [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)
 - [Lattice-Based Cryptography - The Short Integer Solution (SIS) Problem]({{site.url_complet}}/2025/04/23/short-integer-solution/)
+- [OpenSSH Detached Signatures — sshsig, Namespaces and ssh-keygen -Y]({{site.url_complet}}/2026/08/27/openssh-sshsig-detached-signatures/)

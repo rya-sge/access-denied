@@ -586,3 +586,5 @@ These points remain open, and the article states them as limits rather than as s
 - [ERC-721 (NFT) Overview: Implementation, Security, and Best Practices]({{site.url_complet}}/2025/03/03/erc721-overview/)
 - [Cyfrin First Fight 44 - Beatland Festival]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-44-beatland-festival/)
 - [Gnosis Conditional Tokens — Combinatorial Prediction Markets on ERC-1155]({{site.url_complet}}/2026/07/28/gnosis-conditional-tokens-framework/)
+- [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
+- [Double-Entry Bookkeeping On-Chain — How the Centrifuge Hub Keeps a Multi-Chain Pool's Books]({{site.url_complet}}/2026/08/18/centrifuge-onchain-accounting/)

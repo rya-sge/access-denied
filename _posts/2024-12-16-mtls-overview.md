@@ -151,6 +151,10 @@ mTLS offers significant advantages in terms of security and trust, making it a p
 - [Secure Application Communications with Mutual TLS and Istio](https://istio.io/latest/blog/2023/secure-apps-with-istio/)
 - ChatGPT with the input "Write me an article about mTLS, its advantage and disadvatange compare to a classical TLS architecture", "how can add mtls to kubernates through a service mesh"
 
+### Related articles
+
+- [OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding]({{site.url_complet}}/2026/08/27/openssh-certificates-critical-options-krl/)
+
 ## Mindmap
 
 The mindmap below summarizes the article.

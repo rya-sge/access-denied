@@ -506,6 +506,7 @@ The model leaves the following points open, either because its evidence base doe
 - [How LI.FI Works - Inside the Bridge Aggregator's Diamond Contract]({{site.url_complet}}/2026/11/23/lifi-bridge-aggregator-diamond/)
 - [Cross-chain tokens Standard (ERC-7281, xERC20) - Overview]({{site.url_complet}}/2025/05/07/cross-chain-token-overview/)
 - [Hash Time-Locked Contracts — From First Principles to Garden Finance's Cross-Chain Bridge]({{site.url_complet}}/2026/05/11/htlc-garden-finance-bridge/)
+- [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
 
 ### Tooling
 

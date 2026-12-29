@@ -503,3 +503,4 @@ The sources leave the following points open.
 - [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)
 - [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
+- [OpenSSH Detached Signatures — sshsig, Namespaces and ssh-keygen -Y]({{site.url_complet}}/2026/08/27/openssh-sshsig-detached-signatures/)

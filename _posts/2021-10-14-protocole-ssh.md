@@ -181,6 +181,11 @@ Source : [www.better.dev/how-to-create-an-ssh-shortcut]( https://www.better.dev/
 ### Related articles
 
 - [GNU/Linux Base Security Primitives - Authentication, Permissions, ACLs, Attributes, Capabilities]({{site.url_complet}}/2026/06/29/linux-base-security-primitives/)
+- [OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding]({{site.url_complet}}/2026/08/27/openssh-certificates-critical-options-krl/)
+- [The OpenSSH Channel Layer — One Abstraction Behind Forwarding, X11, Agent Access and Tunnels]({{site.url_complet}}/2026/08/27/openssh-channel-layer/)
+- [OpenSSH Connection Multiplexing — ControlMaster, the Mux Protocol and Proxy Mode]({{site.url_complet}}/2026/08/27/openssh-connection-multiplexing-controlmaster/)
+- [SFTP Request Pipelining in OpenSSH — Window Ramping, Negotiated Limits and scp]({{site.url_complet}}/2026/08/27/openssh-sftp-request-pipelining/)
+- [OpenSSH Detached Signatures — sshsig, Namespaces and ssh-keygen -Y]({{site.url_complet}}/2026/08/27/openssh-sshsig-detached-signatures/)
 
 ## Mindmap
 
