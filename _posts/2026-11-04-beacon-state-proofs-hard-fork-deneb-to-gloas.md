@@ -120,7 +120,7 @@ Two details cause most of the mistakes:
 - **The depth of a list comes from its limit, not from its length.** `validators` has a limit of $$2^{40}$$, so its data tree has depth 40 whether the registry holds one validator or two million.
 - **The limit counts chunks, not elements.** Basic types are packed. `balances` holds 4 values per chunk, so its depth is 38 for the same limit, and `previous_epoch_participation`, with one byte per element, has depth 35.
 
-The hash tree root of the mainnet state below confirms these rules. A wrong depth on any list changes the state root: depth 38 for the participation lists, or depth 6 for `proposer_lookahead` (64 values, so 16 chunks and depth 4), does not reproduce it. The published hasher, [`ssz_state.py`](https://github.com/rya-sge/access-denied/tree/main/verification/beacon-state-proofs-hard-fork-deneb-to-gloas), uses the correct depths.
+The hash tree root of the mainnet state below confirms these rules. A wrong depth on any list changes the state root: depth 38 for the participation lists, or depth 6 for `proposer_lookahead` (64 values, so 16 chunks and depth 4), does not reproduce it. The published hasher, [`ssz_state.py`](https://github.com/rya-sge/access-denied/tree/master/verification/beacon-state-proofs-hard-fork-deneb-to-gloas), uses the correct depths.
 
 ## Generalized index arithmetic
 
@@ -218,7 +218,7 @@ Both proofs pass a Python port of `is_valid_merkle_branch` and the Solidity veri
 
 A 64-byte input costs $$60 + 2 \times 12 = 84$$ gas in the SHA-256 precompile, so the precompile accounts for only $$53 \times 84 = 4452$$ of the first figure. The remainder is the memory and loop cost of a readable implementation.
 
-**Reproducing.** The state of slot 15,580,064 is no longer served, so the published code repeats the method on a newer finalized state, slot 15,687,296. In the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/beacon-state-proofs-hard-fork-deneb-to-gloas), one script hashes that state and builds the proofs, and another re-fetches the header above and recomputes its root. The published Foundry project, with the same library and a proof from slot 15,687,296, measures 43,483 and 56,837 gas; the difference comes from the test harness, which was not published with the first figures.
+**Reproducing.** The state of slot 15,580,064 is no longer served, so the published code repeats the method on a newer finalized state, slot 15,687,296. In the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/beacon-state-proofs-hard-fork-deneb-to-gloas), one script hashes that state and builds the proofs, and another re-fetches the header above and recomputes its root. The published Foundry project, with the same library and a proof from slot 15,687,296, measures 43,483 and 56,837 gas; the difference comes from the test harness, which was not published with the first figures.
 
 *Source:* `mainnet_state.py` and `mainnet_history.py` in the verification directory.
 
@@ -226,7 +226,7 @@ A 64-byte input costs $$60 + 2 \times 12 = 84$$ gas in the SHA-256 precompile, s
 
 ### Size and depth
 
-The depth of a container is $$\lceil \log_2 n \rceil$$. All the figures below come from `specs/*/beacon-chain.md` and `configs/mainnet.yaml` at the pinned `consensus-specs` commit, recomputed rather than copied. The [verification script](https://github.com/rya-sge/access-denied/tree/main/verification/beacon-state-proofs-hard-fork-deneb-to-gloas) reproduces every gindex, depth, proof length and stale-path outcome in this section and the next ones, and checks each against the figure printed here.
+The depth of a container is $$\lceil \log_2 n \rceil$$. All the figures below come from `specs/*/beacon-chain.md` and `configs/mainnet.yaml` at the pinned `consensus-specs` commit, recomputed rather than copied. The [verification script](https://github.com/rya-sge/access-denied/tree/master/verification/beacon-state-proofs-hard-fork-deneb-to-gloas) reproduces every gindex, depth, proof length and stale-path outcome in this section and the next ones, and checks each against the figure printed here.
 
 The table includes Heze, the draft consensus fork after Gloas. Its spec removes four fields, which is why it has 42 fields to the 46 of Gloas; the Gloas section below shows that the removed fields leave gaps and move nothing.
 
@@ -537,7 +537,7 @@ library BeaconProof {
 
 In `validatorFieldGindex`, `base << 41` appends the `0` of the data subtree and 40 zero bits, `| index` fills them, and `<< 3 | field` appends the path in `Validator`. The bound on `index` is needed because `index >= 2**40` would set the data bit or alter `base`, moving the path off the validator list.
 
-This code passed tests in Foundry with the real proof of the worked example and the Deneb and Electra gindices of the tables. It rejected a 52-sibling truncation and an empty proof with `leaf == root`. The [published tests](https://github.com/rya-sge/access-denied/tree/main/verification/beacon-state-proofs-hard-fork-deneb-to-gloas) (`test/BeaconProof.t.sol`, 14 tests) run the same checks with a 53-sibling proof from slot 15,687,296.
+This code passed tests in Foundry with the real proof of the worked example and the Deneb and Electra gindices of the tables. It rejected a 52-sibling truncation and an empty proof with `leaf == root`. The [published tests](https://github.com/rya-sge/access-denied/tree/master/verification/beacon-state-proofs-hard-fork-deneb-to-gloas) (`test/BeaconProof.t.sol`, 14 tests) run the same checks with a 53-sibling proof from slot 15,687,296.
 
 Gloas needs one more function, which computes the path from `i`. It is the same arithmetic as the tables above, and the published tests check it against the gindex tables (the arithmetic, not a hashed Gloas tree):
 
@@ -830,7 +830,7 @@ The points below are open, and should be checked before relying on the correspon
 | No deployed verifier was surveyed, so the article does not know of any contract that accepted a stale proof on mainnet. | The accepted-value outcomes are shown on real data, but their impact on any specific protocol is not. | Verifiers that read state-level fields with fixed-depth constants. |
 | The proofs of concept for both findings in `evm-hack-registry` are synthetic reductions, and they were not re-run for this article. | The quotations come from the reports, and only the Cantina reduction records a passing run. | The two findings' folders in [sanbir/evm-hack-registry](https://github.com/sanbir/evm-hack-registry/tree/52d0b80becc6a02b4a0a4abba4c5b3f748dab217) at the pinned commit. |
 | The Gloas proofs use real `Validator` roots inside a synthetic state and header. The "reverts" and "verifies" outcomes for a Gloas tree are deduced from positions. | They test the arithmetic, not a real Gloas state, and ePBS semantics of `state_root` were not studied. | Re-run on a Gloas devnet state, with `specs/gloas/beacon-chain.md` and EIP-7732. |
-| Glamsterdam has run on Sepolia since 6 October 2026 (epoch 353,024), and its Hoodi activation was postponed on 22 October 2026 with no new date. No Sepolia Gloas state was hashed for this article. | A real Gloas state now exists, so the progressive gindices and the "reverts" and "verifies" outcomes can be checked on it rather than on a synthetic state. | `mainnet_state.py` run against a finalized Sepolia state, and the [Glamsterdam on Hoodi Postponed](https://blog.ethereum.org/2026/10/22/glamsterdam-hoodi-delay) post for the mainnet schedule. |
+| Glamsterdam has run on Sepolia since 6 October 2026 (epoch 353,024). Its Hoodi activation was postponed on 22 October 2026 with no new date, then rescheduled on 1 December 2026 for Hoodi epoch 143,616 (15 December 2026, 19:12:24 UTC). Upstream `configs/mainnet.yaml` now sets `GLOAS_FORK_EPOCH` to 505,600 (26 January 2027), so the `2**64-1` Gloas epoch given earlier in this table no longer holds for mainnet. Whether Hoodi forked at that epoch was not checked, and no Sepolia Gloas state was hashed for this article. | A real Gloas state now exists, so the progressive gindices and the "reverts" and "verifies" outcomes can be checked on it rather than on a synthetic state, and verifiers have a mainnet date to be ready for. | `mainnet_state.py` run against a finalized Sepolia state; the [Glamsterdam on Hoodi Postponed](https://blog.ethereum.org/2026/10/22/glamsterdam-hoodi-delay) and [Glamsterdam Hoodi Testnet Reschedule](https://blog.ethereum.org/2026/12/01/glamsterdam-hoodi-reschedule) posts, and the upstream [`configs/mainnet.yaml`](https://github.com/ethereum/consensus-specs/blob/master/configs/mainnet.yaml), for the schedule. |
 | The 2026-11-04 state (slot 15,580,064) is not archived, and public checkpoint sync serves only the current state. The headers at slots 15,580,064 and 11,649,023 and execution blocks 26,340,577 and 22,431,084 are re-fetched and checked by `mainnet_history.py`, but the state size, the validator count, the walk nodes and the stale values of the tables cannot be recomputed. | The 4788 root of that block left the buffer after about 27.3 hours, so the original `eth_call` cannot be repeated. | `mainnet_state.py` reproduces the method on any recent finalized state while its root is in the buffer (done for slot 15,687,296, `snapshot.json`). |
 | The verification code is published (`gindex.py`, `ssz_state.py`, `mainnet_history.py`, `mainnet_state.py`, the Foundry tests and gas report), but the harness behind the first gas figures (43,417 and 55,659) was not. | The published harness measures 43,483 and 56,837 on a newer state, so the gas figures are close but not identical. | `gas_report.txt` and `forge_fork_output.txt` in the verification directory. |
 | Gas figures come from a readable reference implementation, in a Foundry gas report with EVM version `cancun` (the same `verify` costs 51,592 with `shanghai`, which has no `MCOPY` instruction). | An assembly verifier costs less, and calldata costs are excluded. | Re-measure on the implementation under review. |
@@ -846,7 +846,7 @@ The points below are open, and should be checked before relying on the correspon
 - [ethereum/EIPs](https://github.com/ethereum/EIPs): analyzed at commit [`41a838decba33325d01bd99b1cd6072c51214fac`](https://github.com/ethereum/EIPs/tree/41a838decba33325d01bd99b1cd6072c51214fac), 2026-11-04
 - [benjaminion/upgrading-ethereum-book](https://github.com/benjaminion/upgrading-ethereum-book): analyzed at commit [`e013f03c85a050f4fec6a3fa352672ddbdb197ce`](https://github.com/benjaminion/upgrading-ethereum-book/tree/e013f03c85a050f4fec6a3fa352672ddbdb197ce), 2026-11-04
 - [ethereum/execution-specs](https://github.com/ethereum/execution-specs): analyzed at commit [`aaae5abd382b6c0612add96bd8400d6fa4eb0617`](https://github.com/ethereum/execution-specs/tree/aaae5abd382b6c0612add96bd8400d6fa4eb0617), 2026-11-04
-- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/main/verification/beacon-state-proofs-hard-fork-deneb-to-gloas): 
+- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/master/verification/beacon-state-proofs-hard-fork-deneb-to-gloas): 
   - `gindex.py` recomputes the offline figures from the specs at the commit above, in 133 checks.
   - `mainnet_history.py` re-checks the historical headers and blocks.
   - `ssz_state.py` and `mainnet_state.py` hash a finalized state and build and verify the proofs; `snapshot.json` lets them re-check offline.
@@ -882,6 +882,8 @@ The points below are open, and should be checked before relying on the correspon
 - [Fusaka Mainnet Announcement](https://blog.ethereum.org/2025/11/06/fusaka-mainnet-announcement), Ethereum Foundation Protocol Coordination Team, 2025-11-06
 - [Glamsterdam Testnet Announcement](https://blog.ethereum.org/2026/09/17/glamsterdam-testnet-announcement), Ethereum Foundation, 2026-09-28
 - [Glamsterdam on Hoodi Postponed](https://blog.ethereum.org/2026/10/22/glamsterdam-hoodi-delay), Ethereum Foundation Protocol Cluster, 2026-10-22
+- [Glamsterdam Hoodi Testnet Reschedule](https://blog.ethereum.org/2026/12/01/glamsterdam-hoodi-reschedule), Ethereum Foundation Protocol Cluster, 2026-12-01, accessed 2026-12-29
+- [`configs/mainnet.yaml`](https://github.com/ethereum/consensus-specs/blob/master/configs/mainnet.yaml), ethereum/consensus-specs, `master` branch (undated), accessed 2026-12-29
 - [Update EIP-7773: update EIP status for glamsterdam](https://github.com/ethereum/EIPs/commit/1708a6cb84d683e9baa7ff9b5afc118e51b8415b), ethereum/EIPs, 2026-01-05
 - [Update EIP-7773: Promote CFI to SFI](https://github.com/ethereum/EIPs/commit/7b761e3d176730c488bfc4f1e3b261e3d93898b8), ethereum/EIPs, 2026-08-04
 
@@ -898,7 +900,7 @@ The points below are open, and should be checked before relying on the correspon
 
 - [Ethereum Upgrade Dencun - Overview]({{site.url_complet}}/2026/10/23/ethereum-dencun-upgrade-overview/)
 - [Ethereum Upgrade Pectra - Overview]({{site.url_complet}}/2025/05/02/ethereum-pectra-upgrade/)
-- [Ethereum Upgrade Fusaka - Overview]({{site.url_complet}}/2026/10/23/ethereum-fusaka-upgrade-overview/)
 - [Ethereum Upgrade Glamsterdam - Overview]({{site.url_complet}}/2026/10/23/ethereum-glamsterdam-upgrade-overview/)
 - [Ethereum's Hidden Contracts: The System Contracts Behind Every Block]({{site.url_complet}}/2026/11/04/ethereum-system-contracts/)
 - [SSZ vs RLP: How Ethereum Serialises Data on Each Layer]({{site.url_complet}}/2026/11/04/ssz-vs-rlp-ethereum-serialization/)
+- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)

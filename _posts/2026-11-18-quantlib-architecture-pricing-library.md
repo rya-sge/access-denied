@@ -337,7 +337,7 @@ ql.Settings.instance().evaluationDate = today + ql.Period(6, ql.Months)
 print(opt.NPV())                                # 6.40005 (fixed-date curves: 9.41340)
 ```
 
-The full script, which runs the fixed and moving versions side by side, is `moving_reference_date.py` in the [verification folder](https://github.com/rya-sge/access-denied/tree/main/verification/quantlib-architecture-pricing-library).
+The full script, which runs the fixed and moving versions side by side, is `moving_reference_date.py` in the [verification folder](https://github.com/rya-sge/access-denied/tree/master/verification/quantlib-architecture-pricing-library).
 
 6.40005 is the Black-Scholes value with $$T = 184/365$$, the days from 15 July 2025 to 15 January 2026. Neither version is wrong: a fixed reference date suits a one-off valuation, a moving one suits a risk system that rolls the date forward every day.
 
@@ -631,7 +631,7 @@ The sources were read and the examples run at one commit; the following points w
 
 - [lballabio/QuantLib](https://github.com/lballabio/QuantLib) — analyzed at commit [`1c418a9c1afcd9294c204d8082613e1f81f868a5`](https://github.com/lballabio/QuantLib/tree/1c418a9c1afcd9294c204d8082613e1f81f868a5) (after release [v1.44](https://github.com/lballabio/QuantLib/releases/tag/v1.44); `git describe` gives `v1.44-592-g1c418a9c1`), 2026-11-18. Files read: `AGENTS.md`, `.agents/architecture.md`, `.agents/build-and-test.md`, `.agents/extending-quantlib.md`, `News.md`, `ql/instrument.hpp`, `ql/pricingengine.hpp`, `ql/patterns/lazyobject.hpp`, `ql/settings.hpp`, `ql/settings.cpp`, `ql/termstructure.hpp`, `ql/processes/blackscholesprocess.cpp`, `Examples/EquityOption`.
 - [QuantLib-Python 1.44 on PyPI](https://pypi.org/project/QuantLib/) — the wheel used for the Python examples.
-- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/main/verification/quantlib-architecture-pricing-library) — the Python and C++ files that produced every number, with their output.
+- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/master/verification/quantlib-architecture-pricing-library) — the Python and C++ files that produced every number, with their output.
 
 ### Documentation and books
 

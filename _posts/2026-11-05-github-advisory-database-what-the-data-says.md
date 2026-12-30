@@ -411,7 +411,7 @@ The points below remain open after this analysis.
 ### Analyzed source
 
 - [github/advisory-database](https://github.com/github/advisory-database) — analyzed at commit [`b6d0ec57e5561f66c3121af72e24871d1d7f2902`](https://github.com/github/advisory-database/tree/b6d0ec57e5561f66c3121af72e24871d1d7f2902) of 2026-11-04, accessed 2026-11-05
-- [Analysis script and results](https://github.com/rya-sge/access-denied/tree/main/verification/github-advisory-database-what-the-data-says)
+- [Analysis script and results](https://github.com/rya-sge/access-denied/tree/master/verification/github-advisory-database-what-the-data-says)
 
 ### Specifications and documentation
 

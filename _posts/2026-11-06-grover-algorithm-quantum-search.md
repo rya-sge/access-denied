@@ -377,7 +377,7 @@ One statement in section 6 looks like an error and is not. It says BBHT show the
 
 ### Verification of the numbers
 
-Most derived values in this article come from [`verify_grover.py`](https://github.com/rya-sge/access-denied/tree/main/verification/grover-algorithm-quantum-search). It builds $$W$$, $$R$$ and $$D$$ explicitly and checks $$D = WRW$$, runs the Theorem 2 recurrence up to $$N = 2^{20}$$, and compares a full state-vector simulation with the closed form for $$N$$ up to 1024 and several values of $$M$$. It also reproduces the BBHT figures for $$N = 2^{20}$$ and their Lemma 2, the averaged success probability $$P_m$$ of a uniformly random iteration count. The values for $$N = 1024$$ in the figure (25 and 12 iterations, $$P = 0.0023$$) come from the figure's own script, `grover-success-probability.py`.
+Most derived values in this article come from [`verify_grover.py`](https://github.com/rya-sge/access-denied/tree/master/verification/grover-algorithm-quantum-search). It builds $$W$$, $$R$$ and $$D$$ explicitly and checks $$D = WRW$$, runs the Theorem 2 recurrence up to $$N = 2^{20}$$, and compares a full state-vector simulation with the closed form for $$N$$ up to 1024 and several values of $$M$$. It also reproduces the BBHT figures for $$N = 2^{20}$$ and their Lemma 2, the averaged success probability $$P_m$$ of a uniformly random iteration count. The values for $$N = 1024$$ in the figure (25 and 12 iterations, $$P = 0.0023$$) come from the figure's own script, `grover-success-probability.py`.
 
 ### Timeline
 
@@ -458,7 +458,7 @@ These points were not settled by the sources read, or rest on inference, and sho
 
 ### Analyzed source
 
-- [Verification script](https://github.com/rya-sge/access-denied/tree/main/verification/grover-algorithm-quantum-search) for the numbers in this article, 2026-11-06
+- [Verification script](https://github.com/rya-sge/access-denied/tree/master/verification/grover-algorithm-quantum-search) for the numbers in this article, 2026-11-06
 
 ### Primary paper
 

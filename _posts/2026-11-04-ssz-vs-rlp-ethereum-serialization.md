@@ -666,7 +666,7 @@ The points below were not settled by the sources or by the runs.
 - [ethereum/tests](https://github.com/ethereum/tests) — `RLPTests` at commit [`c67e485ff8b5be9abc8ad15345ec21aa22e290d9`](https://github.com/ethereum/tests/tree/c67e485ff8b5be9abc8ad15345ec21aa22e290d9), 2026-11-04
 - [ethereum/solidity-deposit-contract](https://github.com/ethereum/solidity-deposit-contract) — analyzed at commit [`5bf2741b50c58b844225f89018041c5d54726f8e`](https://github.com/ethereum/solidity-deposit-contract/tree/5bf2741b50c58b844225f89018041c5d54726f8e), 2026-11-04
 - [benjaminion/upgrading-ethereum-book](https://github.com/benjaminion/upgrading-ethereum-book) — analyzed at commit [`e013f03c85a050f4fec6a3fa352672ddbdb197ce`](https://github.com/benjaminion/upgrading-ethereum-book/tree/e013f03c85a050f4fec6a3fa352672ddbdb197ce), 2026-11-04
-- [Verification code](https://github.com/rya-sge/access-denied/tree/main/verification/ssz-vs-rlp-ethereum-serialization) for this article
+- [Verification code](https://github.com/rya-sge/access-denied/tree/master/verification/ssz-vs-rlp-ethereum-serialization) for this article
 
 ### Specifications
 
@@ -705,3 +705,4 @@ The points below were not settled by the sources or by the runs.
 - [Solidity ABI Encoding – Overview]({{site.url_complet}}/2025/07/29/solidity-abi-encoding-overview/)
 - [Merkle Patricia Forestry on Cardano — How It Differs From Other Merkle Trees]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
 - [Ethereum Upgrade Glamsterdam - Overview]({{site.url_complet}}/2026/10/23/ethereum-glamsterdam-upgrade-overview/)
+- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)

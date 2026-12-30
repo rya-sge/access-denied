@@ -308,7 +308,7 @@ For each bottom WOTS+ key $$\ell$$, let $$F(\ell)$$ be the footprint of a signat
 - **The authentication nodes hang off that path.** Each is the sibling of a path node at the same level, so its parent is the next node of the path, and it is adjacent to the path in $$T$$.
 - **$$H_B$$ is a hypertree with host tree $$T$$**, since each footprint is a path plus pendant vertices and induces a connected subtree. All footprints contain the top root, so $$H_B$$ is Helly with a common vertex, and its line graph is complete, hence chordal.
 
-By the duality of the earlier section, the duals of $$H_A$$ and $$H_B$$ are α-acyclic, with $$T$$ as a join tree. A [verification script](https://github.com/rya-sge/access-denied/tree/main/verification/hypergraph-hypertree) checks both readings by brute force in five small cases, $$(d, h') = (2,2), (3,2), (2,3), (4,1)$$ and $$(3,1)$$; it skips the direct Helly test of the first reading in the two largest, $$(3,2)$$ and $$(2,3)$$, where the argument above applies. The same folder checks the Fano plane claims and the small examples of the hypergraph sections.
+By the duality of the earlier section, the duals of $$H_A$$ and $$H_B$$ are α-acyclic, with $$T$$ as a join tree. A [verification script](https://github.com/rya-sge/access-denied/tree/master/verification/hypergraph-hypertree) checks both readings by brute force in five small cases, $$(d, h') = (2,2), (3,2), (2,3), (4,1)$$ and $$(3,1)$$; it skips the direct Helly test of the first reading in the two largest, $$(3,2)$$ and $$(2,3)$$, where the argument above applies. The same folder checks the Fano plane claims and the small examples of the hypergraph sections.
 
 ### Where the correspondence stops
 
@@ -457,7 +457,7 @@ The following points are not settled by the sources read for this article.
 
 ### Verification code
 
-- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/main/verification/hypergraph-hypertree): the Python scripts that check the Fano plane claims, the small examples of the hypergraph sections and both hypergraph readings of the signature hypertree, with their output
+- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/master/verification/hypergraph-hypertree): the Python scripts that check the Fano plane claims, the small examples of the hypergraph sections and both hypergraph readings of the signature hypertree, with their output
 
 ### Related articles
 

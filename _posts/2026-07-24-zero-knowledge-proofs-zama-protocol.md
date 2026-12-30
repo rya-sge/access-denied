@@ -339,6 +339,7 @@ The points below are not settled by the sources the article cites, or were added
 | The fee range ($0.5$ to $0.005$ per verification, $0.008$ to $0.8$ per transfer) is the litepaper's figure, not a live price list. | Fees quoted in USD and settled in ZAMA can be revised. | The fee section of the [litepaper](https://docs.zama.org/protocol/zama-protocol-litepaper) and any current fee schedule Zama publishes. |
 | The prerequisites (FHE, proofs of knowledge, CRS, threshold MPC, range proofs, EIP-712, Shor's algorithm) were added from general knowledge. | They frame how the body is read. | A standard cryptography textbook, and [EIP-712](https://eips.ethereum.org/EIPS/eip-712) for the typed-data format. |
 | `EIP-1153 — Transient storage opcodes` is listed in the References but not used in the body. | A reader cannot tell which claim it supports. | Whether a sentence on transient storage (for example the ACL's transient permissions) was dropped from the body. |
+| The GitHub repository `zama-ai/fhevm` seems no longer accessible: on 2026-12-29 it answered HTTP 404 and no longer appeared among the zama-ai organisation's public repositories. | Every link to it in this article cannot be opened until the repository is restored or moved. | [github.com/zama-ai](https://github.com/zama-ai) (accessed 2026-12-29) for a renamed or restored repository. |
 
 ## References
 

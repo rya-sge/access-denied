@@ -313,7 +313,7 @@ Both split a long-short portfolio into two long-only sub-problems. `lp_portfolio
 
 ### Set-up
 
-All examples run on `tests/resources/stock_prices.csv` from the repository: 20 US stocks, 7,126 daily prices from 1989-12-29 to 2018-04-11. The environment was a `python:3.12-slim` container with PyPortfolioOpt installed from the pinned source, cvxpy 1.9.3, numpy 2.5.5, pandas 3.1.1 and SciPy 1.17.1, with networking disabled. The scripts and their full output are in [the verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/pyportfolioopt-portfolio-optimization).
+All examples run on `tests/resources/stock_prices.csv` from the repository: 20 US stocks, 7,126 daily prices from 1989-12-29 to 2018-04-11. The environment was a `python:3.12-slim` container with PyPortfolioOpt installed from the pinned source, cvxpy 1.9.3, numpy 2.5.5, pandas 3.1.1 and SciPy 1.17.1, with networking disabled. The scripts and their full output are in [the verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/pyportfolioopt-portfolio-optimization).
 
 The sample is not a clean data set. Several tickers start trading late, so their columns are mostly empty at the start:
 
@@ -672,15 +672,16 @@ These points were not settled by the source and the runs; check them before rely
 | The equivalence between quadratic utility and mean-variance for exponential utility with normal returns is stated from general knowledge. | It justifies the reading of `max_quadratic_utility` as utility maximisation. | A portfolio-theory textbook chapter on mean-variance and expected utility. |
 | The PyPI wheels and the dependencies were not part of the security review. | A different artifact or a compromised dependency is outside the verdict. | [PyPortfolioOpt on PyPI](https://pypi.org/project/pyportfolioopt/) file hashes against a build of the pinned source. |
 | That means are harder to estimate than variances, and that mean-variance optimisers overweight the assets with the largest estimation errors, are stated from general knowledge. | The article uses both to read the out-of-sample table and the BABA weight. | Literature on estimation error in mean-variance optimisation, for example the shrinkage papers in the References and their citations. |
-| The verification run records that `lp_portfolio()` and `greedy_portfolio()` buy six lines from the eight-holding maximum-Sharpe portfolio, but not which two holdings get no shares or why. | A reader may assume the two smallest weights round to zero shares, which the run does not show. | [`verification/pyportfolioopt-portfolio-optimization/allocation.py`](https://github.com/rya-sge/access-denied/tree/main/verification/pyportfolioopt-portfolio-optimization), extended to print the allocation dictionaries and the latest prices. |
+| The verification run records that `lp_portfolio()` and `greedy_portfolio()` buy six lines from the eight-holding maximum-Sharpe portfolio, but not which two holdings get no shares or why. | A reader may assume the two smallest weights round to zero shares, which the run does not show. | [`verification/pyportfolioopt-portfolio-optimization/allocation.py`](https://github.com/rya-sge/access-denied/tree/master/verification/pyportfolioopt-portfolio-optimization), extended to print the allocation dictionaries and the latest prices. |
 | The out-of-sample table is one split of 15 months. | It cannot rank methods; a rolling or resampled test would be needed. | A walk-forward test over several windows, or Monte Carlo resampling of `mu` and `S`. |
+| Two references need correcting. The 1991 Black-Litterman paper is titled "Asset Allocation: Combining Investor Views with Market Equilibrium", *The Journal of Fixed Income* 1(2), 7-18, DOI 10.3905/jfi.1991.408013; the library's docs shorten the title. It is the right citation for the sentence it supports, and the companion concepts article cites the later *Financial Analysts Journal* paper, "Global Portfolio Optimization" (1992), which presents the same model. The Idzorek link on `faculty.fuqua.duke.edu` did not answer on 2026-12-29; the same PDF is served at `people.duke.edu`. | The Idzorek link in the References did not load, and the 1991 entry has no link. | [Black and Litterman (1991)](https://doi.org/10.3905/jfi.1991.408013) (Crossref record, accessed 2026-12-29); [Idzorek's guide](https://people.duke.edu/~charvey/Teaching/BA453_2006/Idzorek_onBL.pdf) (2005, accessed 2026-12-29). |
 
 ## References
 
 ### Analyzed source
 
 - [PyPortfolio/PyPortfolioOpt](https://github.com/PyPortfolio/PyPortfolioOpt) (formerly `robertmartin8/PyPortfolioOpt`) — analyzed at commit [`a6638d2e06dae6f444fd022cfd4b3c528902a85b`](https://github.com/PyPortfolio/PyPortfolioOpt/tree/a6638d2e06dae6f444fd022cfd4b3c528902a85b), eight commits after release [v1.6.0](https://github.com/PyPortfolio/PyPortfolioOpt/releases/tag/v1.6.0), 2026-11-18
-- [Verification scripts and outputs for this article](https://github.com/rya-sge/access-denied/tree/main/verification/pyportfolioopt-portfolio-optimization)
+- [Verification scripts and outputs for this article](https://github.com/rya-sge/access-denied/tree/master/verification/pyportfolioopt-portfolio-optimization)
 - [PyPortfolioOpt documentation](https://pyportfolioopt.readthedocs.io/en/latest/)
 - Martin, R. A. (2021), [PyPortfolioOpt: portfolio optimization in Python](https://doi.org/10.21105/joss.03066), Journal of Open Source Software 6(61), 3066
 

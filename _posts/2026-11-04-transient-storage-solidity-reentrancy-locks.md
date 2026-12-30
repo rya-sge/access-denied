@@ -15,7 +15,7 @@ isMermaid: true
 
 Transient storage gives a contract a key-value store that behaves like storage during a transaction and is empty when the next one starts. In a reentrancy lock it costs about a fifth of a storage lock, and OpenZeppelin now marks its storage guard for removal in v6.0. The same lifetime is also the main source of bugs: the value ends with the transaction, not with the call that wrote it.
 
-This article reads [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) as implemented in the execution specs, follows the Solidity support release by release, and measures six locks with real transaction receipts. It then tests what goes wrong and examines two real failures: the Startale account drain, and the solc bug `TransientStorageClearingHelperCollision`. Every measured value comes from the [verification code](https://github.com/rya-sge/access-denied/tree/main/verification/transient-storage-solidity-reentrancy-locks).
+This article reads [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) as implemented in the execution specs, follows the Solidity support release by release, and measures six locks with real transaction receipts. It then tests what goes wrong and examines two real failures: the Startale account drain, and the solc bug `TransientStorageClearingHelperCollision`. Every measured value comes from the [verification code](https://github.com/rya-sge/access-denied/tree/master/verification/transient-storage-solidity-reentrancy-locks).
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -556,7 +556,7 @@ The rows below concern the test setup, the compiler runs and the sources read on
 
 ### Analyzed source
 
-- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/main/verification/transient-storage-solidity-reentrancy-locks)
+- [Verification code for this article](https://github.com/rya-sge/access-denied/tree/master/verification/transient-storage-solidity-reentrancy-locks)
 - [ethereum/execution-specs](https://github.com/ethereum/execution-specs) — analyzed at commit [`aaae5abd382b6c0612add96bd8400d6fa4eb0617`](https://github.com/ethereum/execution-specs/tree/aaae5abd382b6c0612add96bd8400d6fa4eb0617), 2026-11-04; upstream [`118c4328c1909b8e5ba2eb2b0689352c2cc2b2b7`](https://github.com/ethereum/execution-specs/tree/118c4328c1909b8e5ba2eb2b0689352c2cc2b2b7) has no change under the Cancun source
 - [argotorg/solidity](https://github.com/argotorg/solidity) — analyzed at commit [`3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6`](https://github.com/argotorg/solidity/tree/3bd40f0a7c58b69bcf3d7fa7ead53479cb1632c6) (11 commits after v0.8.38), 2026-11-04; latest release v0.8.38; `develop` at [`765afa060216e348392261f5fa7d60188b3d1410`](https://github.com/argotorg/solidity/tree/765afa060216e348392261f5fa7d60188b3d1410) changes neither `bugs.json` nor the transient documentation
 - [ethereum/go-ethereum](https://github.com/ethereum/go-ethereum) — analyzed at commit [`8b8bb43a732d5d3441c646e62352d25bdaccb30f`](https://github.com/ethereum/go-ethereum/tree/8b8bb43a732d5d3441c646e62352d25bdaccb30f) (5 commits after v1.17.9), 2026-11-04
