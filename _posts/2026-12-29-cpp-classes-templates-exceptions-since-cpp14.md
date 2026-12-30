@@ -98,9 +98,9 @@ The advice to prefer the member initialiser list over assignments in the constru
 
 Two statements about static data members need an update.
 
-The first one is **incorrect**: the slides warn that there is no default initialisation to zero. A variable with static storage duration that has no constant initial value is zero-initialised before the program starts, and static members are included. The test program defines `int V::n;` without a value and prints 0.
+The first one is **incorrect**: the course warns that there is no default initialisation to zero. A variable with static storage duration that has no constant initial value is zero-initialised before the program starts, and static members are included. The test program defines `int V::n;` without a value and prints 0.
 
-The second one is **outdated**: the slides require a definition outside the class, in the `.cpp` file. Since C++17 a static member can be declared `inline` and initialised in the class, even when the header is included in many files.
+The second one is **outdated**: the course requires a definition outside the class, in the `.cpp` file. Since C++17 a static member can be declared `inline` and initialised in the class, even when the header is included in many files.
 
 ```cpp
 struct Counter {
@@ -119,7 +119,7 @@ void operator+(const A&, int) { std::puts("non-member(int)"); }
 // a + 1 prints "non-member(int)": the exact match beats the conversion to long
 ```
 
-The slides also state that a compound assignment such as `+=` has to be a member function. In C++14 that rule covered four operators only: simple assignment, subscript, call and arrow. The test program confirms it: a non-member `operator+=` compiles, and a non-member `operator=` is rejected.
+The course also states that a compound assignment such as `+=` has to be a member function. In C++14 that rule covered four operators only: simple assignment, subscript, call and arrow. The test program confirms it: a non-member `operator+=` compiles, and a non-member `operator=` is rejected.
 
 Writing `+=` as a member remains a common convention, and the canonical form shown in the lecture is **current**:
 
@@ -195,7 +195,7 @@ std::vector values{1, 2, 3};  // std::vector<int>
 
 ### Smaller syntax changes
 
-The constant π, written in the lecture as a variable template or taken from Boost, is available as `std::numbers::pi_v<T>` since C++20. Several restrictions mentioned in the slides were lifted one by one:
+The constant π, written in the lecture as a variable template or taken from Boost, is available as `std::numbers::pi_v<T>` since C++20. Several restrictions mentioned in the course were lifted one by one:
 
 | Restriction in the lecture | Status | Since |
 |---|---|---|
@@ -267,18 +267,18 @@ flowchart TD
 
 Without a matching handler, the standard lets the implementation choose whether the stack is unwound before `std::terminate`. In the test with GCC, the local object is not destroyed. A program that relies on destructors therefore catches its exceptions in `main` at the latest.
 
-The advice to catch by reference is right, but the reason given is **incorrect**. The slides say that a handler always receives a copy, even with a reference. In fact the handler's reference is bound to the exception object itself. With a copy constructor that prints a message, `catch (const E& e)` prints nothing and `catch (E e)` prints one `copy`. Catching by value has a second cost: when the handler names a base class, the derived part is sliced off and the message returned by `what()` is lost.
+The advice to catch by reference is right, but the reason given is **incorrect**. The course says that a handler always receives a copy, even with a reference. In fact the handler's reference is bound to the exception object itself. With a copy constructor that prints a message, `catch (const E& e)` prints nothing and `catch (E e)` prints one `copy`. Catching by value has a second cost: when the handler names a base class, the derived part is sliced off and the message returned by `what()` is lost.
 
 Two more statements need a correction:
 
-- **Conversions.** The slides require the exact type, or a base class of it. The rule for numbers is right: `throw 1` is not caught by `catch (double)`. One case is missing, since some pointer conversions are accepted, so a thrown `Derived*` is caught by `catch (Base*)`.
+- **Conversions.** The course requires the exact type, or a base class of it. The rule for numbers is right: `throw 1` is not caught by `catch (double)`. One case is missing, since some pointer conversions are accepted, so a thrown `Derived*` is caught by `catch (Base*)`.
 - **Virtual functions.** The short introduction to inheritance says that a derived class *must* implement the virtual functions of its base. Only a *pure* virtual function (`= 0`) has to be overridden before objects can be created. The other ones are inherited.
 
 Finally, the lecture's example class, a fixed-size stack named `Pile`, throws string literals, against its own advice to throw dedicated types. A handler for `std::exception` does not catch them.
 
 ### Exception specifications
 
-A function used to be able to list the exceptions it may throw. The slides call this syntax deprecated, which is **outdated**: it has since been removed.
+A function used to be able to list the exceptions it may throw. The course calls this syntax deprecated, which is **outdated**: it has since been removed.
 
 | Form | C++14 | C++17 | C++20 and C++23 |
 |---|---|---|---|
@@ -317,7 +317,7 @@ When the assignment throws, `size` counts an element that was never stored. The 
 
 The lecture's argument for the functions that test whether the stack is empty or full mixes two ideas. They offer the no-throw guarantee because nothing in them can throw, and not because they leave the object unchanged. A function can be `const` and still throw.
 
-For the removal, the slides split the operation into `top()` and `pop()`, as `std::stack` does, because returning a copy could throw after the size had changed. This is still correct. With a type whose move cannot throw, a single function is also safe. It can return a `std::optional` (C++17), which holds either a value or nothing:
+For the removal, the course splits the operation into `top()` and `pop()`, as `std::stack` does, because returning a copy could throw after the size had changed. This is still correct. With a type whose move cannot throw, a single function is also safe. It can return a `std::optional` (C++17), which holds either a value or nothing:
 
 ```cpp
 std::optional<T> pop() noexcept {   // T must be nothrow-movable
@@ -354,7 +354,7 @@ The name `std::unexpected` was freed by the removal of the old handler function 
 
 ### Ending the program
 
-The slides state that `std::exit` calls the destructors of automatic and static objects. This is **incorrect** for automatic objects, and the difference matters for files or locks held by a local variable. The standard says that objects with automatic storage duration are not destroyed by a call to `exit()`.
+The course states that `std::exit` calls the destructors of automatic and static objects. This is **incorrect** for automatic objects, and the difference matters for files or locks held by a local variable. The standard says that objects with automatic storage duration are not destroyed by a call to `exit()`.
 
 The test programs have one global object, one local object and one function registered with `atexit`:
 
@@ -514,5 +514,6 @@ These points rest on general knowledge, or could not be confirmed from the sourc
 
 - [C Types, Pointers and Memory - From C11 to C23]({{site.url_complet}}/2026/12/29/c-types-pointers-memory-c11-to-c23/)
 - [C Strings and Files - Reading Input Safely in C23]({{site.url_complet}}/2026/12/29/c-strings-files-safe-input-output/)
+- [Linear Data Structures - Arrays, Lists, Deques and Heaps in C++]({{site.url_complet}}/2026/12/29/linear-data-structures-arrays-lists-deques-heaps/)
 - [Les wrappers de fonctions en C++ avec std::function]({{site.url_complet}}/2021/08/13/cplusplus-wrapper-fonction/)
 - [Vulnérabilités avec le langage C]({{site.url_complet}}/2021/06/22/vulnerabilite-langage-c/)

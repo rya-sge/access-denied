@@ -4,7 +4,7 @@ Index of all articles under `_posts/`. One row per article: filename (the slug u
 
 This file is maintained as the lookup table for the `update-article` skill: when asked to update an article, match the request against the **Title** / **Description** / **Filename** columns here to identify the target `_posts/<filename>` before editing.
 
-**Total: 401 articles.** Regenerate with the scanner described at the bottom of this file after adding or renaming posts.
+**Total: 405 articles.** Regenerate with the scanner described at the bottom of this file after adding or renaming posts.
 
 | Filename | Title | Categories | Description |
 |----------|-------|------------|-------------|
@@ -409,6 +409,10 @@ This file is maintained as the lookup table for the `update-article` skill: when
 | `2026-12-29-cpp-classes-templates-exceptions-since-cpp14.md` | C++ Classes, Templates and Exceptions - What Changed Since C++14 | programmation | A C++14 course on classes, templates and exceptions checked against C++23: which rules still hold, which are outdated, and which were wrong from the start. |
 | `2026-12-29-c-types-pointers-memory-c11-to-c23.md` | C Types, Pointers and Memory - From C11 to C23 | programmation security | A C11 course on the preprocessor, types, pointers, dynamic memory, structures and unions checked against C23: what is current, outdated or incorrect. |
 | `2026-12-29-c-strings-files-safe-input-output.md` | C Strings and Files - Reading Input Safely in C23 | programmation security | C strings and files reviewed against C23 and POSIX: safe input with fgets and strtol, strncpy traps, exclusive file creation, and what older courses get wrong. |
+| `2026-12-29-algorithm-complexity-recursion-game-trees.md` | Algorithm Complexity and Recursion - From Binary Search to Game Trees | programmation | Complexity, recursion, permutations and game trees reviewed with test programs in C++20: what is current, what is outdated, and common mistakes. |
+| `2026-12-29-sorting-algorithms-c-cpp-guarantees.md` | Sorting Algorithms - What C and C++ Guarantee | programmation | Insertion, Shell, merge, quick and heap sort compared by measured comparisons, then what qsort, std::sort and std::stable_sort promise, and what they do not. |
+| `2026-12-29-linear-data-structures-arrays-lists-deques-heaps.md` | Linear Data Structures - Arrays, Lists, Deques and Heaps in C++ | programmation | Dynamic arrays, circular buffers, linked lists, deques and heaps with tested C++ code: growth, iterator invalidation, splice, and how to choose a container. |
+| `2026-12-29-binary-search-trees-traversal-deletion-std-set.md` | Binary Search Trees - Traversal, Deletion and std::set | programmation | Tree traversals, binary search trees, Hibbard deletion, rank and rebalancing with tested C++ code, then what std::set and std::map guarantee since C++11. |
 
 ---
 

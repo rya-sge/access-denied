@@ -168,3 +168,8 @@ Still, you must keep the array sorted, making it harder (less efficient) to inse
 The mindmap below summarizes the article.
 
 ![Sorted vs unsorted array mindmap]({{site.url_complet}}/assets/article/algorithme/2023-01-06-sorted-unsorted-array-mindmap.png)
+
+## Related articles
+
+- [Sorting Algorithms - What C and C++ Guarantee]({{site.url_complet}}/2026/12/29/sorting-algorithms-c-cpp-guarantees/)
+- [Linear Data Structures - Arrays, Lists, Deques and Heaps in C++]({{site.url_complet}}/2026/12/29/linear-data-structures-arrays-lists-deques-heaps/)

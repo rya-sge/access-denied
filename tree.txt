@@ -1790,3 +1790,15 @@ _posts/2026-12-29-c-strings-files-safe-input-output.md
 
 _posts/2026-09-28-zama-kmsgeneration-contract.md
   assets/article/blockchain/zamafhe/2026-09-28-zama-kmsgeneration-contract-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-algorithm-complexity-recursion-game-trees.md
+  assets/article/programmation/algorithms/2026-12-29-algorithm-complexity-recursion-game-trees-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-sorting-algorithms-c-cpp-guarantees.md
+  assets/article/programmation/algorithms/2026-12-29-sorting-algorithms-c-cpp-guarantees-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-linear-data-structures-arrays-lists-deques-heaps.md
+  assets/article/programmation/algorithms/2026-12-29-linear-data-structures-arrays-lists-deques-heaps-mindmap.puml   (mindmap -> .png, cover image)
+
+_posts/2026-12-29-binary-search-trees-traversal-deletion-std-set.md
+  assets/article/programmation/algorithms/2026-12-29-binary-search-trees-traversal-deletion-std-set-mindmap.puml   (mindmap -> .png, cover image)

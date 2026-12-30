@@ -107,7 +107,7 @@ C23 also adds `strdup` and `strndup`, until then provided by POSIX only. They al
 
 ### Searching, splitting and classifying
 
-Three functions have conditions that the slides mention only in part:
+Three functions have conditions that the course mentions only in part:
 
 - **`strtok`** replaces each separator with `'\0'` in its argument and keeps its position in a hidden variable. Splitting a text into lines and each line into words with it fails, because the inner loop overwrites the position of the outer one. POSIX provides `strtok_r`, where the caller holds the position.
 - **`strchr` and `strstr`** are shown with two versions, one of them for constant strings. That is the C++ interface. In C a single function returned a modifiable pointer even for a constant argument, so the protection was lost in silence. Since C23 the result is constant when the argument is.
@@ -119,7 +119,7 @@ Three functions have conditions that the slides mention only in part:
 
 The warning about `scanf("%s", name)` is **current**: nothing limits the number of characters stored. The width form `"%80s"` is also current. It stores at most 80 characters plus the terminator, so the array needs 81 elements.
 
-The slides call `gets` obsolete. This is **outdated**, since C11 removed the function from the standard. No safe use of it exists, although GCC still links it with a warning in C99 mode.
+The course calls `gets` obsolete. This is **outdated**, since C11 removed the function from the standard. No safe use of it exists, although GCC still links it with a warning in C99 mode.
 
 For a whole line, `fgets` is simpler because it receives the size of the array. It keeps the newline when there is room for it. If the newline is missing, either the line fits exactly, or the input has ended, or the line is too long, and reading one more character tells which.
 
@@ -195,7 +195,7 @@ flowchart TD
 
 ### Return values of scanf
 
-The slides say that `scanf` returns 0 after an error, and that `%n` makes it return the number of characters read. Both are **incorrect**. The actual behaviour is:
+The course says that `scanf` returns 0 after an error, and that `%n` makes it return the number of characters read. Both are **incorrect**. The actual behaviour is:
 
 - When the input ends before the first conversion, the result is `EOF` and not 0, as for `sscanf` on an empty string. The value 0 means that input was present but did not match the format.
 - `%n` gives the number of characters read so far. The function does not return that number. It *stores* it through a pointer, and `%n` does not count as a conversion in the result.
@@ -219,7 +219,7 @@ A string supplied by the user is never passed as the format: the call is `printf
 
 ### Command line and environment
 
-The description of `argc` and `argv` is **current**. The slides attribute the variable `environ` to `stdlib.h`, which is **incorrect**. It belongs to POSIX, where the program declares it itself with `extern char **environ;`. ISO C provides only `getenv`.
+The description of `argc` and `argv` is **current**. The course attributes the variable `environ` to `stdlib.h`, which is **incorrect**. It belongs to POSIX, where the program declares it itself with `extern char **environ;`. ISO C provides only `getenv`.
 
 Command-line arguments and environment variables come from outside the program. Their length is not limited by the program, so they need the same checks as text read from the keyboard.
 
@@ -229,7 +229,7 @@ Command-line arguments and environment variables come from outside the program. 
 
 The sequence is **current**: open, test for `NULL`, use, close. `perror` adds a colon by itself, so `perror("fichier.txt")` is enough, while `perror("Error: ")` prints two colons.
 
-The slides display the content of the `FILE` structure. Those fields belong to one implementation, and others differ. A program uses only the pointer and never reads the fields.
+The course displays the content of the `FILE` structure. Those fields belong to one implementation, and others differ. A program uses only the pointer and never reads the fields.
 
 The list of modes is **outdated** by one letter, and its `t` for text is an extension that ISO C does not define. Mode `"w"` erases an existing file without warning. Since C11, `x` can be added to a `w` mode, and the call then fails if the file exists:
 
@@ -243,7 +243,7 @@ Testing first with another `fopen` in mode `"r"` does not give the same protecti
 
 The distinction between the two modes is **current**. On Linux they are identical. On Windows, text mode converts the end of line between `\n` and the pair CR LF, which corrupts an image or an archive opened without `b`.
 
-The slides compare the storage of `int n = 123` and show one byte for the binary form. The value takes `sizeof(int)` bytes, four on the test machine:
+The course compares the storage of `int n = 123` and shows one byte for the binary form. The value takes `sizeof(int)` bytes, four on the test machine:
 
 | Form | Bytes written | Portable between machines |
 |---|---|---|
@@ -263,7 +263,7 @@ while (fscanf(f, "%d", &value) == 1) { /* use value */ }
 if (ferror(f)) { /* the loop stopped on an error, not at the end */ }
 ```
 
-The result of `fgetc` is stored in an `int`, as the slides say. In a `char`, `EOF` cannot be distinguished from a valid byte.
+The result of `fgetc` is stored in an `int`, as the course says. In a `char`, `EOF` cannot be distinguished from a valid byte.
 
 The lecture's copy program is described as simplified and ignores errors. A complete version checks each step that can lose data, including the `fclose` of the output, since the last data may be written only at that moment. The central part follows, where `result` is 0 at the start and -1 after an error:
 
@@ -284,20 +284,20 @@ Moving to the end with `fseek` and reading the position with `ftell` is **curren
 
 ### Flushing
 
-`fflush` on an output stream is **current**. The slides add that `fflush(stdin)` empties the input buffer on Windows but is not recommended, and that advice is **current** as well. For an input stream the answer depends on the reference:
+`fflush` on an output stream is **current**. The course adds that `fflush(stdin)` empties the input buffer on Windows but is not recommended, and that advice is **current** as well. For an input stream the answer depends on the reference:
 
 | Reference | `fflush` on an input stream |
 |---|---|
 | ISO C, C23 included | Undefined behaviour |
 | POSIX.1-2024 | Defined if the file is capable of seeking and not already at its end |
 
-The slides of the files chapter describe the POSIX rule without naming it. A keyboard is not capable of seeking, so `fflush(stdin)` is not a portable way to discard typed characters. The loop in `read_line` is.
+The course describes the POSIX rule without naming it. A keyboard is not capable of seeking, so `fflush(stdin)` is not a portable way to discard typed characters. The loop in `read_line` is.
 
 `fflush` transfers the data to the operating system only. It does not guarantee that the data is on the disk after a power failure.
 
 ### Temporary files
 
-`tmpnam` returns a name that no file uses at the time of the call. The slides say that it allocates the memory for the name, which is **incorrect**: with a null argument it returns a static buffer that the next call overwrites.
+`tmpnam` returns a name that no file uses at the time of the call. The course says that it allocates the memory for the name, which is **incorrect**: with a null argument it returns a static buffer that the next call overwrites.
 
 The function itself is **outdated**. Another process can create a file or a symbolic link with that name before the program opens it. POSIX marks `tmpnam` obsolete, the Linux manual says never to use it, and the GNU linker prints a warning. The replacements create and open the file in one step:
 
@@ -410,7 +410,7 @@ These points rest on general knowledge, or could not be confirmed from the sourc
 | The behaviour on Windows (text mode, `long` of 32 bits, `SEEK_END`) was not tested. | The programs ran on Linux only. | The Microsoft documentation of `fopen` and `ftell`. |
 | `strtok_r`, `ftello` and `mkstemp` were named from general knowledge or a manual page, without a test. | Their exact conditions of use are not described. | Their pages in [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/). |
 | The statement that C90 contains `strtod` and `strtol` rests on a compilation with `-std=c90`. | The C90 text itself was not read. | ISO/IEC 9899:1990. |
-| The PNG signature, the command `file`, and the statement that `FILE` differs between libraries come from general knowledge. | They support the corrections on file types and on the slide that shows `FILE`. | The PNG specification and the manual page of `file`. |
+| The PNG signature, the command `file`, and the statement that `FILE` differs between libraries come from general knowledge. | They support the corrections on file types and on the content of `FILE`. | The PNG specification and the manual page of `file`. |
 | The C++ alternatives were not tested. | The section only points to them. | The corresponding pages of [cppreference](https://en.cppreference.com/w/cpp). |
 
 ## References

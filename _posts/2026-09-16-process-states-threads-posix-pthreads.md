@@ -18,7 +18,7 @@ The [previous article in this series]({{site.url_complet}}/2026/09/16/process-co
 
 The second part refines the definition of a process. A process may contain several **execution contexts**, each with its own registers, program counter and stack, all sharing the same code, data and heap. Such a context is a **thread**, described by its own Thread Control Block. The last part introduces the POSIX threads API, `pthread_create()`, `pthread_join()` and `pthread_exit()`, through the lecture's example program, and ends on what that example is designed to show: two threads incrementing the same global counter do not produce the expected total, which is the problem the synchronisation lectures set out to solve.
 
-> **Source and currency note.** This article is based on the lecture *SYE - S5 États et threads* (DR, FG, MZ, HEIG-VD, 2020). The state model and the POSIX threads API are unchanged. Two points are updated in place: the lecture's remark that Windows supports POSIX threads through its POSIX subsystem refers to the Subsystem for UNIX-based Applications, removed after Windows 8.1 and Server 2012 R2; and the explanation of the lecture's non-deterministic counter, which the slides leave as a question, is given here in terms of the C memory model and the instruction sequence behind `count++`.
+> **Source and currency note.** This article is based on the lecture *SYE - S5 États et threads* (DR, FG, MZ, HEIG-VD, 2020). The state model and the POSIX threads API are unchanged. Two points are updated in place: the lecture's remark that Windows supports POSIX threads through its POSIX subsystem refers to the Subsystem for UNIX-based Applications, removed after Windows 8.1 and Server 2012 R2; and the explanation of the lecture's non-deterministic counter, which the lecture leaves as a question, is given here in terms of the C memory model and the instruction sequence behind `count++`.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -66,7 +66,7 @@ Two transitions are absent from the diagram. A process never goes from Waiting s
 
 ### One list per state
 
-The lecture's second slide on the subject shows how the kernel organises processes by state: for each state, a linked list of PCBs. New processes P0 to PN sit in one list, ready processes PN+1 to PM in another, and so on. The Running list is special: it has one entry per processor, so on a machine with X CPUs it holds PM+1 on CPU#1, PM+2 on CPU#2, up to PM+X on CPU#X. Every other list can be arbitrarily long.
+The kernel organises processes by state: for each state, it keeps a linked list of PCBs. New processes P0 to PN sit in one list, ready processes PN+1 to PM in another, and so on. The Running list is special: it has one entry per processor, so on a machine with X CPUs it holds PM+1 on CPU#1, PM+2 on CPU#2, up to PM+X on CPU#X. Every other list can be arbitrarily long.
 
 ```text
 New      : P0 -> P1 -> ... -> PN
@@ -131,7 +131,7 @@ On Linux the distinction is flattened: the kernel schedules **tasks**, each desc
 
 ### Hardware threads
 
-The lecture's slide carries a Pentium 4 badge with the **Hyper-Threading** logo, a reminder that the word *thread* is also used for a hardware feature. A hyper-threaded core presents itself to the operating system as two logical processors, each with its own register set, sharing the core's execution units and caches. To the scheduler these are two CPUs, so two software threads can be in the Running state on one physical core.
+The word *thread* is also used for a hardware feature, called **Hyper-Threading** by Intel and present on the Pentium 4. A hyper-threaded core presents itself to the operating system as two logical processors, each with its own register set, sharing the core's execution units and caches. To the scheduler these are two CPUs, so two software threads can be in the Running state on one physical core.
 
 Hardware threads are a way of filling execution units that a single instruction stream leaves idle; software threads are the execution contexts the operating system schedules. The two meet only in the sense that the scheduler counts logical processors, not cores, when it fills the Running list.
 
@@ -269,7 +269,7 @@ $ ./app
 count = 108533
 ```
 
-Some runs print `200000`; others print `123001`, `149549`, `123501` or `108533`. The result is never larger than `200000`, it varies from run to run, and it is wrong more often than not. The slide leaves the question open ("but what happens?"); the answer is the entry point of the synchronisation lectures, and it is short enough to give here.
+Some runs print `200000`; others print `123001`, `149549`, `123501` or `108533`. The result is never larger than `200000`, it varies from run to run, and it is wrong more often than not. The lecture leaves the question open ("but what happens?"); the answer is the entry point of the synchronisation lectures, and it is short enough to give here.
 
 `count++` is one statement in C but three operations for the processor: **load** the current value of `count` from memory into a register, **add** one to the register, **store** the register back to memory. On ARM:
 
@@ -377,7 +377,7 @@ The lecture and the pages cited here leave the following points open, and the au
 | The statement that a data race is undefined behaviour in C11 and later is not tied to a section of the standard. It is in section 5.1.2.4, paragraph 25 ("Any such data race results in undefined behavior"); section 6.5.2.4 makes `++` on an `_Atomic` object a read-modify-write with sequentially consistent ordering, which is why the C11 atomic counter of the Conclusion removes the race. | It is the basis of the claim that the compiler may keep `count` in a register for the whole loop. | [N1570](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf), the committee draft of ISO/IEC 9899:2011 (12 April 2011, accessed 2026-12-29), sections 5.1.2.4 and 6.5.2.4. |
 | The description of Linux tasks (one `task_struct` per thread, a process as tasks sharing `mm_struct`, `files_struct` and a thread-group ID) and of NPTL on top of `clone()` has no cited page. | It is how the article maps the lecture's PCB and TCB onto Linux. | The `CLONE_THREAD`, `CLONE_VM` and `CLONE_FILES` flags in the Linux clone(2) manual page, and [pthreads(7)](https://man7.org/linux/man-pages/man7/pthreads.7.html) on NPTL. |
 | The `ps` state letters quoted (`R`, `S`, `D`, `Z`) were not re-checked against the manual page, which may list other states. | A reader mapping the lecture's five states onto `ps` output needs the full list. | The `State` field in [proc_pid_status(5)](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html). |
-| The lecture's terminal capture elides some runs ("..."), so only five of the ten totals are shown, and the machine they ran on is not stated. | The range 108533 to 200000 given in the Conclusion comes from those five values. | The SYE lecture slides, and a rerun of the program on a stated multi-core machine. |
+| The lecture's terminal capture elides some runs ("..."), so only five of the ten totals are shown, and the machine they ran on is not stated. | The range 108533 to 200000 given in the Conclusion comes from those five values. | The SYE lecture, and a rerun of the program on a stated multi-core machine. |
 | The prerequisites (function pointers and `void *`, stack frames, load and store instructions, undefined behaviour, mutexes) are general background, not taken from the lecture. | They frame the explanations of `pthread_create()` and of the lost updates. | The C standard and the Arm architecture documentation (no URL opened for this revision). |
 
 ## References

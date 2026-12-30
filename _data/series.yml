@@ -98,3 +98,7 @@ jenkins:
 c-cpp-foundations:
   title: "C and C++ Foundations Revisited"
   ordered: false
+
+algorithms-data-structures:
+  title: "Algorithms and Data Structures Revisited"
+  ordered: true

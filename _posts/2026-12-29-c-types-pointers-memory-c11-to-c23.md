@@ -64,7 +64,7 @@ The table below gives the verdict for each point, with the section that explains
 
 ### The versions of the standard
 
-The lecture gives C11 as the latest standard and mentions no project for C17. This is **outdated**. C17 had been published in 2018, a year before the slides.
+The lecture gives C11 as the latest standard and mentions no project for C17. This is **outdated**. C17 had been published in 2018, a year before the course was given.
 
 | Version | ISO reference | `__STDC_VERSION__` | Content |
 |---|---|---|---|
@@ -72,7 +72,7 @@ The lecture gives C11 as the latest standard and mentions no project for C17. Th
 | C17 | ISO/IEC 9899:2018 | `201710L` | Corrections and clarifications only |
 | C23 | ISO/IEC 9899:2024 | `202311L` | New keywords, `constexpr`, `nullptr`, `typeof`, `#embed`, attributes |
 
-The macro is spelled `__STDC_VERSION__`. The slides write `__STDC__VERSION__`, which is not defined, and an undefined name in `#if` silently counts as 0.
+The macro is spelled `__STDC_VERSION__`. The course writes `__STDC__VERSION__`, which is not defined, and an undefined name in `#if` silently counts as 0.
 
 The default version depends on the compiler. GCC 15 changed its default from `gnu17` to `gnu23`, so the same command can apply different rules on two machines. Giving `-std=` explicitly in the build avoids the surprise.
 
@@ -80,7 +80,7 @@ The default version depends on the compiler. GCC 15 changed its default from `gn
 
 Two preprocessor rules in the lecture are **current**: parenthesise the parameters of a macro, and wrap several statements in `do { … } while (0)`.
 
-The comparison with inline functions is **outdated**. The slides call a macro faster and more generic. It is more generic, but it evaluates its arguments more than once. With this macro, `i` starting at 0 and `j` at 2:
+The comparison with inline functions is **outdated**. The course calls a macro faster and more generic. It is more generic, but it evaluates its arguments more than once. With this macro, `i` starting at 0 and `j` at 2:
 
 ```c
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -135,7 +135,7 @@ In C, `constexpr` applies to objects only, not to functions.
 
 ### Evaluation order
 
-A side effect is a change of state, such as the modification of a variable. The slides explain expressions such as `a = a++` with *sequence points*, the places where all earlier side effects are complete. The conclusion is **current**: the expression modifies `a` twice without an order between the two, so the behaviour is undefined in C. The vocabulary changed in C11, which speaks of side effects that are *sequenced* or *unsequenced*.
+A side effect is a change of state, such as the modification of a variable. The course explains expressions such as `a = a++` with *sequence points*, the places where all earlier side effects are complete. The conclusion is **current**: the expression modifies `a` twice without an order between the two, so the behaviour is undefined in C. The vocabulary changed in C11, which speaks of side effects that are *sequenced* or *unsequenced*.
 
 C++ now differs from C on this point. Since C++17 the right side of an assignment is evaluated before the left side, so `a = a++` is defined there and leaves `a` unchanged. A program should not depend on it in either language.
 
@@ -150,11 +150,11 @@ The core of the pointer chapter is **current**:
 - Pointer arithmetic is valid inside one array and up to one position past its end.
 - A `void *` converts to any object pointer without a cast.
 
-Two consequences are worth adding. `sizeof` applied to an array parameter gives the size of a pointer, so the length has to be passed separately. The result of `malloc`, which the slides convert with `(int*)`, needs no conversion in C, although C++ requires one.
+Two consequences are worth adding. `sizeof` applied to an array parameter gives the size of a pointer, so the length has to be passed separately. The result of `malloc`, which the course converts with `(int*)`, needs no conversion in C, although C++ requires one.
 
 ### Null pointers
 
-The slides present the dereference of a null pointer as a certain crash. This is **incorrect**. The standard makes it undefined behaviour, and a segmentation fault is only the most frequent result on a desktop system.
+The course presents the dereference of a null pointer as a certain crash. This is **incorrect**. The standard makes it undefined behaviour, and a segmentation fault is only the most frequent result on a desktop system.
 
 The difference matters because the compiler may assume that the error never happens:
 
@@ -183,7 +183,7 @@ These constructs were already invalid in C99 or before. The compiler accepted th
 
 ### Two-dimensional arrays
 
-To pass a two-dimensional array of any size, the slides convert it to `int *` or build an array of pointers. A third form is simpler: the parameter `int t[n][p]`, whose dimensions come from earlier parameters. It uses a *variable length array* type, whose size is known only at run time. C11 made the whole feature optional, and C23 separates two cases:
+To pass a two-dimensional array of any size, the course converts it to `int *` or builds an array of pointers. A third form is simpler: the parameter `int t[n][p]`, whose dimensions come from earlier parameters. It uses a *variable length array* type, whose size is known only at run time. C11 made the whole feature optional, and C23 separates two cases:
 
 ```c
 void print(int n, int p, int t[n][p]);   // parameter: every C23 compiler supports it
@@ -232,7 +232,7 @@ static int grow(int **data, size_t *capacity) {
 
 ### Allocation on the stack
 
-The slides say that memory obtained with `alloca` is freed at the end of the block. This is **incorrect**: it is freed when the *function* returns. In a loop the blocks add up. The test program calls `alloca` 1,000 times in a loop body, and the stack grows by about one megabyte before the function returns.
+The course says that memory obtained with `alloca` is freed at the end of the block. This is **incorrect**: it is freed when the *function* returns. In a loop the blocks add up. The test program calls `alloca` 1,000 times in a loop body, and the stack grows by about one megabyte before the function returns.
 
 `alloca` is not part of the C standard and has no way to report a failure. A fixed-size buffer or `malloc` is preferable.
 
@@ -249,7 +249,7 @@ Returning the address of a local variable is an error in every version, as the l
 
 The rules on `struct` are **current**: assignment copies all members, `==` is not available, and a structure is passed by value unless a pointer is used. Designated initialisers (`{.day = 1}`) date from C99. C++ accepts them since C++20 with a restriction: they have to follow the declaration order, and GCC rejects the C++ version otherwise. Clang 21 only warns by default.
 
-The explanation of padding needs a correction. The slides link it to the size of the processor word. In fact the compiler aligns each member according to the member's own type, then pads the end so that the next element of an array is aligned as well.
+The explanation of padding needs a correction. The course links it to the size of the processor word. In fact the compiler aligns each member according to the member's own type, then pads the end so that the next element of an array is aligned as well.
 
 ```c
 struct Bad  { char a; double x; char b; };   // 24 bytes: 1 + 7 + 8 + 1 + 7
@@ -273,7 +273,7 @@ C and C++ differ on one use. Reading a member other than the last one written re
 
 ### Enumerations
 
-The slides describe an enumeration as a good way to restrict a variable to the listed values, and show elsewhere that another value can be assigned. The restriction is **incorrect** in C. The constants are integers, and an enumeration variable accepts any value of its underlying type. `enum Day d = 42;` compiles without any message, even with `-Wall -Wextra`. A value that comes from outside has to be checked before a `switch`.
+The course describes an enumeration as a good way to restrict a variable to the listed values, and shows elsewhere that another value can be assigned. The restriction is **incorrect** in C. The constants are integers, and an enumeration variable accepts any value of its underlying type. `enum Day d = 42;` compiles without any message, even with `-Wall -Wextra`. A value that comes from outside has to be checked before a `switch`.
 
 C23 lets the program choose the underlying type, as in C++11:
 

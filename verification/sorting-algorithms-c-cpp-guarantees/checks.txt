@@ -1,0 +1,12 @@
+g++|c++20|comparisons.cpp|-O1 -Wall||ok
+g++|c++20|killer.cpp|-O1||ok
+g++|c++20|library.cpp|-O1||ok
+g++|c++20|distribution.cpp|-O1||ok
+g++|c++20|timing.cpp|-O2||ok
+gcc|c17|comparator.c|-Wall -Wextra||ok
+clang++|c++20|comparisons.cpp|-O1||ok
+clang++|c++20|library.cpp|-O1||ok
+clang++|c++20|distribution.cpp|-O1||ok
+clang|c17|comparator.c|-Wall -Wextra||ok
+g++|c++20|traces.cpp|-Wall -Wextra -O1||ok
+clang++|c++20|traces.cpp|-Wall -Wextra -O1||ok

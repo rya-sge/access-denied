@@ -1,0 +1,41 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* Complexity and recursion
+** Notations
+*** O: upper bound
+*** Omega: lower bound
+*** Theta: both
+** Loops
+*** Sum of the iterations
+*** Doubling index: log n
+*** Nested can be linear
+** Binary search
+*** first + (last - first) / 2
+*** std::midpoint
+*** std::optional
+left side
+** Recursion
+*** Trivial and general case
+*** Fibonacci: 2F(n+1) - 2 calls
+*** Memoisation
+*** Tail calls and musttail
+** Permutations
+*** Restore the order
+*** Heap: n! - 1 exchanges
+** Games
+*** Minimax and negamax
+*** Alpha-beta pruning
+*** Othello: solution announced in 2023
+*** Learned evaluations
+@endmindmap

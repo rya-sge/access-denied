@@ -1,0 +1,40 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* Sorting in C and C++
+** Simple sorts
+*** Selection: never adapts
+*** Insertion: small ranges
+*** Shell: decreasing gaps
+** Efficient sorts
+*** Merge: stable, extra memory
+*** Quick: depends on the pivot
+*** Heap: in place, guaranteed
+** Limit
+*** log2(n!) comparisons
+*** Counting and radix sort
+left side
+** C: qsort
+*** Algorithm not specified
+*** Order of equals unspecified
+*** Never subtract to compare
+** C++
+*** std::sort: O(n log n)
+*** std::stable_sort
+*** partial_sort, nth_element
+*** Ranges and projections
+** Other languages
+*** Java: dual-pivot quicksort
+*** Python: Powersort
+*** Rust 1.81: new sorts
+@endmindmap

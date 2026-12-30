@@ -1,0 +1,14 @@
+g++|c++20|bst.cpp|-O1 -Wall -Wextra -fsanitize=address,undefined||ok
+g++|c++20|shape.cpp|-O2||ok
+g++|c++20|traversals.cpp|-Wall||ok
+g++|c++20|rebuild.cpp|||ok
+g++|c++20|std_set.cpp|-O1||ok
+g++|c++23|flat.cpp|||ok
+g++|c++20|deep_destroy.cpp|-O0|1000|ok
+g++|c++20|deep_destroy.cpp|-O0|2000000|run-error
+g++|c++20|deep_destroy.cpp|-O0|2000000 loop|ok
+clang++|c++20|bst.cpp|-O1 -Wall||ok
+clang++|c++20|traversals.cpp|||ok
+clang++|c++20|rebuild.cpp|||ok
+clang++|c++20|std_set.cpp|-O1||ok
+clang++|c++23|flat.cpp|||ok

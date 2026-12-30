@@ -1,0 +1,40 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* Binary search trees
+** Traversals
+*** Pre-order: copy
+*** Post-order: destruction
+*** In-order: sorted keys
+*** Breadth-first: a queue
+** Operations
+*** Cost: length of a path
+*** Deletion by the successor
+*** Rank and selection
+** Balance
+*** Increasing keys: height n
+*** Linear rebalancing
+*** AVL and red-black trees
+left side
+** std::set, std::map
+*** contains, try_emplace
+*** Hint: constant time
+*** Sorted input: linear
+** Set algorithms
+*** Sorted ranges
+*** Duplicates accepted
+*** std::back_inserter
+** Alternatives
+*** Hash tables
+*** std::flat_set (C++23)
+@endmindmap

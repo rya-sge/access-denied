@@ -1,4 +1,4 @@
-/* The slide's copy loop with every result checked. */
+/* Copy loop with every result checked. */
 #include <stdio.h>
 #include <stdlib.h>
 static int copy_file(const char *from, const char *to) {

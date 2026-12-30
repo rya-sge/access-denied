@@ -131,7 +131,7 @@ pipe(pipe_fd);
 
 The convention is fixed by the API: index **0** is the read end, index **1** the write end, which mirrors standard input and standard output. Both descriptors point at the same pipe object in the kernel, each with its own direction.
 
-Two rules about the ends are not on the slide but govern every program that uses a pipe. A `read()` on a pipe whose **every write descriptor is closed**, in every process, returns 0 once the buffer is drained; that is how a reader learns the stream has ended. A `write()` on a pipe whose **every read descriptor is closed** delivers the `SIGPIPE` signal to the writer, which kills it by default, or fails with `EPIPE` if the signal is ignored. Both rules count descriptors across all processes holding them, which is why the examples below are careful to close the end they do not use.
+Two rules about the ends govern every program that uses a pipe. A `read()` on a pipe whose **every write descriptor is closed**, in every process, returns 0 once the buffer is drained; that is how a reader learns the stream has ended. A `write()` on a pipe whose **every read descriptor is closed** delivers the `SIGPIPE` signal to the writer, which kills it by default, or fails with `EPIPE` if the signal is ignored. Both rules count descriptors across all processes holding them, which is why the examples below are careful to close the end they do not use.
 
 ## Named and anonymous pipes
 
@@ -239,7 +239,7 @@ In this example the parent reads exactly once and does not rely on end-of-file, 
 
 ### A pipe in the shell: ls | more
 
-The last slide assembles everything into the mechanism a shell uses for `ls | more`: one pipe, one `fork()`, two `dup2()` and two `execve()`.
+The last example assembles everything into the mechanism a shell uses for `ls | more`: one pipe, one `fork()`, two `dup2()` and two `execve()`.
 
 ```c
 int pipe_fd[2];
@@ -272,7 +272,7 @@ Reading the two branches against the descriptor model:
 
 The `close(pipe_fd[1])` in the consumer branch is what makes that end-of-file possible. Had the consumer kept a write descriptor, `more` would wait for input forever after `ls` finished. Neither program was written with pipes in mind, and neither needs to be: the redirection is done entirely in the descriptor table before `execve()`, which is the same trick as `ls > liste.txt` with a pipe end in place of a file.
 
-One simplification separates the slide from a real shell. Here the parent itself becomes `more`, so the shell process is gone once the pipeline starts. An interactive shell instead forks **two** children, one per command, connects them with the pipe, closes both ends in itself, and waits for both with `waitpid()`, so that it can print the next prompt. The descriptor manipulation in each child is identical to the slide's.
+One simplification separates this example from a real shell. Here the parent itself becomes `more`, so the shell process is gone once the pipeline starts. An interactive shell instead forks **two** children, one per command, connects them with the pipe, closes both ends in itself, and waits for both with `waitpid()`, so that it can print the next prompt. The descriptor manipulation in each child is identical to the one shown above.
 
 ## Conclusion
 
@@ -369,7 +369,7 @@ The points below are not settled by the article's sources: the lecture has no pu
 
 | Gap | Why it matters | What to read or verify |
 |---|---|---|
-| The source lecture *SYE - S6 IPC et tubes* (HEIG-VD, 2020) | No public URL is known, so a reader cannot check what the lecture says against the article. | Ask the HEIG-VD course authors whether the slides are published. |
+| The source lecture *SYE - S6 IPC et tubes* (HEIG-VD, 2020) | No public URL is known, so a reader cannot check what the lecture says against the article. | Ask the HEIG-VD course authors whether the lecture is published. |
 | SO3 structure and file names (`fd_array`, `open_fds`, `struct fd`, `file_operations`, `fs/vfs.c`, `ipc/pipe.c`) | They come from the 2020 lecture and the [SO3 repository](https://github.com/smartobjectoriented/so3) is cited without a commit, so the names may have moved. | Check each name in the SO3 repository and pin the commit that matches. |
 | The Linux three-level model (`files_struct`, `struct file`, inode) | The article states it without citing a kernel source or document. | Read `include/linux/fdtable.h` and `include/linux/fs.h` in a pinned kernel release, or the chapter on files in Tanenbaum and Bos's *Modern Operating Systems*. |
 | The 64 KB default pipe capacity | `pipe(7)` gives the default in pages: since Linux 2.6.11 it is 16 pages, which is 65,536 bytes only with 4 KiB pages (1 MiB on a kernel built with 64 KiB pages), and since Linux 4.5 it is lower than 16 pages once the per-user `pipe-user-pages-soft` limit is exceeded. The source note and the "Introduction to pipes" section give the byte value without that condition. | The "Pipe capacity" part of [`pipe(7)`](https://man7.org/linux/man-pages/man7/pipe.7.html) (man-pages 6.20, 2026-07-10, accessed 2026-12-29). |

@@ -220,7 +220,7 @@ The lecture illustrates the same tree on Windows with a screenshot of [Process E
 
 ### Memory sections of a process
 
-The last slide of the lecture lays out the **address space** of a process, using SO3's addresses on ARM as an example:
+The figure below lays out the **address space** of a process, using SO3's addresses on ARM as an example:
 
 ```text
 0x450fffff  +-----------------+

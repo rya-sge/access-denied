@@ -1,0 +1,17 @@
+g++|c++20|binary_search.cpp|-Wall -Wextra||ok
+g++|c++20|loops.cpp|||ok
+g++|c++20|fibonacci.cpp|-O1||ok
+g++|c++20|deep_sum.cpp|-O2|10000000|ok
+g++|c++20|deep_sum.cpp|-O0 -DMUST|10000000|ok
+g++|c++20|permutations.cpp|-O1||ok
+g++|c++20|tictactoe.cpp|-O2||ok
+g++|c++20|hanoi.cpp|-O1||ok
+clang++|c++20|binary_search.cpp|-Wall -Wextra||ok
+clang++|c++20|fibonacci.cpp|-O1||ok
+clang++|c++20|deep_sum.cpp|-O2|10000000|ok
+clang++|c++20|deep_sum.cpp|-O0 -DMUST|10000000|ok
+clang++|c++20|permutations.cpp|-O1||ok
+clang++|c++20|tictactoe.cpp|-O2||ok
+clang++|c++20|hanoi.cpp|-O1||ok
+g++|c++20|traces.cpp|-Wall -Wextra -O1||ok
+clang++|c++20|traces.cpp|-Wall -Wextra -O1||ok

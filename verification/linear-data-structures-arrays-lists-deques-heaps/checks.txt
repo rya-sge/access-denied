@@ -1,0 +1,16 @@
+g++|c++20|growth.cpp|-O1||ok
+g++|c++20|ring.cpp|-O1 -Wall -Wextra -fsanitize=address,undefined||ok
+g++|c++20|iterators.cpp|-Wall -D_GLIBCXX_DEBUG||ok
+g++|c++20|stale_iterator.cpp|-D_GLIBCXX_DEBUG||run-error
+g++|c++20|void_arithmetic.cpp|||ok
+g++|c++20|void_arithmetic.cpp|-pedantic-errors||fail
+g++|c++20|lists.cpp|-O1 -Wall -Wextra -fsanitize=address,undefined||ok
+g++|c++20|heap.cpp|-O1||ok
+g++|c++20|expressions.cpp|||ok
+g++|c++20|traversal.cpp|-O2||ok
+clang++|c++20|growth.cpp|-O1||ok
+clang++|c++20|iterators.cpp|||ok
+clang++|c++20|void_arithmetic.cpp|||fail
+clang++|c++20|lists.cpp|-O1||ok
+clang++|c++20|heap.cpp|-O1||ok
+clang++|c++20|expressions.cpp|||ok

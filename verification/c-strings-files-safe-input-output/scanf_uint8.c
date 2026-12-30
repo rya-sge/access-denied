@@ -1,4 +1,4 @@
-/* The slide's getBirthDay(): "%d" writes an int through the address of a uint8_t. */
+/* getBirthDay(): "%d" writes an int through the address of a uint8_t. */
 #include <stdint.h>
 #include <stdio.h>
 struct Date { uint8_t day; uint8_t month; int year; };

@@ -1,0 +1,39 @@
+@startmindmap
+<style>
+mindmapDiagram {
+  node {
+    BackgroundColor #EEF5FF
+    LineColor #2F5F9E
+  }
+  :depth(1) {
+    BackgroundColor #2F5F9E
+    FontColor white
+  }
+}
+</style>
+* Linear data structures
+** Arrays
+*** Size and capacity
+*** Growth by a factor
+*** Invalidated iterators
+*** Circular buffer
+** Linked lists
+*** Sentinel node
+*** Splice without copies
+*** Slow traversal
+** Removal
+*** std::erase
+*** std::erase_if
+left side
+** Deque
+*** Blocks of fixed size
+*** Constant time at both ends
+** Heap
+*** Children 2i + 1 and 2i + 2
+*** Linear construction
+*** Heap sort
+** Abstract types
+*** Stack: last in, first out
+*** Queue: first in, first out
+*** Priority queue
+@endmindmap
