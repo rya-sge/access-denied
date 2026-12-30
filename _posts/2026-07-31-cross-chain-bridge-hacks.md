@@ -575,6 +575,7 @@ The points below are left open by the sources this article uses, or rest on back
 - [Insuring Composable DeFi - First-Loss Capital Along the Attack Graph]({{site.url_complet}}/2026/07/02/defi-composable-first-loss-capital-insurance/)
 - [Centrifuge Cross-Chain Messaging — Per-Pool Adapter Quorums, Batching and Failure Recovery]({{site.url_complet}}/2026/08/18/centrifuge-cross-chain-messaging/)
 - [LI.FI Security - How the Diamond Was Exploited and What the Audits Found]({{site.url_complet}}/2026/11/25/lifi-security-exploits-audits/)
+- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
 
 ### Tooling
 

@@ -705,3 +705,4 @@ These points were not settled by the sources read, or rest on inference, and sho
 - [Ethereum Staking - How It Works]({{site.url_complet}}/2024/03/28/ethereum-staking/)
 - [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
 - [EIP-7251: Increasing the Maximum Effective Balance to 2,048 ETH]({{site.url_complet}}/2026/11/20/eip-7251-max-effective-balance-consolidation/)
+- [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
