@@ -2,6 +2,7 @@
 layout: post
 title: "Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step"
 date:   2026-12-02
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain ethereum security
@@ -181,7 +182,7 @@ The same script checks two errors that a verifier must catch:
 - **An unhashed key.** Walking the storage trie with the raw slot `2` instead of `keccak256(2)` leads to a branch child that the proof does not contain, and the walk stops with an error.
 - **Another root.** Walking the account proof from a value that is not this block's state root (the script uses the parent block's hash) fails at the first node: the node's hash is not that value.
 
-*Implementation:* `verify_weth.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/eth-getproof-state-verification-step-by-step), 11 checks, with the trie code in `mpt.py` (19 self-tests) and the stored answers in `data/`.
+*Implementation:* `verify_weth.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/eth-getproof-state-verification-step-by-step), 11 checks, with the trie code in `mpt.py` (19 self-tests) and the stored answers in `data/`.
 
 ## Verifying on chain with OpenZeppelin
 
@@ -280,11 +281,27 @@ Checking an `eth_getProof` answer takes three links, and each one must start fro
 
 On mainnet WETH, the 9-node account proof and the storage proofs of 7 nodes each check `decimals`, a `balanceOf` entry and an empty slot against a block hash confirmed by two providers. On chain, OpenZeppelin's `Blockhash` and `TrieProof` cover the anchor and the walk, with two limits a design must plan for: a one-day window for block hashes, and no proofs of absence.
 
+The diagram summarises the three links, each starting from the previous one, and the two OpenZeppelin libraries that cover them on chain with their limits.
+
+```mermaid
+flowchart TB
+    T["Trusted block hash"] -->|"matched by keccak256(RLP(header))"| H["Header: stateRoot at field index 3"]
+    H -->|"account proof along keccak256(address)"| A["Account: all four fields compared"]
+    A -->|"storage proof along keccak256(slot), from the proven storageRoot"| V["Slot value, or absence read as zero where the application allows it"]
+    BH["OpenZeppelin Blockhash"] -.->|"covers the anchor"| T
+    BH --- W["Limit: block hashes for about one day"]
+    TP["OpenZeppelin TrieProof"] -.->|"covers the walk"| A
+    TP -.->|"covers the walk"| V
+    TP --- N["Limit: no proofs of absence"]
+```
+
 ![Mindmap of eth_getProof verification: the trust anchor, the account proof, storage proofs, trie rules, OpenZeppelin TrieProof and Blockhash, and common verifier mistakes]({{site.url_complet}}/assets/article/blockchain/ethereum/state-proofs/2026-12-02-eth-getproof-state-verification-step-by-step-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the trie, proof and library terms the walk-through uses, from the state root down to the two OpenZeppelin libraries.
 
 | Term | Definition |
 |------|------------|
@@ -365,7 +382,7 @@ The trie key is always `keccak256` of the slot, which spreads keys evenly and fi
 
 **Q: How can a proof show that a slot is empty?**
 
-A zero slot is not stored. The proof follows the slot's path until it can go no further: a branch with an empty child for the next nibble, a leaf whose remaining path is another key's, or an extension whose nibbles differ from the key's. Either shows that no leaf for this key exists, so the value is zero. Slot 5 of WETH ends on another key's leaf.
+A zero slot is not stored. The proof follows the slot's path until it can go no further: a branch with an empty child for the next nibble, a leaf whose remaining path is another key's, or an extension whose nibbles differ from the key's. Each shows that no leaf for this key exists, so the value is zero. Slot 5 of WETH ends on another key's leaf.
 
 **Q: Can a contract verify a proof for any past block?**
 
@@ -385,6 +402,7 @@ The sources leave the following points open.
 | How long providers keep the state needed for `eth_getProof` was not measured; PublicNode refuses state older than about 100 blocks without a token. | An off-chain verifier of old state needs an archive node. | The client's documentation on archive mode and path-based storage. |
 | The Verkle and binary-tree proposals (EIP-6800 and later) are not covered. | A different trie would change the proof format and every verifier. | [EIP-6800](https://eips.ethereum.org/EIPS/eip-6800) and the later state-tree EIPs. |
 | Aave's voting machine was not traced to the point where it looks up a stored root. | The claim that the lookup uses the activation hash is not checked end to end. | `VotingMachine` and the cross-chain message that carries the block hash. |
+| "Values and absence" gives only the two endings EIP-1186 names, while the Key Terms and the FAQ list a third: an extension whose nibbles differ from the key's. The third ending is correct: go-ethereum's `VerifyProof` treats an extension and a leaf as the same short node, and returns "no value" as soon as the key does not start with that node's nibbles. | The body does not establish the third ending, and a verifier written from EIP-1186's text alone may reject a valid absence proof that ends on an extension. | `get` and `VerifyProof` in go-ethereum's [`trie/proof.go`](https://github.com/ethereum/go-ethereum/blob/8b8bb43a732d5d3441c646e62352d25bdaccb30f/trie/proof.go) (commit of 23 October 2026, accessed 2026-12-29), and the absence paragraph of [EIP-1186](https://eips.ethereum.org/EIPS/eip-1186). |
 | `TrieProof` was exercised on one mainnet proof and one fake trie, not fuzzed. | Malformed RLP "may still revert", as its documentation says. | OpenZeppelin's own tests and fuzzing of `TrieProof` and `RLP`. |
 
 ## References
@@ -404,18 +422,15 @@ The sources leave the following points open.
 
 ### Data and verification
 
-- Block 26,543,450 and the `eth_getProof` answer for WETH from [PublicNode](https://ethereum-rpc.publicnode.com), fetched 2 December 2026; block hash and state root confirmed through the Etherscan API, whose answer is stored with the verification data.
-- Verification code of this article: [verification/eth-getproof-state-verification-step-by-step](https://github.com/rya-sge/access-denied/tree/main/verification/eth-getproof-state-verification-step-by-step) (Python verifier, 11 checks; trie code, 19 self-tests; Foundry tests, 8 passing).
+- [PublicNode Ethereum RPC endpoint](https://ethereum-rpc.publicnode.com), block 26,543,450 and the `eth_getProof` answer for WETH — undated, accessed 2026-12-02.
+- Etherscan API: the block hash and state root of block 26,543,450, confirmed from a second provider; its answer is stored with the verification data.
+- Verification code of this article: [verification/eth-getproof-state-verification-step-by-step](https://github.com/rya-sge/access-denied/tree/master/verification/eth-getproof-state-verification-step-by-step) (Python verifier, 11 checks; trie code, 19 self-tests; Foundry tests, 8 passing).
 
 ### Related articles
 
 - [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
-- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
-- [How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/)
 - [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
-- [OpenZeppelin v5 Data - Overview]({{site.url_complet}}/2025/07/29/openzeppelin-data-structure/)
 - [Ethereum's Hidden Contracts: The System Contracts Behind Every Block]({{site.url_complet}}/2026/11/04/ethereum-system-contracts/)
 - [SSZ vs RLP: How Ethereum Serialises Data on Each Layer]({{site.url_complet}}/2026/11/04/ssz-vs-rlp-ethereum-serialization/)
 - [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/)
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
-- [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)

@@ -2,6 +2,7 @@
 layout: post
 title: "Signal's Post-Quantum Protocol - The PQXDH Handshake and the Triple Ratchet, Read from the Code"
 date:   2026-12-04
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -422,11 +423,27 @@ Signal's post-quantum protection is two layers that meet in the key schedule: PQ
 - **Assumptions.** Authentication stays classical (XEdDSA and X25519 identity keys), the SPQR chain inherits its authentication key from the handshake, and the KEM implementation is trusted from libcrux.
 - **Transport.** libsignal-net offers X25519MLKEM768 first in TLS since 3 December 2026, with the classical groups kept in the list.
 
+The diagram summarises each part of the design, on the left, with what it establishes or leaves open, on the right.
+
+```mermaid
+flowchart LR
+    P["PQXDH: 3 or 4 X25519 outputs plus one Kyber-1024 secret"] --> PG["Root key, chain key, SPQR authentication key; X3DH refused"]
+    S["SPQR: ML-KEM-768 in 32-byte erasure-coded chunks"] --> SG["About 37 bytes per message; at least 39 and 35 chunks per epoch"]
+    B["ML-KEM Braid: one epoch at a time, roles alternate"] --> BG["Limits what one device compromise exposes; chained MAC binds headers and ciphertexts"]
+    M["Per-message HKDF: Double Ratchet seed, SPQR key as salt"] --> MG["MAC covers the SPQR field; state committed after verification"]
+    D["Version negotiation"] --> DG["V1 required for new sessions since April 2026; no downgrade after a higher version in v1.7.0"]
+    V["Proofs"] --> VG["hax/F*: panic freedom and field arithmetic; ProVerif: bounded epochs, no chunking or negotiation"]
+    A["Assumptions"] --> AG["Classical authentication with XEdDSA and X25519 identity keys; KEM trusted from libcrux"]
+    T["libsignal-net TLS"] --> TG["X25519MLKEM768 first since 3 December 2026, classical groups kept"]
+```
+
 ![Mindmap of Signal's post-quantum protocol covering PQXDH with Kyber-1024, SPQR with the ML-KEM Braid and erasure-coded chunks, the Triple Ratchet key mixing, version negotiation, formal verification and hybrid TLS in libsignal-net]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-12-04-signal-post-quantum-pqxdh-spqr-triple-ratchet-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the protocol and verification terms the article uses, from the KEM and the classical ratchet to SPQR's own vocabulary.
 
 | Term | Definition |
 |------|------------|
@@ -511,6 +528,8 @@ The two ratchets must fail together: a message accepted with one key and not the
 
 #### Transport
 
+The connection to the server carries the metadata around the end-to-end encrypted messages, and its key exchange faces the same recording threat.
+
 | Check | Security requirement | Failure mode if violated |
 |:---:|------------|------------|
 | ☐ | Offer a hybrid group such as X25519MLKEM768 first in the client TLS group list. | Connection metadata stays exposed to harvest-now-decrypt-later. |
@@ -573,7 +592,7 @@ These points were not settled by the sources read for this article.
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
 | The KEM prekey type uploaded by the Signal apps (Kyber1024 `0x08` or ML-KEM-1024 `0x0A`) is inferred from libsignal's default features, not read from an app. | The article states that the deployed handshake uses round-3 Kyber-1024. | The prekey generation code of [Signal-Android](https://github.com/signalapp/Signal-Android), Signal-iOS and Signal-Desktop. |
-| How often bundles contain a one-time KEM prekey rather than the last-resort one is not published. | Without a one-time KEM prekey, a later compromise of the last-resort key plus a quantum computer reveals the handshake secret. | Signal-Server's prekey handling, not stored locally. |
+| How often bundles contain a one-time KEM prekey rather than the last-resort one is not published. | Without a one-time KEM prekey, a later compromise of the last-resort key plus a quantum computer reveals the handshake secret. | Signal-Server's prekey handling, not read for this article. |
 | The Triple Ratchet proof ([ePrint 2025/078](https://eprint.iacr.org/2025/078)) covers a generic composition instantiated with Katana-CKA, and the paper closest to the Braid ([ePrint 2025/2267](https://eprint.iacr.org/2025/2267)) proves a related protocol, Opp-UniKEM-CKA; neither was checked against libsignal's Braid and its KDF combination. | The computational guarantees for the deployed design rest on these related proofs and on the symbolic ProVerif models. | The papers' constructions compared with `spqr` and `ratchet/keys.rs`. |
 | The archiving of sessions without SPQR is announced in the SPQR post; only the library flag that marks them unusable was read. | Whether every existing session is now covered by SPQR. | Signal app release notes and the apps' use of `SessionRecord_HasUsableSenderChain`. |
 | `libcrux-ml-kem` 0.0.10, [libcrux issue 1275](https://github.com/cryspen/libcrux/issues/1275) and the BoringSSL fork (`boring` tag signal-v5.4.0) were not reviewed. | The KEM and TLS primitives are trusted, not checked. | The libcrux repository and the signalapp/boring tag. |
@@ -583,6 +602,8 @@ These points were not settled by the sources read for this article.
 | How many messages an epoch takes in practice, and how long the post-quantum key stays unchanged when only one party writes, is not measured in the sources. | Healing needs traffic in both directions, since the EK sender needs ct1 and ct2 from its peer. | The ML-KEM Braid specification, section 3.4, and the paper it cites there as reference [3]. |
 | Server support for X25519MLKEM768 is implied by the client change, not read from server code. | Whether the hybrid group is negotiated in practice or the client falls back to X25519. | Signal's chat server configuration or a TLS handshake capture. |
 | The SPQR start label in the code is "Signal PQ Ratchet V1 Chain", two spaces (bytes 0x20 0x20), then "Start", while its other labels use one space, as in "Signal PQ Ratchet V1 Chain Add Epoch". The specification gives only the suffix "Chain Start". Whether the double space is intended is not documented. The specification's per-message function `KDF_SCKA_CK` also differs from the code: it lists input key material `sk` and the label "Chain Start", where the code uses the current seed and the counter followed by "Chain Next". | An independent implementation must copy the label byte for byte from the code, not rebuild it from the specification. | The [Double Ratchet specification](https://signal.org/docs/specifications/doubleratchet/), section 7.2, against `chain.rs` line 370. |
+| The prerequisite that only the key agreement needs to be post-quantum against harvest now, decrypt later, because AES-256 and SHA-256 keep a large margin, was written from general knowledge. Checked on 2026-12-29: confirmed, with two limits the sources state. PQXDH section 4.7 says this protection "is primarily derived from pqkem" but "also requires that aead provides post-quantum IND-CPA and INT-CTXT security", calls the estimate uncertain, and takes NIST placing key search on AES-256 at its highest security level as a sign that "an appropriate AEAD mode of AES256 will suffice". NIST IR 8547 (section 4.1.3, Tables 6 and 8) believes every approved symmetric primitive with at least 128 bits of classical security meets at least category 1, puts AES-256 in category 5 and SHA-256 in category 2 for collisions and 5 for preimages, and does not expect to transition away from its symmetric standards (section 2.1.3). | The margin is NIST's assessment, not a proof, and it covers confidentiality against a passive attacker only: PQXDH authentication stays classical (section 4.8). | E. Kret, R. Schmidt, [The PQXDH Key Agreement Protocol](https://signal.org/docs/specifications/pqxdh/), revision 3, 2023-05-24, last updated 2024-01-23, sections 4.7 and 4.8, accessed 2026-12-29; NIST, [IR 8547 *Transition to Post-Quantum Cryptography Standards*](https://doi.org/10.6028/NIST.IR.8547), October 2026, sections 2.1.3 and 4.1.3, accessed 2026-12-29. |
+| The prerequisite that the Double Ratchet's Diffie-Hellman step is "triggered when the direction of conversation changes" was written from general knowledge. Checked on 2026-12-29: confirmed as a paraphrase. The specification's trigger is the receipt of a new ratchet public key: "When a new ratchet public key is received from the remote party, a DH ratchet step is performed", which "results in a 'ping-pong' behavior as the parties take turns replacing ratchet key pairs" (section 2.3). libsignal does the same at the analysed commit: `ensure_receiver_chain` runs `dh_ratchet_step` when a message arrives under a sender ratchet key that has no receiving chain yet. | A party that sends many messages in a row performs no DH step until it receives a reply carrying a new key, so classical healing, like SPQR's, needs traffic in both directions. | T. Perrin, M. Marlinspike, R. Schmidt, [The Double Ratchet Algorithm](https://signal.org/docs/specifications/doubleratchet/), revision 4, 2025-11-04, section 2.3, accessed 2026-12-29; libsignal [`rust/protocol/src/double_ratchet.rs`, lines 178-195](https://github.com/signalapp/libsignal/blob/d61274700dfd1fb67326f6d6526253c1a1e38328/rust/protocol/src/double_ratchet.rs#L178-L195), commit d612747 (v0.109.0), accessed 2026-12-29. |
 
 ## References
 

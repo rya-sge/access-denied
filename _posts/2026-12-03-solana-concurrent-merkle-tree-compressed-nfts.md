@@ -2,11 +2,12 @@
 layout: post
 title: "Compressed NFTs on Solana - How Many Writers Update One Merkle Tree"
 date:   2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solana security
 tags: solana merkle-tree compressed-nft account-compression audit security bubblegum
-description: "How SPL's concurrent Merkle tree lets writes with out-of-date proofs succeed: the change log buffer, proof fast-forwarding, proof-free appends, the canopy, and what a program on top must check."
+description: "How SPL's concurrent Merkle tree accepts writes with out-of-date proofs: the change log buffer, proof repair, the canopy, and what a program on top must check."
 image: /assets/article/blockchain/solana/compression/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts-mindmap.png
 isMath: false
 isMermaid: true
@@ -14,7 +15,7 @@ isMermaid: true
 
 Compressed NFTs on Solana keep a Merkle root and a short history of recent writes on chain; the NFT data lives off chain and each asset is a 32-byte leaf. A transfer replaces a leaf, and to replace a leaf a transaction must carry a proof against the tree's root. When many users act on the same tree in the same slot, each new write changes the root, and with an ordinary Merkle tree every other proof in flight becomes invalid. SPL Account Compression, the on-chain program that stores these trees, solves this with a **concurrent Merkle tree**: it keeps a short history of recent changes and uses it to repair an out-of-date proof before checking it.
 
-This article explains that mechanism from the whitepaper written by Solana Labs and Metaplex engineers, and from the code of the [`solana-program/account-compression`](https://github.com/solana-program/account-compression) repository at commit [`b229799`](https://github.com/solana-program/account-compression/tree/b229799e395cb78867e3753cf27534ecac375843) (28 February 2025). It then turns to the audit side: what the tree guarantees, and what a program built on it, such as Metaplex Bubblegum for NFTs, still has to check. A Python model of the library, checked against a plain Merkle tree, reproduces each example; its 22 checks are in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/solana-concurrent-merkle-tree-compressed-nfts). For Solana accounts and programs in general, see [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/).
+This article explains that mechanism from the whitepaper written by Solana Labs and Metaplex engineers, and from the code of the [`solana-program/account-compression`](https://github.com/solana-program/account-compression) repository at commit [`b229799`](https://github.com/solana-program/account-compression/tree/b229799e395cb78867e3753cf27534ecac375843) (28 February 2025). It then turns to the audit side: what the tree guarantees, and what a program built on it, such as Metaplex Bubblegum for NFTs, still has to check. A Python model of the library, checked against a plain Merkle tree, reproduces each example; its 22 checks are in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/solana-concurrent-merkle-tree-compressed-nfts). For Solana accounts and programs in general, see [Solana Core Concept]({{site.url_complet}}/2024/09/19/solana-core-concept/).
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -24,7 +25,7 @@ This article explains that mechanism from the whitepaper written by Solana Labs 
 
 The article assumes the basics of Solana programs and of hash functions. It relies on the following without deriving them:
 
-- **Merkle inclusion proof.** Leaves are hashed in pairs up to one root. A proof for a leaf is the list of sibling hashes on its path, from the leaf level up; the verifier hashes the leaf with each sibling in turn and compares the result with the root. The leaf index tells, at each level, whether the current node is on the left or on the right.
+- **Merkle inclusion proof.** Leaves are hashed in pairs up to one root. A proof for a leaf is the list of sibling hashes on its path, from the leaf level up; the verifier hashes the leaf with each sibling in turn and compares the result with the root. The leaf index tells, at each level, whether the current node is on the left or on the right. [Merkle Tree Variants]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/) places this tree among the other Merkle designs.
 - **Solana accounts and owners.** Program state lives in accounts. Each account has an owner program, and only that program can write its data. A program that reads an account passed by the caller must check which account it is.
 - **Remaining accounts.** An instruction lists the accounts it touches. Account Compression passes the proof nodes as extra account entries: each 32-byte node is written where an account address would go. A legacy transaction is limited to 1,232 bytes, which bounds how many nodes fit.
 - **Cross-program invocations and program-derived addresses.** A program can call another program, which Solana calls a CPI, and can sign for an address derived from its own ID, called a PDA. This is how a program, rather than a person, can hold the write authority of a tree.
@@ -38,18 +39,18 @@ The transaction goes to a composing program, such as Metaplex's Bubblegum, which
 
 ```mermaid
 sequenceDiagram
-    participant W as "Wallet"
-    participant I as "Indexer"
-    participant P as "Composing program, e.g. Bubblegum"
-    participant AC as "Account Compression"
-    participant N as "No-op program"
-    W->>I: "Fetch the leaf's proof and the root"
-    W->>P: "Transfer, signed by the owner or the delegate"
-    P->>P: "Check the signature, rebuild old and new leaf"
-    P->>AC: "replace_leaf, signed as the tree authority"
-    AC->>AC: "Repair the proof, check it, write the path"
-    AC->>N: "Change log as instruction data"
-    N-->>I: "Indexer reads the change log from the ledger"
+    participant W as Wallet
+    participant I as Indexer
+    participant P as Composing program, e.g. Bubblegum
+    participant AC as Account Compression
+    participant N as No-op program
+    W->>I: Fetch the leaf's proof and the root
+    W->>P: Transfer, signed by the owner or the delegate
+    P->>P: Check the signature, rebuild old and new leaf
+    P->>AC: replace_leaf, signed as the tree authority
+    AC->>AC: Repair the proof, check it, write the path
+    AC->>N: Change log as instruction data
+    N-->>I: Indexer reads the change log from the ledger
 ```
 
 ## One root, many writers
@@ -286,7 +287,7 @@ One comment is easy to misread without being wrong. On `init_empty_merkle_tree`,
 
 ## Verification model results
 
-The [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/solana-concurrent-merkle-tree-compressed-nfts) holds `cmt.py`, a Python model of the library's write path and of the program's canopy code, with Keccak-256 written in pure Python. Each result is compared with a plain tree that recomputes every node; the run prints `22/22 PASS`. The table groups the checks that support a claim of this article into 11 cases; the other three check Keccak on the empty string, the empty root and the level where an append takes a node of the old path:
+The [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/solana-concurrent-merkle-tree-compressed-nfts) holds `cmt.py`, a Python model of the library's write path and of the program's canopy code, with Keccak-256 written in pure Python. Each result is compared with a plain tree that recomputes every node; the run prints `22/22 PASS`. The table groups the checks that support a claim of this article into 11 cases; the other three check Keccak on the empty string, the empty root and the level where an append takes a node of the old path:
 
 | Case | Result in the model |
 |---|---|
@@ -314,11 +315,35 @@ A concurrent Merkle tree trades account space for liveness: by storing the recen
 - **A proof's root is kept for `B - 1` later writes**, the `B` same-root requests the documentation counts; beyond that, the full replay may still repair the proof, but it skips the oldest stored entry.
 - **The security of an application sits above the tree**: which tree account is read, who holds the authority, and what the leaf hash commits to.
 
+The diagram summarises the path of a write through the tree and the checks that are left to the program on top.
+
+```mermaid
+flowchart TB
+    CN["Canopy: top levels stored, shorter proofs in the transaction"] -.-> W["Write with a proof built against a recent root"]
+    W --> Q{"Root kept, at most B - 1 writes ago?"}
+    S["Change log buffer: account space traded for liveness"] -.-> Q
+    Q -- "yes" --> R["Repair: for each later write, copy the one node where the two paths split"]
+    Q -- "no" --> F["Full replay, oldest stored entry skipped: may still repair"]
+    R --> C{"Proof hashes to the CURRENT root?"}
+    F --> C
+    C -- "no" --> X["Refused"]
+    C -- "yes" --> OK["Leaf written: membership in the current tree"]
+    AP["Append: no proof, the tree keeps its rightmost proof"] --> OK
+    OK -.-> APP
+    subgraph APP["Left to the composing program"]
+        T1["Which tree account is read"]
+        T2["Who holds the authority"]
+        T3["What the leaf hash commits to"]
+    end
+```
+
 ![Mindmap of SPL's concurrent Merkle tree: the change log buffer, proof fast-forwarding, the rightmost proof, the canopy, sizing and the checks a composing program must make]({{site.url_complet}}/assets/article/blockchain/solana/compression/2026-12-03-solana-concurrent-merkle-tree-compressed-nfts-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the programs, data structures and operations the article names, in alphabetical order.
 
 | Term | Definition |
 |---|---|
@@ -417,9 +442,9 @@ The sources leave the following points open.
 
 ### Analyzed source
 
-- [solana-program/account-compression](https://github.com/solana-program/account-compression) at commit [`b229799e395cb78867e3753cf27534ecac375843`](https://github.com/solana-program/account-compression/tree/b229799e395cb78867e3753cf27534ecac375843) (28 February 2025), read 3 December 2026: `libraries/concurrent-merkle-tree/src/` (`concurrent_merkle_tree.rs`, `changelog.rs`, `hash.rs`, `node.rs`), `libraries/concurrent-merkle-tree/tests/tests.rs`, `account-compression/programs/account-compression/src/` (`lib.rs`, `canopy.rs`, `macros.rs`, `events/changelog_event.rs`, `state/concurrent_merkle_tree_header.rs`) and `account-compression/sdk/src/types/Canopy.ts`.
-- [metaplex-foundation/mpl-bubblegum](https://github.com/metaplex-foundation/mpl-bubblegum) at commit [`b012d1d2b5fc14f174ca1ae35d9f2bb1b4f7e997`](https://github.com/metaplex-foundation/mpl-bubblegum/tree/b012d1d2b5fc14f174ca1ae35d9f2bb1b4f7e997) (1 December 2026), read 3 December 2026: `programs/bubblegum/program/src/` (`processor/create_tree.rs`, `processor/transfer.rs`, `state/leaf_schema.rs`, `utils.rs`).
-- Verification code of this article: [verification/solana-concurrent-merkle-tree-compressed-nfts](https://github.com/rya-sge/access-denied/tree/main/verification/solana-concurrent-merkle-tree-compressed-nfts) (`cmt.py`, 22 checks).
+- [solana-program/account-compression](https://github.com/solana-program/account-compression) at commit [`b229799e395cb78867e3753cf27534ecac375843`](https://github.com/solana-program/account-compression/tree/b229799e395cb78867e3753cf27534ecac375843) — 28 February 2025, accessed 2026-12-03: `libraries/concurrent-merkle-tree/src/` (`concurrent_merkle_tree.rs`, `changelog.rs`, `hash.rs`, `node.rs`), `libraries/concurrent-merkle-tree/tests/tests.rs`, `account-compression/programs/account-compression/src/` (`lib.rs`, `canopy.rs`, `macros.rs`, `events/changelog_event.rs`, `state/concurrent_merkle_tree_header.rs`) and `account-compression/sdk/src/types/Canopy.ts`.
+- [metaplex-foundation/mpl-bubblegum](https://github.com/metaplex-foundation/mpl-bubblegum) at commit [`b012d1d2b5fc14f174ca1ae35d9f2bb1b4f7e997`](https://github.com/metaplex-foundation/mpl-bubblegum/tree/b012d1d2b5fc14f174ca1ae35d9f2bb1b4f7e997) — 1 December 2026, accessed 2026-12-03: `programs/bubblegum/program/src/` (`processor/create_tree.rs`, `processor/transfer.rs`, `state/leaf_schema.rs`, `utils.rs`).
+- Verification code of this article: [verification/solana-concurrent-merkle-tree-compressed-nfts](https://github.com/rya-sge/access-denied/tree/master/verification/solana-concurrent-merkle-tree-compressed-nfts) (`cmt.py`, 22 checks).
 
 ### Papers, audits and advisories
 

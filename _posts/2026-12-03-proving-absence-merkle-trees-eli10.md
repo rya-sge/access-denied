@@ -2,11 +2,12 @@
 layout: post
 title: "Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands"
 date:   2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP eli10
 tags: merkle-tree zkp sparse-merkle-tree nullifier aztec analogy
-description: A plain-language guide to proving that a number is missing from a sealed list, with a giant sticker album, a chain of cards that point to the next number, and the mistakes a checker must avoid.
+description: How to prove that a number is missing from a sealed list, told with a giant sticker album, cards that point to the next number, and the checker's traps.
 image: /assets/article/cryptographie/merkle-tree/2026-12-03-proving-absence-merkle-trees-eli10-mindmap.png
 isMath: false
 ---
@@ -96,11 +97,11 @@ Suppose the book holds the tickets 10, 20, 30 and 50. To prove that ticket 25 is
 
 Why can the checker trust the "next" number on the card? The stall cannot simply be believed, so every addition is checked too.
 
-When a ticket is added, the checker checks the low card, the rewritten card and the new card, and works out the new seal itself. So the "next" numbers always stay right. "Adding a new ticket" below shows how. And once the seal is made, nobody can change a card without changing the seal.
+When a ticket is added, the checker checks the low card, the rewritten card and the new card, and works out the new seal itself. So the "next" numbers always stay right. "Adding a new ticket" below shows how. And once the seal is made, changing any card changes the seal too.
 
 The line needs a start and an end. It starts with a card holding the number 0, put there when the stall creates the book. So every ticket bigger than 0 has a card below it, and there is always a low card to show.
 
-The biggest card has nobody after it. In Aztec (a system for secret payments, explained below), its "next" number and its "next" page are both written as 0, which means "end of the line". This is a little confusing, because page 0 also holds the start card. Rule 4 below shows why that matters.
+No card comes after the biggest card. In Aztec (a system for secret payments, explained below), its "next" number and its "next" page are both written as 0, which means "end of the line". This is a little confusing, because page 0 also holds the start card. Rule 4 below shows why that matters.
 
 > **The grown-up name.** This is an **indexed Merkle tree**, introduced in 2021 in the Verdict paper by Tzialla, Kothapalli, Parno and Setty. The card just below the missing number is the **low leaf**. Verdict's cards do not store the page of the next card; Aztec adds it, as `next_index`, so the next card can be found without a search. In Verdict, the service proves that each batch of updates is correct; in Aztec, the protocol circuits check every batch of additions. The start cards are **padding leaves**. A card whose next number and next page are both zero "points to infinity", Aztec's way of saying "end of the line": infinity is bigger than every number, so nothing comes after it.
 
@@ -181,7 +182,7 @@ That is dangerous. A blank card can be "found" on any empty page, so its fingerp
 
 Aztec made the blank card look like an empty page on purpose. It adds used-coin codes in groups of a fixed size, and a short group is filled up with blank cards. Those blanks must not change the book, so a blank card must look exactly like an empty page. To close the hole, Aztec's protocol circuits refuse a blank low card when they add a batch of used-coin codes.
 
-### Rule 3: check the seal, not only the numbers
+### Rule 3: check the seal as well as the numbers
 
 Comparing numbers proves nothing on its own. A cheater can invent the card "19, next is 21" and show it for ticket 20. The numbers fit perfectly. Only the fingerprint climb shows that this card was never in the book.
 
@@ -225,15 +226,21 @@ You arrive at the stall with ticket 25. Here is what happens in a system that us
 
 You get your ice cream. If you come back with ticket 25 a second time, step 3 fails: the only card that could fit around 25 is now card 25 itself, and rule 1 refuses it. Card 20 does not fit either: it now says "next is 25", and 25 is not smaller than 25.
 
-## Summary
+## Conclusion
 
 Proving that something is *in* a sealed book is easy, but proving that it is *missing* needs a book whose layout says where it would be.
 
 The giant sticker album gives every possible number its own slot, so "missing" means "this slot is empty". It is simple, and the same contents always give the same seal, but its towers are very tall.
 
-The chain of cards keeps numbers linked in order, so "missing" means "these two neighbours have a gap". Its towers are short, which makes it much cheaper inside secret-keeping proofs, and that is why Aztec uses it for its used-coin codes.
+The chain of cards keeps numbers linked in order, so "missing" means "these two neighbours have a gap". Its towers are short, which makes it much cheaper inside secret-keeping proofs, and that is why Aztec uses it for its used-coin codes. In exchange, the stall must search for the low card, two cards change for every new ticket, and the seal depends on the order in which tickets arrive.
 
-Either way, the checker is where things go wrong. It must use strict comparisons, refuse the blank card, always check the seal, agree on what "end of the line" means, and check against the right seal. For the album, it must also make sure that no real sticker can look like an empty slot.
+Either way, the checker is where things go wrong. It must use strict comparisons, refuse the blank card, always check the seal, agree on what "end of the line" means, and check against the right seal. For the album, it must also make sure that no real sticker can look like an empty slot. A checker that skips one of these rules can let a ticket that is in the book pass as missing, and in a payment system the same coin can then be spent twice.
+
+The diagram summarises the two ways of building the book, what each one gives and costs, and the checker's rules that stand between a proof and a double spend:
+
+![Two ways to prove a ticket is missing, an empty album slot or a gap after the low card, each with its gains and costs, leading to the checker's rules; one skipped rule allows a double spend]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/proving-absence-eli10-conclusion-concept.png)
+
+The mindmap below collects the article's main ideas on one page:
 
 ![Mindmap of proving that a ticket is not in the book, covering the fingerprint seal, why absence is hard, the giant sticker album, the cards that hold hands, why the chain wins in secret proofs, and the checker's rules]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-03-proving-absence-merkle-trees-eli10-mindmap.png)
 
@@ -273,9 +280,23 @@ The stall does, because only the stall has the whole book. The checker never sea
 
 With the sticker album, yes: every ticket always goes in its own slot. With the chain of cards, no: cards sit on the pages in arrival order, so the pages, and the seal, depend on the order. The test script shows two different seals for "10 then 30" and "30 then 10". A system using the chain must make everyone add tickets in the same order.
 
+## Gaps
+
+These points rest on the technical companion, on the article's own arithmetic, or on sources that were not read in full; the author should check them before relying on the numbers:
+
+| Gap | Why it matters | What to read or verify |
+|-----|----------------|------------------------|
+| This article counts the short album proof as 97 bytes (96 bytes of fingerprints plus a one-byte tick list), while the technical companion's table gives "bitmap and 3 siblings, 96 bytes". The 97 here is the full size for the 8-level album: the script prints `compressed: bitmap 11100000 + 3 x 32 = 96 bytes`, so its 96 counts the three fingerprints only, and 8 yes/no marks take one more byte. | A reader who moves between the two articles sees two totals for the same proof. | The script output in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees), and the companion's own Gaps table, which records the same correction. |
+| "That number has 78 digits", "32 levels hold about 4 billion cards" and "nobody could store it on all the computers in the world" are worked out or stated here, not taken from a source. | They are the only figures in the article that neither the technical companion nor its script gives. | Recompute 2 to the power 256 (about 1.16 × 10^77) and 2 to the power 32 (4,294,967,296), and source or soften the storage comparison. |
+| The example book starts with two start cards, the minimum of Aztec's tree library; the number of start cards in Aztec's deployed trees was not confirmed. | The companion's sources point to 128 start leaves in some places, so the small example is a reduced version. | The node's genesis configuration and `merkle_tree_db.ts` in [aztec-packages at commit e8e6465](https://github.com/AztecProtocol/aztec-packages/tree/e8e646592fead7353ba553f7ba62f4372ea6928b). |
+| The 42 levels come from the protocol code at commit `e8e6465` (September 2026); the value used by the running network was not checked. | The "four times fewer" comparison depends on the height. | `constants.nr` in [aztec-packages at commit e8e6465](https://github.com/AztecProtocol/aztec-packages/tree/e8e646592fead7353ba553f7ba62f4372ea6928b) against the release the network runs. |
+| Rule 5 describes how Aztec adds a batch of used-coin codes; whether Aztec accepts "not there" proofs against an older seal anywhere else was not checked. | An older seal is exactly what rule 5 warns about. | The kernel circuits' nullifier non-existence checks in [aztec-packages](https://github.com/AztecProtocol/aztec-packages/tree/e8e646592fead7353ba553f7ba62f4372ea6928b). |
+| The 32-level figure and the batch count of 2,032 against 327 come from a copy of Aztec's documentation dated 2 September 2026, whose own breakdown adds up to 323. | A later version of the page may change the numbers. | The live page [Indexed Merkle Tree (Nullifier Tree)](https://docs.aztec.network/developers/docs/foundational-topics/advanced/storage/indexed_merkle_tree). |
+| The 2012 proposal by Laurie and Kasper is known here only through its citation in Dahlberg, Pulls and Peeters; no public URL for it was opened. | The year and the attribution of the sparse tree's first proposal rest on that citation. | Reference 17 of [Dahlberg et al., ePrint 2016/683](https://eprint.iacr.org/2016/683) and the Revocation Transparency document it cites. |
+
 ## References
 
-- [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/), the technical companion of this article, with its test script `nonmembership.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees).
+- [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/), the technical companion of this article, with its test script `nonmembership.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees).
 - R. Dahlberg, T. Pulls and R. Peeters, [Efficient Sparse Merkle Trees: Caching Strategies and Secure (Non-)Membership Proofs](https://eprint.iacr.org/2016/683), IACR ePrint 2016/683, 2016.
 - I. Tzialla, A. Kothapalli, B. Parno and S. Setty, [Transparency Dictionaries with Succinct Proofs of Correct Operation](https://eprint.iacr.org/2021/1263), the Verdict paper, IACR ePrint 2021/1263, 2021, section III.
 - Aztec, [Indexed Merkle Tree (Nullifier Tree)](https://docs.aztec.network/developers/docs/foundational-topics/advanced/storage/indexed_merkle_tree), developer documentation, copy of 2 September 2026.
@@ -287,3 +308,4 @@ With the sticker album, yes: every ticket always goes in its own slot. With the 
 - [How Aztec Works — Private Execution, Notes and Nullifiers]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
 - [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
+- [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)

@@ -2,6 +2,7 @@
 layout: post
 title: "How XMSS Builds a Hypertree - From One Merkle Tree to XMSS^MT and the SLH-DSA Hypertree"
 date:   2026-12-04
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -289,7 +290,7 @@ The index split is the same as in XMSS^MT, but SLH-DSA makes two design choices:
 - **Consequence: no WOTS+ key ever signs two different values.** A key above the bottom layer signs the root of one tree of the layer below, and a bottom key signs the public key of the FORS key pair at its own address. All these keys are generated from `SK.seed` and their address, so every signature that selects a leaf recomputes the same roots and the same FORS public key.
 - **Property of the second choice: only FORS signs varying data, the message digests**, and FORS is a few-time scheme whose security degrades gradually when its key is selected again.
 
-This argument is derived from the algorithms of Sections 5 to 9, not stated as such by FIPS 205. The parameter sets are designed for at most $$2^{64}$$ signatures per key pair, which FIPS 205 illustrates as over 58 years at ten billion signatures per second (§11, footnote 22).
+This argument is derived from the WOTS+, XMSS, hypertree, FORS and signing algorithms that FIPS 205 specifies in Sections 5 to 9, and is not stated as such by the standard. The parameter sets are designed for at most $$2^{64}$$ signatures per key pair, which FIPS 205 illustrates as over 58 years at ten billion signatures per second (§11, footnote 22).
 
 ### The parameter sets
 
@@ -345,11 +346,32 @@ A hypertree in RFC 8391 and FIPS 205 is a tree of XMSS trees: the root of each t
 - **SLH-DSA** uses 7 to 22 layers, a total height of 63 to 68 and FORS keys at the bottom, addressed through ADRS. The tree and leaf indices are cut from the message digest, every WOTS+ key signs a fixed value (derived from the algorithms, see Gaps), and only the few-time FORS key signs the digest, which makes the scheme stateless; its parameter sets are designed for up to $$2^{64}$$ signatures per key pair.
 - **In deployments**, the stateful schemes depend on the application to keep the index unique, as QRL v1 does with one XMSS tree per address.
 
+The diagram summarises the Conclusion: the key generation cost of one tall tree leads to the layers of XMSS^MT, which keep the counter and its state, and SLH-DSA reuses the layers with two further choices that remove the state.
+
+```mermaid
+flowchart TB
+    XMSS["XMSS: 2^h WOTS+ keys under one root<br/>key generation computes all 2^h keys"] -->|"key generation cost"| MT["XMSS^MT: d layers of height h/d<br/>index split into tree and leaf"]
+    MT --> TRADE["Budget stays 2^h, paths still total h nodes<br/>one more WOTS+ signature per layer"]
+    TRADE --> DEF["Default XMSSMT-SHA2_60/3_256<br/>2^60 messages, 8,392-byte signatures"]
+    XMSS -->|"counter selects the key"| STATE["Stateful: the index must never repeat"]
+    MT -->|"counter selects the bottom key"| STATE
+    STATE --> DEP["Deployments: the application keeps the index unique<br/>QRL v1, one XMSS tree per address"]
+    MT -->|"same layers"| SLH["SLH-DSA: 7 to 22 layers, total height 63 to 68<br/>FORS keys at the bottom, ADRS"]
+    SLH --> DIG["Tree and leaf indices cut from the message digest"]
+    SLH --> FIX["Every WOTS+ key signs a fixed value<br/>derived from the algorithms"]
+    SLH --> FORS["Only the few-time FORS key signs the digest"]
+    DIG --> NOSTATE["Stateless, designed for up to 2^64 signatures per key pair"]
+    FIX --> NOSTATE
+    FORS --> NOSTATE
+```
+
 ![Mindmap of the XMSS hypertree construction covering single-tree XMSS, the XMSS^MT layers and index split, the RFC 8391 parameter trade-offs, the SLH-DSA hypertree with FORS and addresses, and statefulness]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-12-04-xmss-hypertree-construction-xmss-mt-slh-dsa-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the structures and parameters the article uses, from the hypertree itself to the FIPS 205 address and parameter-set vocabulary.
 
 | Term | Definition |
 |------|------------|

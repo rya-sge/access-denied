@@ -2,11 +2,12 @@
 layout: post
 title: "Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide"
 date:   2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography security eli10
 tags: merkle-tree certificate supply-chain transparency-log analogy
-description: A plain-language guide to transparency logs. A public notebook, a tree of fingerprints, receipts, growth proofs, signed top codes, and the witnesses who catch a keeper showing two different notebooks.
+description: A plain-language guide to transparency logs, with a public notebook, a tree of fingerprints, receipts, growth proofs and witnesses who catch a cheating keeper.
 image: /assets/article/cryptographie/merkle-tree/2026-12-03-transparency-logs-eli10-mindmap.png
 isMath: false
 ---
@@ -193,11 +194,15 @@ Every check in this list can be run by anybody. Together they replace taking the
 
 > **The grown-up name.** The signed promise in step 2 is a **signed certificate timestamp**, or **SCT**, and the fixed delay is the log's **Maximum Merge Delay**, or **MMD**. A promise that is never kept is, like two inconsistent checkpoints, signed evidence against the log.
 
-## Summary
+## Conclusion
 
 A transparency log is a public notebook whose keeper's word is checked instead of taken on trust. Fingerprints, paired up into a tree, squeeze the notebook into one top code. A short receipt proves that a page is inside, and a growth proof shows the notebook only grew.
 
 The keeper signs each top code and promises never to sign two that do not join. Witnesses stamp a top code only if it grows from the one they stamped before, so showing two different notebooks would need witnesses to break their own rule. Monitors read the pages to find the wrong ones.
+
+The diagram below shows each way the keeper could cheat, and the tool that catches it.
+
+![Five ways a notebook keeper could cheat, each linked to the tool that catches it: receipts, growth proofs, the keeper's own stamp, witnesses who refuse a second notebook, and the bakery reading the pages]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-03-transparency-logs-eli10-summary.png)
 
 ![Mindmap of transparency logs explained simply: the public notebook, the tree of fingerprints, receipts, growth proofs, signed top codes, two notebooks, witnesses and monitors]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-03-transparency-logs-eli10-mindmap.png)
 
@@ -229,13 +234,29 @@ That is a real trick too: an old notebook can be perfectly honest and still hide
 
 Think of a class diary where the teacher writes down every hall pass. Each evening, three pupils from different classes copy the number of lines and the top code for the whole diary into their own diaries. The next morning, before they sign the new code, the teacher must show them that the old lines are still the same. If the teacher ever tore out a page, the pupils would not sign.
 
+## Gaps
+
+Some points in this article rest on choices made for the story, or on questions its sources leave open; the table lists them for anyone who wants to check.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| The article does not say which checks web browsers run today: how many stamped promises they want, and whether they check receipts, growth proofs or witness stamps. | Those choices decide who would notice a keeper showing two notebooks for website ID cards. | The Chrome and Apple Certificate Transparency policy pages (no address given here) and the Gaps of the [technical companion article]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/#gaps). |
+| The two-groups witness rule is made up for this article, and "even if every witness in one group goes bad" holds only while every witness of the other group is honest. With two of three in a group, two accepted sets can share just one witness of that group, so the rule as a whole holds while at least one of the two groups has no bad witness. | One bad witness in the other group can be the only shared one (the sets "bad witness and Y1" and "bad witness and Y2"), so the rule protects less than that sentence suggests on its own. | The overlap condition at the end of the same section, and the policy format in C2SP [tlog-policy](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-policy.md). |
+| The words "to be caught, not to be honest", quoted from the companion article, appear only in its one-line description shown in link previews, not in its text. | A reader who opens the companion will not find the quote in the article itself. | The introduction of the [technical companion article]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/), which says the operator "is not trusted to be honest" and that the design "only asks that dishonesty be detected". |
+| "Nobody knows how to write two different pages that get the same code" rests on general knowledge about SHA-256, not on a source cited here. | Receipts and growth proofs are only as strong as that property of the fingerprint machine. | NIST's SHA-256 standard, FIPS 180-4, and recent cryptanalysis of SHA-256 (neither linked here). |
+| The Rekor overview page names omniwitness as a way to audit the log, but this article does not establish whether Rekor's checkers require its stamps. | Without that, the sentence about Sigstore's witness program may read as stronger than its source. | The [Sigstore Rekor overview](https://docs.sigstore.dev/logging/overview/) and the Rekor repository. |
+| How old a top code a checker should refuse is left open: the C2SP specifications define the time on a witness stamp but no maximum age. | Two checkers can accept different amounts of staleness, so the FAQ answer on old notebooks depends on each checker's setting. | C2SP [tlog-cosignature](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-cosignature.md) and [tlog-witness](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-witness.md). |
+| Step 2 of the story says a keeper may add a card later; the tiled Certificate Transparency format `static-ct-api` makes the keeper place the card before it answers. | The specification notes that this encourages a delay of zero, so for such keepers the wait in step 2 may vanish. | The `static-ct-api` section of the [technical companion article]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/#serving-proofs-as-files-tiled-logs). |
+| The story shows the bakery reading the notebook itself; how site owners watch Certificate Transparency logs in practice is not covered. | Monitoring is the step that turns a logged wrong card into an alarm, so who does it decides whether the alarm rings. | The monitor role in [RFC 9162](https://datatracker.ietf.org/doc/html/rfc9162). |
+| The C2SP rules quoted here are editor's copies at commit `d35150e` (17 November 2026), not tagged versions. | A tagged version that software implements may word the rules differently. | C2SP [tlog-checkpoint](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-checkpoint.md) at that commit, compared with a tagged release. |
+
 ## References
 
 - IETF, [RFC 9162: Certificate Transparency Version 2.0](https://datatracker.ietf.org/doc/html/rfc9162), December 2021 with the tree and its proofs in section 2.1 and the seven-entry example in section 2.1.5.
 - C2SP, [tlog-checkpoint](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-checkpoint.md), [tlog-cosignature](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-cosignature.md), [tlog-witness](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-witness.md) and [tlog-policy](https://github.com/C2SP/C2SP/blob/d35150e795e178b7ad26cdff0ec1877bcc9e9723/tlog-policy.md), editor's copies at commit `d35150e` (17 November 2026).
 - R. Cox, [Transparent Logs for Skeptical Clients](https://research.swtch.com/tlog), 1 March 2019.
 - S. A. Crosby and D. S. Wallach, [Efficient Data Structures for Tamper-Evident Logging](https://static.usenix.org/events/sec09/tech/full_papers/crosby.pdf), USENIX Security 2009.
-- Sigstore, [Rekor overview](https://docs.sigstore.dev/logging/overview/), read 2 December 2026.
+- Sigstore, [Rekor overview](https://docs.sigstore.dev/logging/overview/) — undated, accessed 2026-12-02.
 - transparency-dev, [Tessera README](https://github.com/transparency-dev/tessera/blob/130dc52e113ceb67a58874be92c3bf5dd0e43cdd/README.md), read at commit `130dc52` (1 December 2026).
 
 ### Related articles
@@ -244,3 +265,5 @@ Think of a class diary where the teacher writes down every hall pass. Each eveni
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
 - [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
 - [TLS 1.3 - Overview]({{site.url_complet}}/2024/11/04/TLS1.3-overview/)
+- [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
+- [How Computers Sign Messages That Even a Quantum Computer Cannot Fake — Explained for a 10-Year-Old]({{site.url_complet}}/2026/07/03/ml-dsa-post-quantum-signatures-eli10/)

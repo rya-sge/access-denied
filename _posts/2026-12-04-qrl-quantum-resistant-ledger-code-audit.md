@@ -2,6 +2,7 @@
 layout: post
 title: "How the Quantum Resistant Ledger Signs - Its Wallet Code and Trail of Bits Audit"
 date:   2026-12-04
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain cryptography post-quantum
@@ -293,7 +294,7 @@ The two ranges cover 640 of the 1,024 possible values, so an honest key, whose c
 
 The check was added on 16 September 2026, after the audit. The library states that QRL's Rust library and its two JavaScript libraries apply the same rule against a shared vector file.
 
-Honest key generation never produces a weak key, so the risk is a public key that did not come from it: a key supplied by another party, or produced by faulty or malicious wallet software. 
+Honest key generation never produces a weak key, so the risk is a public key that did not come from it: a key supplied by another party, or produced by faulty or malicious wallet software.
 
 Because a chain address commits to a public key, the check changes what happens to funds sent to an address derived from a weak key. Before 16 September 2026 the library accepted such a key, so anyone who knew it could sign for the address. Since then every verify path rejects it, so no one can sign for the address, the owner included, and the funds are frozen, provided the node applies the same rule. This consequence is inferred from the code and not stated by the library; the node is listed in Gaps.
 
@@ -301,7 +302,7 @@ Because a chain address commits to a public key, the check changes what happens 
 
 ## Algorithms the library carries but does not issue
 
-### SPHINCS+: reserved, not valid
+### SPHINCS+: a reserved wallet type
 
 go-qrllib contains a SPHINCS+ implementation, the pre-FIPS SPHINCS+ submission in its `SHAKE-256s-robust` variant (64-byte public key, 29,792-byte signature), and a wallet package for it. It is not SLH-DSA: FIPS 205 standardises only the "simple" instantiation, so this robust variant is not one of its twelve parameter sets, and QRL has not chosen one of them. The wallet type value 0 therefore stays defined, but `IsValid`, `IsIssuable` and `IsVerifiable` all return false for it, so the common wallet layer neither creates nor verifies SPHINCS+ wallets.
 
@@ -447,11 +448,31 @@ go-qrllib holds both of QRL's signature generations: XMSS for the v1 mainnet, ke
 
 The assumptions behind this picture are that QRL's node includes the descriptor in what it signs, as the audit reports, and that v1 wallets keep their XMSS index outside this library; neither is in the code read here (see Gaps).
 
+The diagram summarises the Conclusion: each generation's key path from seed to signature on the left, the gated and unreviewed algorithms below it, and the audit and the two assumptions on the right.
+
+```mermaid
+flowchart LR
+    LIB["go-qrllib"] --> V1["QRL v1: XMSS<br/>39-byte address, descriptor gives hash and height"]
+    V1 --> BUD["2^h signatures per tree"]
+    BUD --> IDX["Index persisted before each signature is used"]
+    LIB --> V2["QRL 2.0: ML-DSA-87<br/>48-byte seed, SHA-256 to a 32-byte ML-DSA seed"]
+    V2 --> MN["34-word phrase, not BIP-39"]
+    V2 --> ADDR["64-byte SHAKE-256 address<br/>EIP-55-style checksum"]
+    ADDR --> SIG["Signature: context ZOND, 0x01, descriptor<br/>hedged, weak-key rule on the public key"]
+    LIB --> GATE["SPHINCS+ reserved<br/>neither issuable nor verifiable"]
+    LIB --> NEW["Falcon-1024 and ML-KEM-1024<br/>no external review"]
+    LIB --> TOB["Trail of Bits: 1 High, 4 Low, 10 Informational<br/>all resolved, mostly API-boundary validation"]
+    SIG -.->|"assumes"| NODE["Node puts the descriptor in what it signs"]
+    IDX -.->|"assumes"| STATE["v1 wallets keep the index outside the library"]
+```
+
 ![Mindmap of QRL's signature design covering the v1 XMSS address and index rules, the QRL 2.0 ML-DSA-87 seed, mnemonic, address and signing context, the reserved and unaudited algorithms, the 15 Trail of Bits findings and the lessons for implementers]({{site.url_complet}}/assets/article/blockchain/post-quantum/2026-12-04-qrl-quantum-resistant-ledger-code-audit-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table runs from the hash-based signature vocabulary of QRL v1 to the ML-DSA, descriptor and audit terms of QRL 2.0.
 
 | Term | Definition |
 |------|------------|
@@ -522,7 +543,7 @@ Verification is where untrusted keys enter. These rows stop forgeable keys and m
 |:---:|------------|------------|
 | ☐ | Public keys pass a weak-key check before they are used to verify. | Anyone can produce signatures that verify under a weak key. |
 | ☐ | The descriptor passed to verification is the one the address commits to. | A signature is checked under the wrong context. |
-| ☐ | Addresses are derived with the validating function for untrusted keys and descriptors. | An invalid descriptor or key length produces an address nobody can spend from. |
+| ☐ | Addresses are derived with the validating function for untrusted keys and descriptors. | An invalid descriptor or key length produces an address whose funds cannot be spent. |
 | ☐ | User-entered addresses are trimmed by the input layer and checked with the strict checksum validator. | A typo produces a valid-looking address and funds go to it. |
 | ☐ | The QRL mnemonic is never parsed as BIP-39. | Recovery yields the wrong seed or fails. |
 
@@ -560,6 +581,8 @@ Events up to 4 December 2026.
 
 #### Chain and standards
 
+The first table dates the QRL chain, its whitepaper and the standards its two signature schemes follow.
+
 | Date | Event | Why it matters here | Source |
 |------|-------|---------------------|--------|
 | October 2016 | QRL whitepaper (revised) describes a ledger signed with hash-based signatures. | The design goal behind v1's XMSS. | [QRL whitepaper](https://www.theqrl.org/whitepaper/QRL_whitepaper.pdf) |
@@ -571,6 +594,8 @@ Events up to 4 December 2026.
 | Q1 2026 | QRL 2.0 Testnet V2 brings ML-DSA-87 to accounts and validators; no mainnet date set. | The ML-DSA-87 wallet described here is the testnet's. | [QRL roadmap](https://www.theqrl.org/roadmap/), [QRL 2.0](https://www.theqrl.org/2/) |
 
 #### Library and audit
+
+The second table dates the go-qrllib releases, the Trail of Bits review and the changes made in answer to it and after it.
 
 | Date | Event | Why it matters here | Source |
 |------|-------|---------------------|--------|
@@ -665,7 +690,7 @@ The points below were not settled by the library, the audit or the QRL pages rea
 - QRL, [Quantum Resistant Ledger (QRL) whitepaper](https://www.theqrl.org/whitepaper/QRL_whitepaper.pdf), October 2016 (revised).
 - QRL, [Celebrating three years of QRL](https://www.theqrl.org/blog/celebrating-three-years-of-qrl/), 25 June 2021 (mainnet launch date).
 - QRL, [Embracing SPHINCS+: A Strategic Shift for QRL Project Zond](https://www.theqrl.org/blog/embracing-sphincs-a-strategic-shift-for-qrl-project-zond/), 1 July 2025.
-- QRL, [QRL 2.0](https://www.theqrl.org/2/) and [Roadmap](https://www.theqrl.org/roadmap/), read 4 December 2026.
+- QRL, [QRL 2.0](https://www.theqrl.org/2/) and [Roadmap](https://www.theqrl.org/roadmap/), undated, accessed 2026-12-04.
 
 ### Related articles
 
@@ -674,8 +699,4 @@ The points below were not settled by the library, the audit or the QRL pages rea
 - [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
 - [ML-DSA in Rust — Inside the Quantus qp-rusty-crystals Implementation]({{site.url_complet}}/2026/08/25/ml-dsa-rust-implementation-quantus/)
 - [Post-Quantum Cryptography on Blockchains — Where Bitcoin, Ethereum, Solana and Others Stand in 2026]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-blockchains/)
-- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
-- [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)
-- [Post-Quantum Migration Deadlines by Country - What Each Issuer Requires and When]({{site.url_complet}}/2026/12/04/post-quantum-migration-deadlines-by-country/)
-- [Hypergraphs and Hypertrees - From Acyclic Hypergraphs to the XMSS and SLH-DSA Hypertree]({{site.url_complet}}/2025/11/25/hypergraph-hypertree/)
 - [How XMSS Builds a Hypertree - From One Merkle Tree to XMSS^MT and the SLH-DSA Hypertree]({{site.url_complet}}/2026/12/04/xmss-hypertree-construction-xmss-mt-slh-dsa/)

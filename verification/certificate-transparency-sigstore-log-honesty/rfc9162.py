@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """RFC 9162 (Certificate Transparency v2) Merkle tree: reference implementation and test vectors.
 
-Implements, exactly as written in RFC 9162 section 2.1 (local copy:
-~/.claude/skills/resources/cryptography-algorithm/merkle-tree/standards/2021-12-n03-rfc9162-certificate-transparency-v2.md):
+Implements, exactly as written in RFC 9162 section 2.1 (RFC 9162, December 2021,
+https://www.rfc-editor.org/rfc/rfc9162#section-2.1):
   MTH(D)              2.1.1  leaf = H(0x00 || d), node = H(0x01 || left || right), split at the largest power of 2 < n
   root_from_stack(D)  2.1.2  the stack algorithm (must equal MTH)
   PATH(m, D)          2.1.3.1 inclusion proof;   verify_inclusion  2.1.3.2
@@ -13,10 +13,10 @@ or to test a proof a log returned. Standard library only; hash is SHA-256 unless
 hashlib algorithm.
 
 Usage:
-  python3 -I rfc9162_merkle.py --self-test
-  python3 -I rfc9162_merkle.py root  [--hash sha256] HEXLEAF...         # leaves as hex bytes (the d[i], not their hashes)
-  python3 -I rfc9162_merkle.py path  [--hash sha256] M HEXLEAF...       # inclusion proof for d[M]
-  python3 -I rfc9162_merkle.py proof [--hash sha256] M HEXLEAF...       # consistency proof from the first M leaves
+  python3 -I rfc9162.py --self-test
+  python3 -I rfc9162.py root  [--hash sha256] HEXLEAF...         # leaves as hex bytes (the d[i], not their hashes)
+  python3 -I rfc9162.py path  [--hash sha256] M HEXLEAF...       # inclusion proof for d[M]
+  python3 -I rfc9162.py proof [--hash sha256] M HEXLEAF...       # consistency proof from the first M leaves
 Exit 0 on success (self-test: all PASS), 1 on a FAIL, 2 on bad arguments.
 """
 import hashlib

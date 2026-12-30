@@ -2,12 +2,12 @@
 layout: post
 title: "OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check"
 date:   2026-12-03
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solidity security
 tags: merkle-tree solidity audit security openzeppelin ethereum
-description: "Every change to OpenZeppelin's MerkleProof from 3.4 to 5.7, read from the git history: multiproofs, the 4.9.2 fix, custom errors, custom hashers, and what to check per version."
+description: "Every change to OpenZeppelin's MerkleProof from 3.4 to 5.7, from the git history: multiproofs, the 4.9.2 fix, custom errors and hashers, checks per version."
 image: /assets/article/blockchain/solidity/merkle-proof/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7-mindmap.png
 isMath: false
 isMermaid: true
@@ -15,7 +15,7 @@ isMermaid: true
 
 Most Solidity contracts that check a Merkle proof call OpenZeppelin's `MerkleProof` library, and many of them were written against an old release. The library went from one function in 3.4 to sixteen in 5.1. Along the way it gained multiproofs and shipped a bug that let forged multiproofs pass from 4.7.0 to 4.9.1. In 5.0 it also changed what the multiproof functions revert with on malformed input: a custom error replaced a revert string and, for empty input, an overflow panic. With the default hash, single-leaf checks never revert: a proof that does not match makes `verify` return false in every version. An auditor who reads the current documentation can therefore describe a function that the audited contract does not have, or miss a bug that the project's version still contains.
 
-This article follows the file release by release, as the git history records it, and ends with what to check for each version range. A script reads `MerkleProof.sol` at 25 release tags and runs 17 checks on the main statements below; eight Foundry tests run five vendored versions side by side, and a second script traces the multiproof forgery step by step. The tests are listed in the [Annex](#tests-in-the-verification-directory). Both are in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/openzeppelin-merkleproof-changes-3-4-to-5-7). The bugs that sit around the library call (leaf design, claim records, root setters) are covered in [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) and are not repeated here.
+This article follows the file release by release, as the git history records it, and ends with what to check for each version range. A script reads `MerkleProof.sol` at 25 release tags and runs 17 checks on the main statements below; eight Foundry tests run five vendored versions side by side, and a second script traces the multiproof forgery step by step. The tests are listed in the [Annex](#tests-in-the-verification-directory). Both are in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/openzeppelin-merkleproof-changes-3-4-to-5-7). The bugs that sit around the library call (leaf design, claim records, root setters) are covered in [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) and are not repeated here.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -210,6 +210,8 @@ The file is byte-identical in 5.1.0, 5.2.0, 5.3.0, 5.4.0 and 5.5.0. 5.6.0 (25 Fe
 
 ## What to check, version by version
 
+The table gives, for each version range, the functions present, the behaviour established in the sections above and what an auditor checks; the last row applies to every version.
+
 | Version range | Functions | Known behaviour | What an auditor checks |
 |---|---|---|---|
 | 3.x | `verify` | No leaf-format warning in the library; compiler below 0.8. | The leaf format: a leaf of 64 bytes before hashing, or one hashed once from `abi.encode` of two words, can pass as an inner node. Arithmetic elsewhere in the contract is unchecked unless it goes through SafeMath. |
@@ -242,11 +244,28 @@ Two clues narrow the range without identifying the release. The header comment, 
 
 An audit should name the exact version first, from the submodule commit or the lockfile, then read that version of the file and apply the row of the table above that matches it.
 
+The diagram summarises that audit order and the version-dependent facts its last step looks up; the hashing rule at the top holds in every version.
+
+```mermaid
+flowchart TB
+    S["Same sorted-pair Keccak-256 hash from 3.4 to 5.7: a root verifies in every version"]
+    A["1. Exact version from the submodule commit or the lockfile"] --> B["2. Read that version of MerkleProof.sol"]
+    B --> C["3. Apply the matching row of the version table"]
+    S -.-> B
+    C --> F["Functions: one to sixteen, added in 4.4, 4.7 and 5.1"]
+    C --> M["Multiproofs: forgeable from 4.7.0 to 4.9.1"]
+    C --> E["Empty set: valid since 4.7.0, warned about since 5.1.0"]
+    C --> R["Errors: revert string and overflow panic in 4.x, one custom error from 5.0"]
+    C --> D["Documentation only: 64-byte warning in 4.6, multiproof caution in 4.8"]
+```
+
 ![Mindmap of the changes to OpenZeppelin MerkleProof from 3.4 to 5.7: API growth, the multiproof bug and fix, revert data, custom hashers, documentation, and how to find a project's version]({{site.url_complet}}/assets/article/blockchain/solidity/merkle-proof/2026-12-03-openzeppelin-merkleproof-changes-3-4-to-5-7-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the library terms the release history uses, with the release that introduced each one where it applies.
 
 | Term | Definition |
 |---|---|
@@ -264,6 +283,8 @@ An audit should name the exact version first, from the submodule commit or the l
 | **Header comment** | The line after the licence line, "last updated vX" from 4.5.0; see [Finding the version](#finding-the-version-a-project-compiles). |
 
 ### Security Implementation Checklist
+
+These rows apply to the review of any contract that calls `MerkleProof`, whatever its version.
 
 | | Check | Why |
 |---|---|---|
@@ -293,11 +314,13 @@ All eight tests are in `test/Versions.t.sol` and pass on solc 0.8.28 with Foundr
 ### Traps in the git history
 
 - **`git tag --contains` gives the wrong release for fixes.** The 4.9.2 fix was committed on the release branch as `4d2383e1` ("Merge pull request from GHSA-wprv-93r4-jj2p"). Its counterpart on `master`, `c95a4451` ("Detect MerkleProof multiproof invariant violation"), first appears in the 5.0 tags. Asked which tags contain `c95a4451`, git lists v5.0.0-rc.0 and every later tag, never 4.9.2, where the fix shipped. Comparing the file between tags (`git diff v4.9.1 v4.9.2 -- <file>`) gives the right answer.
-- **The header comment dates the file, not the release.** See [Finding the version](#finding-the-version-a-project-compiles).
+- **The header comment records the file's last change.** It names the last release that changed the file, which can be older than the release that ships it; see [Finding the version](#finding-the-version-a-project-compiles).
 - **Two tags hold another package.** In the clone, the tags v4.5.1 and v4.5.2 point to commits of the upgradeable package: they ship only the upgradeable copy of the library, so `git show` of the plain file at those tags fails. Both predate multiproofs.
 - **Release dates are not in version order.** 3.4.2, the last 3.x patch, came after 4.0.0. 5.0.0 was released on 5 October 2023 and 4.9.6, the last 4.x release, on 29 February 2024, the same day as 5.0.2.
 
 ### Timeline
+
+The table lists the releases this article dates, with the tag, commit or CHANGELOG entry behind each date.
 
 | Date | Release | Change to `MerkleProof` | Source |
 |---|---|---|---|
@@ -345,10 +368,12 @@ No. The header records the last release that changed the file. 5.7.0 ships the 5
 
 ## Gaps
 
+The sources leave the following points open.
+
 | Gap | Why it matters | What to read or verify |
 |---|---|---|
-| `@openzeppelin/contracts-upgradeable` is not stored locally, apart from the two 4.5 patch tags of the clone (see the traps in the Annex); the article relies on the advisory for its affected range. | An upgradeable project may vendor the library differently. | The upgradeable repository at the project's tag. |
-| The `@openzeppelin/merkle-tree` JavaScript library is not stored; its leaf encoding is taken from the 4.8 documentation and from [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/). | The safety of multiproofs on 4.7.0 to 4.9.1 depends on how the tree was built. | The `merkle-tree` repository at the version the project used. |
+| `@openzeppelin/contracts-upgradeable` was not read, apart from the two 4.5 patch tags of the clone (see the traps in the Annex); the article relies on the advisory for its affected range. | An upgradeable project may vendor the library differently. | The upgradeable repository at the project's tag. |
+| The `@openzeppelin/merkle-tree` JavaScript library was not read; its leaf encoding is taken from the 4.8 documentation and from [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/). | The safety of multiproofs on 4.7.0 to 4.9.1 depends on how the tree was built. | The `merkle-tree` repository at the version the project used. |
 | Two CHANGELOGs give different dates for 3.4.2: 24 July 2021 in the 5.7.0 file, 26 August 2021 in the 3.4.2 tag's own file. | A timeline row may be off by a month. | The npm publication date of 3.4.2. |
 | The worked example uses one flag pattern on a two-leaf tree. Whether other patterns can exploit a zero node deeper than depth 1 was not analysed; the advisory names depth 1 only. | An auditor may meet a tree with a zero node lower down. | A symbolic or fuzzing run of the 4.8.3 loop over flag patterns and tree shapes. |
 | Other Merkle libraries (Solady `MerkleProofLib`, Murky) are not covered. | Their empty-proof and multiproof rules differ. | Their repositories at the version a project uses. |
@@ -370,7 +395,7 @@ No. The header records the last release that changed the file. 5.7.0 ships the 5
 
 ### Verification
 
-- [`verification/openzeppelin-merkleproof-changes-3-4-to-5-7`](https://github.com/rya-sge/access-denied/tree/main/verification/openzeppelin-merkleproof-changes-3-4-to-5-7): `scripts/api_by_tag.py` reads 25 tags and runs 17 checks; `scripts/forgery_trace.py` traces the forged multiproof on the vendored 4.8.3 loop; `test/Versions.t.sol` holds 8 Foundry tests on vendored v4.4.2, v4.8.3, v4.9.6, v5.0.2 and v5.7.0, run with solc 0.8.28 and Foundry 1.5.0; `negative/PureCaller.sol` stores the compile error of a `pure` caller.
+- [`verification/openzeppelin-merkleproof-changes-3-4-to-5-7`](https://github.com/rya-sge/access-denied/tree/master/verification/openzeppelin-merkleproof-changes-3-4-to-5-7): `scripts/api_by_tag.py` reads 25 tags and runs 17 checks; `scripts/forgery_trace.py` traces the forged multiproof on the vendored 4.8.3 loop; `test/Versions.t.sol` holds 8 Foundry tests on vendored v4.4.2, v4.8.3, v4.9.6, v5.0.2 and v5.7.0, run with solc 0.8.28 and Foundry 1.5.0; `negative/PureCaller.sol` stores the compile error of a `pure` caller.
 
 ### Related articles
 

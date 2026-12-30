@@ -2,7 +2,7 @@
 layout: post
 title: "How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses"
 date:   2026-12-02
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography security
@@ -157,7 +157,7 @@ flowchart TB
 
 If the log rewrites an old entry, the first m entries no longer hash to the old root it already published, so no consistency proof can connect that old head to any new one. That is the property every other mechanism in this article builds on.
 
-*Implementation:* the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/certificate-transparency-sigstore-log-honesty) holds `rfc9162.py`, with 22 self-tests, and `worked_example.py`, with 14 checks; the full hashes are in `worked_example_output.txt`.
+*Implementation:* the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/certificate-transparency-sigstore-log-honesty) holds `rfc9162.py`, with 22 self-tests, and `worked_example.py`, with 14 checks; the full hashes are in `worked_example_output.txt`.
 
 ## Checkpoints: the operator's signed commitment
 
@@ -341,11 +341,39 @@ A transparency log replaces trust in an operator with checks anyone can run:
 
 The tree hashing has stayed the same since RFC 6962; what changed is the delivery, from proof APIs to static tiles, and the addition of witnesses with a common cosignature format specified by C2SP.
 
+The diagram summarises which check answers which way of cheating, and the condition the witness check rests on.
+
+```mermaid
+flowchart LR
+    LOG["Log operator, not trusted"]
+    LOG --> INC["Inclusion proof, about log2(n) hashes"]
+    INC --> INC2["The entry is in the tree of that size"]
+    LOG --> CON["Consistency proof"]
+    CON --> CON2["A rewritten past breaks every later proof from an old head"]
+    LOG --> CP["Signed checkpoint"]
+    CP --> CP2["Two inconsistent heads are evidence signed by the log's key"]
+    LOG --> CL["Client keeps its last head"]
+    CL --> CL2["A lying log must keep lying to that client"]
+    LOG --> WQ["Witness cosignatures and a client quorum"]
+    WQ --> WQ2["A split view needs a witness to sign inconsistent heads"]
+    WQ2 --- WQ3["Holds if any two quorums share an honest witness"]
+    LOG --> MON["Monitors read every entry"]
+    MON --> MON2["The log proves its content, not that it is legitimate"]
+    classDef check fill:#F3EEFB,stroke:#7A5BB5,stroke-width:2px
+    classDef result fill:#FFFFFF,stroke:#7A5BB5
+    classDef cond fill:#FFF4D6,stroke:#B58A1E,stroke-width:2px
+    class INC,CON,CP,CL,WQ,MON check
+    class INC2,CON2,CP2,CL2,WQ2,MON2 result
+    class WQ3 cond
+```
+
 ![Mindmap of transparency logs covering the RFC 9162 tree, inclusion and consistency proofs, signed checkpoints, split views, Cox's client, witnesses and quorum, Certificate Transparency, Rekor and tiled logs]({{site.url_complet}}/assets/article/cryptographie/merkle-tree/2026-12-02-certificate-transparency-sigstore-log-honesty-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the tree hashing to tiled logs and Merkle Tree Certificates.
 
 | Term | Definition |
 |------|------------|
@@ -486,21 +514,16 @@ The sources leave the following points open.
 
 ### Software and documentation
 
-- Sigstore, [Rekor overview](https://docs.sigstore.dev/logging/overview/), read 2 December 2026.
+- Sigstore, [Rekor overview](https://docs.sigstore.dev/logging/overview/) — undated, accessed 2026-12-02.
 - transparency-dev, [Tessera README](https://github.com/transparency-dev/tessera/blob/130dc52e113ceb67a58874be92c3bf5dd0e43cdd/README.md), read at commit `130dc52e113ceb67a58874be92c3bf5dd0e43cdd` (1 December 2026).
-- Google, [Trillian](https://google.github.io/trillian/), project page read 2 December 2026.
-- Verification code of this article: [verification/certificate-transparency-sigstore-log-honesty](https://github.com/rya-sge/access-denied/tree/main/verification/certificate-transparency-sigstore-log-honesty) (RFC 9162 reference code with 22 self-tests, worked example with 14 checks).
+- Google, [Trillian](https://google.github.io/trillian/), project page — undated, accessed 2026-12-02.
+- Verification code of this article: [verification/certificate-transparency-sigstore-log-honesty](https://github.com/rya-sge/access-denied/tree/master/verification/certificate-transparency-sigstore-log-honesty) (RFC 9162 reference code with 22 self-tests, worked example with 14 checks).
 
 ### Related articles
 
 - [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
 - [TLS 1.3 - Overview]({{site.url_complet}}/2024/11/04/TLS1.3-overview/)
-- [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
-- [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
-- [OpenSSH Certificates — Critical Options, Extensions and the KRL Encoding]({{site.url_complet}}/2026/08/27/openssh-certificates-critical-options-krl/)
-- [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/)
 - [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
 - [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)
 - [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
 - [Firmware Supply Chain - Reproducible Builds and Code Signing]({{site.url_complet}}/2026/07/31/firmware-reproducible-builds-code-signing/)
-- [OpenSSH Detached Signatures — sshsig, Namespaces and ssh-keygen -Y]({{site.url_complet}}/2026/08/27/openssh-sshsig-detached-signatures/)

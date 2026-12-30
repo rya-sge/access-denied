@@ -2,7 +2,7 @@
 layout: post
 title: "Merkle Tree Variants - What Each Design Changes and Why"
 date:   2026-12-03
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 isMermaid: true
 lang: en
 locale: en-GB
@@ -120,7 +120,7 @@ These terms assume the beginner level. They cover how a tree is made unambiguous
 
 Making hashes computed for different purposes impossible to confuse, by giving each purpose a distinct input format, usually a prefix byte.
 
-RFC 9162 hashes a [leaf](#leaf) as `H(0x00 || d)` and an [inner node](#inner-node) as `H(0x01 || left || right)`, and states that "this domain separation is required to give second preimage resistance". Without the prefixes, a tree with one 64-byte leaf equal to `H(a) || H(b)` has the same root as the two-leaf tree `[a, b]`, so a proof can stop one level early: the verifier accepts the 64-byte string `H(a) || H(b)` as an item, although it was never in the list. [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) shows the same attack on OpenZeppelin's `MerkleProof`, and the [verification script](https://github.com/rya-sge/access-denied/tree/main/verification/merkle-tree-variants-glossary) reproduces both cases.
+RFC 9162 hashes a [leaf](#leaf) as `H(0x00 || d)` and an [inner node](#inner-node) as `H(0x01 || left || right)`, and states that "this domain separation is required to give second preimage resistance". Without the prefixes, a tree with one 64-byte leaf equal to `H(a) || H(b)` has the same root as the two-leaf tree `[a, b]`, so a proof can stop one level early: the verifier accepts the 64-byte string `H(a) || H(b)` as an item, although it was never in the list. [Auditing Merkle Proofs in Solidity]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/) shows the same attack on OpenZeppelin's `MerkleProof`, and the [verification script](https://github.com/rya-sge/access-denied/tree/master/verification/merkle-tree-variants-glossary) reproduces both cases.
 
 ### RFC 9162 Merkle Tree Hash
 
@@ -339,6 +339,21 @@ Because of [stateless clients](#stateless-client): a block's witness in the hexa
 
 It keeps the hashing rule and drops the structural rules. A [Merkle DAG](#merkle-dag) node can have several parents and carry its own payload, and nothing keeps it balanced. Its identifiers are still hashes over children, so the [content addressing](#content-addressing) guarantee holds: the identifier of a node fixes its whole subgraph. The [git object graph](#git-object-graph) is the most widely used example.
 
+## Gaps
+
+The entries rest on the sources listed below; the following points are open in them or were not checked for this article.
+
+| Gap | Why it matters | What to read or verify |
+|---|---|---|
+| Laurie and Kasper's *Revocation Transparency* (2012), credited in the sparse Merkle tree entry, was not read; it is cited through Dahlberg, Pulls and Peeters. | The 2012 origin of the variant rests on a secondary citation. | *Revocation Transparency*, Google Research, 2012 (no URL known to this article), and reference 17 of [Efficient Sparse Merkle Trees](https://eprint.iacr.org/2016/683). |
+| The concurrent Merkle tree entry follows the whitepaper: a root still in the buffer is accepted, so the buffer length sets how stale a proof may be. In the SPL code at commit `b229799`, a proof whose root is still stored is replayed through the later change logs and then checked against the current root; that root stays stored for `B - 1` later writes, `B` being the buffer length. A replace or a verify whose root is no longer stored is not refused: the code replays every stored change log except the oldest and accepts the proof if it then matches the current root. Only an insert (`fill_empty_or_append`) fails with `RootNotFound`. | The buffer length sets how many later writes a proof is guaranteed to survive, not a hard limit on its age; and a root found in the buffer still fails with `LeafContentsModified` if the leaf itself changed since. | `find_root_in_changelog`, `check_valid_leaf` and `fast_forward_proof` in [`concurrent_merkle_tree.rs`](https://github.com/solana-program/account-compression/blob/b229799e395cb78867e3753cf27534ecac375843/libraries/concurrent-merkle-tree/src/concurrent_merkle_tree.rs#L418-L507) (commit of 28 February 2025, accessed 2026-12-29), and the sections "The root is a hint, the current root decides" and "How old a proof may be" of [Compressed NFTs on Solana]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/). |
+| The Solana whitepaper is a July 2022 draft and is cited here without a URL. | A later version may differ from the draft the entry follows. | The whitepaper link and its Gaps row in [Compressed NFTs on Solana]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/). |
+| The Aztec page on the indexed Merkle tree is cited by documentation commit 703af8f, with no URL. | The 32-level depth and the "approximately 8x" figure cannot be checked from the reference alone. | The Aztec documentation source at commit 703af8f (no URL known to this article) and the earlier [protocol specification of Aztec's Merkle trees](https://github.com/AztecProtocol/aztec-packages/blob/e2bde48c7de902851868d9fb6a545566e9aa6a89/old-protocol-specs/cryptography/merkle-trees.md). |
+| The witness sizes (3 kB per account, 18 MB in the worst case, about 200 bytes with Verkle) are EIP-6800's estimates, and the 3,840 and 1,024-byte proofs are EIP-7864's counts; none is a measurement. | They are the stated case for replacing the Merkle Patricia trie. | The motivation sections of [EIP-6800](https://eips.ethereum.org/EIPS/eip-6800) and [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864), and any published measurement from a stateless client prototype. |
+| EIP-7864's hash is open (BLAKE3 "is not final", Keccak and Poseidon2 are candidates), and every EIP status is that of ethereum/EIPs commit 8194528 (2026-11-16). | The binary state tree entry describes a draft that may change or be replaced by [EIP-8297](https://eips.ethereum.org/EIPS/eip-8297). | [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864), [EIP-8297](https://eips.ethereum.org/EIPS/eip-8297), and the hardfork meta EIPs [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773) and [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081) at a later commit. |
+| Jellyfish's saving of more than 90% of I/O operations and disk bandwidth is reported by the paper itself. | The figure was not reproduced for this article. | The evaluation in [Jellyfish Merkle Tree](https://developers.diem.com/papers/jellyfish-merkle-tree/2021-01-14.pdf). |
+| The verification script covers eight entries; the Merkle Patricia trie, layer separation, Dynamo, Jellyfish, Verkle and binary state tree entries rest on reading the sources only. | Their worked values and definitions have no executable check. | [`variants.py`](https://github.com/rya-sge/access-denied/tree/master/verification/merkle-tree-variants-glossary) and the sources cited in each entry. |
+
 ## References
 
 Primary sources:
@@ -366,21 +381,19 @@ Primary sources:
 - ethereum.org, [Verkle trees](https://ethereum.org/en/roadmap/verkle-trees/), ethereum-org-website commit 002f5f3 (2026-10-22).
 - [EIP-6800: Ethereum state using a unified verkle tree](https://eips.ethereum.org/EIPS/eip-6800), status Stagnant, created 2023-03-17, and [EIP-7864: Ethereum state using a unified binary tree](https://eips.ethereum.org/EIPS/eip-7864), status Draft, created 2025-01-20; [EIP-8297: Partitioned Binary Tree](https://eips.ethereum.org/EIPS/eip-8297), status Draft, created 2026-06-11; the Glamsterdam and Hegotá hardfork meta EIPs, [EIP-7773](https://eips.ethereum.org/EIPS/eip-7773) and [EIP-8081](https://eips.ethereum.org/EIPS/eip-8081); all at ethereum/EIPs commit 8194528, 2026-11-16.
 
-Verification: [`variants.py`](https://github.com/rya-sge/access-denied/tree/main/verification/merkle-tree-variants-glossary) recomputes the worked values of the entries in 20 checks: domain separation, CVE-2012-2459, MMR peaks, the BLAKE3 split, sparse tree defaults, the git blob name, the indexed tree's absence proof and the concurrent tree's patched proof.
+Verification: [`variants.py`](https://github.com/rya-sge/access-denied/tree/master/verification/merkle-tree-variants-glossary) recomputes the worked values of the entries in 20 checks: domain separation, CVE-2012-2459, MMR peaks, the BLAKE3 split, sparse tree defaults, the git blob name, the indexed tree's absence proof and the concurrent tree's patched proof.
 
 ### Related articles
 
 - [Merkle DAGs(IPFS, GIT) - Overview]({{site.url_complet}}/2025/04/09/merkle-dag/)
 - [Merkle Patricia Forestry on Cardano — How It Differs From Other Merkle Trees]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
-- [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
 - [How Certificate Transparency and Sigstore Keep a Log Honest - Checkpoints, Proofs and Witnesses]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/)
 - [Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims]({{site.url_complet}}/2026/12/02/merkle-proofs-solidity-airdrop-audit/)
 - [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
-- [OpenZeppelin v5 Data - Overview]({{site.url_complet}}/2025/07/29/openzeppelin-data-structure/)
-- [SLH-DSA — The Stateless Hash-Based Signature Standard (FIPS 205)]({{site.url_complet}}/2026/06/29/slh-dsa-fips-205-hash-based-signatures/)
 - [Transparency Logs Explained Like I'm Ten — How a Public Notebook Makes Cheating Hard to Hide]({{site.url_complet}}/2026/12/03/transparency-logs-eli10/)
 - [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
 - [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
 - [OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/)
-- [Hypergraphs and Hypertrees - From Acyclic Hypergraphs to the XMSS and SLH-DSA Hypertree]({{site.url_complet}}/2025/11/25/hypergraph-hypertree/)
 - [How XMSS Builds a Hypertree - From One Merkle Tree to XMSS^MT and the SLH-DSA Hypertree]({{site.url_complet}}/2026/12/04/xmss-hypertree-construction-xmss-mt-slh-dsa/)
+- [Proving That Something Is Not There - Sparse vs Indexed Merkle Trees]({{site.url_complet}}/2026/12/03/non-membership-proofs-sparse-vs-indexed-merkle-trees/)
+- [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)

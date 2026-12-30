@@ -2,7 +2,7 @@
 layout: post
 title: "Auditing Merkle Proofs in Solidity - How Airdrops and Bridges Accept Forged Claims"
 date:   2026-12-02
-last_modified_at: 2026-12-03
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: blockchain solidity security
@@ -15,7 +15,7 @@ isMermaid: true
 
 An airdrop or a bridge that pays from a Merkle root stores 32 bytes on chain and leaves the list itself off chain. A claimant sends a leaf and a short proof, the contract recomputes the root, and a match means the leaf was in the committed list. The hashing in that check is a few lines of a well-tested library; the bugs found in audits and incidents sit around it: in what the leaf commits to, in which proofs the library accepts, in what the contract records after a successful check, and in who sets the root.
 
-This article goes through nine such bugs, grouped by where they sit. Each one is reproduced by a Foundry test against OpenZeppelin's `MerkleProof` library, with the fix next to the vulnerable code. Where a public finding, advisory or incident exists, it is cited: the Across V2 audit, KarmaAirdrop, AmpleEarn, an OpenZeppelin advisory, Nomad and the BNB Chain bridge. The other cases come from the library's own warnings and from the encoding rules. The 18 tests are in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/merkle-proofs-solidity-airdrop-audit) of this site's repository: `test/Leaf.t.sol` holds cases 1 to 5 and `test/ProofAndRoot.t.sol` cases 6 to 9, all passing on solc 0.8.28 with Foundry 1.5.0.
+This article goes through nine such bugs, grouped by where they sit. Each one is reproduced by a Foundry test against OpenZeppelin's `MerkleProof` library, with the fix next to the vulnerable code. Where a public finding, advisory or incident exists, it is cited: the Across V2 audit, KarmaAirdrop, AmpleEarn, an OpenZeppelin advisory, Nomad and the BNB Chain bridge. The other cases come from the library's own warnings and from the encoding rules. The 18 tests are in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/merkle-proofs-solidity-airdrop-audit) of this site's repository: `test/Leaf.t.sol` holds cases 1 to 5 and `test/ProofAndRoot.t.sol` cases 6 to 9, all passing on solc 0.8.28 with Foundry 1.5.0.
 
 > This article has been made with the help of [Claude Code](https://claude.com/product/claude-code) and several custom skills
 
@@ -287,11 +287,32 @@ A Merkle proof check proves one thing: the leaf the contract rebuilt is in the t
 
 All nine cases have a test in the verification directory, with the fix next to the vulnerable code, with two exceptions: case 5 has no separate fixed contract, since the leaves of `BoundDrop` and `ScopedDrop` already carry the index, and case 7 compares library versions instead of contracts. For case 9, the test covers the zero root, not the AmpleEarn setter. The tests use reduced models of the KarmaAirdrop and Nomad contracts, not the deployed code.
 
+The diagram summarises the four places around the proof check where the nine cases fail, and the condition each place must meet.
+
+```mermaid
+flowchart TB
+    P["Proof check: the rebuilt leaf is in the tree of the stored root"]
+    P --> L["The leaf"]
+    P --> V["The verifier"]
+    P --> K["The claim record"]
+    P --> R["The root"]
+    L --> L1["Not one hash of 64 bytes, no two packed dynamic values"]
+    L --> L2["Names the account paid and the index; the chain and contract when the root is stored twice"]
+    V --> V1["Empty multiproof accepted by design"]
+    V --> V2["OpenZeppelin 4.7.0 to 4.9.1: forged multiproofs"]
+    V --> V3["Proof fields outside the hash: BNB Chain bridge"]
+    K --> K1["Survives a root update for allocations in both roots"]
+    R --> R1["No default value treated as confirmed"]
+    R --> R2["Every path to the setter authorised"]
+```
+
 ![Mindmap of Merkle proof audit pitfalls in Solidity covering leaf design, verifier behaviour, claim records, root management, incidents and fixes]({{site.url_complet}}/assets/article/blockchain/solidity/merkle-proof/2026-12-02-merkle-proofs-solidity-airdrop-audit-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the tree, encoding and claim-management terms the nine cases rely on, from the stored root down to the claim record.
 
 | Term | Definition |
 |------|------------|
@@ -421,13 +442,13 @@ The sources leave the following points open.
 
 ### Analyzed source
 
-- [OpenZeppelin/openzeppelin-contracts](https://github.com/OpenZeppelin/openzeppelin-contracts), `contracts/utils/cryptography/MerkleProof.sol`, read 2 December 2026 at:
+- [OpenZeppelin/openzeppelin-contracts](https://github.com/OpenZeppelin/openzeppelin-contracts), `contracts/utils/cryptography/MerkleProof.sol` at three pinned releases — undated, accessed 2026-12-02:
   - release [v5.7.0](https://github.com/OpenZeppelin/openzeppelin-contracts/releases/tag/v5.7.0), commit [`cab19933c33c2ad1d4c7a84864a3601dddfd16f3`](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/cab19933c33c2ad1d4c7a84864a3601dddfd16f3);
   - release [v4.9.6](https://github.com/OpenZeppelin/openzeppelin-contracts/releases/tag/v4.9.6), commit [`dc44c9f1a4c3b10af99492eed84f83ed244203f6`](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/dc44c9f1a4c3b10af99492eed84f83ed244203f6);
   - release [v4.8.3](https://github.com/OpenZeppelin/openzeppelin-contracts/releases/tag/v4.8.3), commit [`0a25c1940ca220686588c4af3ec526f725fe2582`](https://github.com/OpenZeppelin/openzeppelin-contracts/tree/0a25c1940ca220686588c4af3ec526f725fe2582).
-- [sanbir/evm-hack-registry](https://github.com/sanbir/evm-hack-registry) at commit [`52d0b80becc6a02b4a0a4abba4c5b3f748dab217`](https://github.com/sanbir/evm-hack-registry/tree/52d0b80becc6a02b4a0a4abba4c5b3f748dab217), entry 65323 for KarmaAirdrop and entry 64041 for AmpleEarn, read 2 December 2026.
+- [sanbir/evm-hack-registry](https://github.com/sanbir/evm-hack-registry) at commit [`52d0b80becc6a02b4a0a4abba4c5b3f748dab217`](https://github.com/sanbir/evm-hack-registry/tree/52d0b80becc6a02b4a0a4abba4c5b3f748dab217), entry 65323 for KarmaAirdrop and entry 64041 for AmpleEarn — undated (pinned commit), accessed 2026-12-02.
 - [across-protocol/contracts](https://github.com/across-protocol/contracts) at commit [`08df779bcedc4a7b867494cb3e6e50ba5c57995c`](https://github.com/across-protocol/contracts/tree/08df779bcedc4a7b867494cb3e6e50ba5c57995c), UMA `MerkleDistributor.sol` (per-window claim bitmap).
-- Verification code of this article: [verification/merkle-proofs-solidity-airdrop-audit](https://github.com/rya-sge/access-denied/tree/main/verification/merkle-proofs-solidity-airdrop-audit) (18 Foundry tests).
+- Verification code of this article: [verification/merkle-proofs-solidity-airdrop-audit](https://github.com/rya-sge/access-denied/tree/master/verification/merkle-proofs-solidity-airdrop-audit) (18 Foundry tests).
 
 ### Advisories, audits and incident analyses
 
@@ -449,11 +470,7 @@ The sources leave the following points open.
 
 - [Cyfrin First Fight 42 - Snowman Merkle Airdrop]({{site.url_complet}}/2025/07/11/cyfrin-first-fight-42-snowman-merkle-aidrop/)
 - [Solidity ABI Encoding – Overview]({{site.url_complet}}/2025/07/29/solidity-abi-encoding-overview/)
-- [OpenZeppelin v5 Data - Overview]({{site.url_complet}}/2025/07/29/openzeppelin-data-structure/)
 - [Across Protocol - How an Intent Bridge Settles Through UMA]({{site.url_complet}}/2026/11/23/across-protocol-intent-bridge/)
 - [Cross-Chain Bridge Hacks - Ten Incidents, Five Failure Classes]({{site.url_complet}}/2026/07/31/cross-chain-bridge-hacks/)
-- [When a Merkle Proof Breaks at a Hard Fork: Beacon State Proofs from Deneb to Gloas]({{site.url_complet}}/2026/11/04/beacon-state-proofs-hard-fork-deneb-to-gloas/)
-- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)
-- [Compressed NFTs on Solana - How Many Writers Update One Merkle Tree]({{site.url_complet}}/2026/12/03/solana-concurrent-merkle-tree-compressed-nfts/)
-- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
+- [Bio Protocol Overview - DeSci Launchpad, BIO Token Economy and Open-Source DAO Contracts]({{site.url_complet}}/2026/09/18/bio-protocol-overview/)
 - [OpenZeppelin MerkleProof from 3.4 to 5.7 - What Changed and What Auditors Check]({{site.url_complet}}/2026/12/03/openzeppelin-merkleproof-changes-3-4-to-5-7/)

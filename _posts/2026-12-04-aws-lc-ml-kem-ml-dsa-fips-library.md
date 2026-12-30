@@ -2,6 +2,7 @@
 layout: post
 title: "AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module"
 date:   2026-12-04
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum
@@ -241,7 +242,7 @@ Four details are visible in the code:
 For a long-running service, the lazy design moves both the KAT's cost and its possible abort into the first request that uses ML-KEM or ML-DSA. `BORINGSSL_self_test()` runs every test on demand, the lazy ones included, with three caveats:
 
 - **It can still abort.** Its comment says it "does not abort if any tests fail", but every known-answer comparison goes through `AWS_LC_FIPS_failure`, and the ML-DSA test also calls it directly. A KAT mismatch therefore aborts a FIPS build without the callback; only a failure reported as a return code gives 0.
-- **It moves the abort, not the cost.** Called at start-up, it takes a failure out of the first request rather than avoiding it.
+- **It only moves the abort.** Called at start-up, it takes a possible failure out of the first request rather than avoiding it.
 - **It does not set the once-flags,** so the first post-quantum call still runs its KAT.
 
 *Implementation:* `crypto/fipsmodule/self_check/self_check.c` (the lazy-test section, `boringssl_self_test_ml_kem`, `boringssl_self_test_ml_dsa`, the once-guards, `BORINGSSL_self_test`), `ml_kem/mlkem/kem.c` (`mlk_check_pct`), `ml_kem/ml_kem.c` (`ml_kem_common_keypair`), `bcm.c` (`AWS_LC_FIPS_failure`), `crypto/internal.h` (callback semantics).
@@ -263,9 +264,9 @@ For a long-running service, the lazy design moves both the KAT's cost and its po
 
 *Implementation:* `include/openssl/ssl.h` (group identifiers), `ssl/ssl_key_share.cc` (`kNamedGroups`, `kHybridGroups`).
 
-The order inside X25519MLKEM768 differs from the other two because of FIPS; the comment in AWS-LC's `kHybridGroups` reads "MLKEM768 is sent first due to FIPS requirements." RFC 10024, section 5, summarises [NIST SP 800-56C Rev. 2](https://csrc.nist.gov/pubs/sp/800/56/c/r2/final) as approving HKDF over two concatenated secrets "with the condition that the first one is computed by a FIPS-approved key-establishment scheme".
+The order inside X25519MLKEM768 differs from the other two because of FIPS; the comment in AWS-LC's `kHybridGroups` reads "MLKEM768 is sent first due to FIPS requirements." RFC 10024, in its section 5 on regulatory context, summarises [NIST SP 800-56C Rev. 2](https://csrc.nist.gov/pubs/sp/800/56/c/r2/final) as approving HKDF over two concatenated secrets "with the condition that the first one is computed by a FIPS-approved key-establishment scheme".
 
-The RFC therefore puts ML-KEM first in X25519MLKEM768, because X25519 is not an approved scheme, and ECDH first in the NIST-curve groups, because certified secp256r1 implementations "will remain more ubiquitous". NIST IR 8547, section 3.2.1, announces that SP 800-56C "will also be updated to reflect that the ordering of Z and T can be reversed". The order matters under the current text and may stop mattering after that revision.
+The RFC therefore puts ML-KEM first in X25519MLKEM768, because X25519 is not an approved scheme, and ECDH first in the NIST-curve groups, because certified secp256r1 implementations "will remain more ubiquitous". NIST IR 8547, in its section 3.2.1 on hybrid key-establishment techniques, announces that SP 800-56C "will also be updated to reflect that the ordering of Z and T can be reversed". The order matters under the current text and may stop mattering after that revision.
 
 Whether a session on the default group counts as FIPS-approved key establishment is answered only in part:
 
@@ -497,11 +498,29 @@ The AWS-LC code at 5.15.0 contains complete ML-KEM and ML-DSA implementations in
 
 One caveat applies to every FIPS claim above. A statement that "AWS-LC is FIPS-validated" covers ML-KEM only for the 3.1.0 module, built and run as its security policy describes: the static or dynamic `bcm.o`, on the tested operational environments, which are Amazon Linux 2023 on Graviton4 and on Intel Xeon Platinum 8375C, in the approved mode the module enters after its self-tests.
 
+The diagram summarises which code line carries which approval: the code lines and the Rust crate on the left, what each one has been approved for in the middle, and what a TLS or Rust caller gets on the right.
+
+```mermaid
+flowchart LR
+    MAIN["AWS-LC 5.15.0 main line<br/>ML-KEM and ML-DSA in the module"] --> NONE["No certificate"]
+    MAIN --> SRC["mlkem-native and mldsa-native v2.0.0"]
+    F3["AWS-LC FIPS 3.1.0<br/>#5298 and #5314, June 2026"] --> KEMOK["ML-KEM-512/768/1024 approved"]
+    F3 --> DSANO["ML-DSA in no certificate"]
+    F4["AWS-LC-FIPS 4.0"] --> INPROC["In process, contents not public"]
+    KEMOK --> TLS["TLS default X25519MLKEM768<br/>ML-KEM half from the certified module"]
+    TLS --> OPEN["Approved session?<br/>no source confirms"]
+    RUST["aws-lc-rs 1.19.0, feature fips"] --> F4
+    RUST --> CTX["ML-DSA with an empty context string"]
+    MAIN -->|"in a FIPS build"| ST["Self-tests: KATs on first use<br/>PCT on every key generation<br/>failure aborts by default"]
+```
+
 ![Mindmap of AWS-LC post-quantum support covering the library, the FIPS 140-3 module and its certificates, the ML-KEM and ML-DSA code, self-tests, TLS 1.3 groups, assurance and the aws-lc-rs Rust API]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-12-04-aws-lc-ml-kem-ml-dsa-fips-library-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the terms the article uses, from the general cryptographic and FIPS vocabulary to the AWS-LC and PQ Code Package names.
 
 | Term | Definition |
 |------|------------|
@@ -522,6 +541,8 @@ One caveat applies to every FIPS claim above. A statement that "AWS-LC is FIPS-v
 | **Context string** | An optional ML-DSA input of up to 255 bytes, signed with the message to separate applications. |
 
 ### Integration Notes
+
+Each row pairs a behaviour of AWS-LC or aws-lc-rs that a caller may not expect with what to do about it.
 
 | Behaviour | What an integrator should do |
 |-----------|------------------------------|
@@ -578,7 +599,7 @@ Not at 4 December 2026. The ML-DSA code is inside the module boundary, has a laz
 
 **Q: Why does X25519MLKEM768 put ML-KEM first when the other two hybrids put ECDH first?**
 
-RFC 10024, section 5, reads SP 800-56C Rev. 2 as requiring the first of two concatenated secrets to come from an approved scheme. X25519 is not one, so ML-KEM-768 comes first and must be certified; in the NIST-curve groups the certified ECDH secret comes first instead. NIST IR 8547 announces a revision of SP 800-56C that will allow either order.
+RFC 10024, in its section on regulatory context (section 5), reads SP 800-56C Rev. 2 as requiring the first of two concatenated secrets to come from an approved scheme. X25519 is not one, so ML-KEM-768 comes first and must be certified; in the NIST-curve groups the certified ECDH secret comes first instead. NIST IR 8547 announces a revision of SP 800-56C that will allow either order.
 
 **Q: Do the ML-KEM self-tests run when the library is loaded?**
 
@@ -635,7 +656,7 @@ The points below were not settled by the sources read for this article.
 
 ### Validation and guidance
 
-- [CMVP certificate #4631](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/4631), [#5298](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5298) and [#5314](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5314), NIST, read 4 December 2026
+- [CMVP certificate #4631](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/4631), [#5298](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5298) and [#5314](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5314), NIST — validated 2023-10-06, 2026-06-03 and 2026-06-05, accessed 2026-12-04
 - [AWS-LC 3 Cryptographic Module (static) security policy](https://github.com/aws/aws-lc/blob/4eecb79328b6dcd58f7b824c44bf332c8acbe5c1/crypto/fipsmodule/policydocs/140sp5314.pdf), version 1.2, 20 May 2026, copy stored in the AWS-LC repository
 - [NIST IR 8547, Transition to Post-Quantum Cryptography Standards](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf), NIST, October 2026
 - [Immediate Actions to Push Toward Post-Quantum](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF), NSA cybersecurity advisory, December 2026

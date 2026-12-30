@@ -1,0 +1,43 @@
+@startuml
+skinparam shadowing false
+skinparam defaultTextAlignment center
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 12
+}
+skinparam ArrowColor #7A5BB5
+title Two ways to prove that a ticket is not in the sealed book
+
+rectangle "Prove that a ticket is **not**\nin the sealed book\n(proof of non-membership)" as Q #E6DDF7
+
+rectangle "Giant sticker album\n(sparse Merkle tree)\none slot for every possible number" as A
+rectangle "Cards that hold hands\n(indexed Merkle tree)\nnumbers linked in order" as C
+
+rectangle "Missing = the ticket's slot is empty" as AE
+rectangle "Missing = one low card and its\nnext number leave a gap around the ticket" as CE
+
+rectangle "Gives: same contents, same seal\nCosts: very tall towers\n(254 levels for Aztec's used-coin codes)" as AC
+rectangle "Gives: short towers, much cheaper\nin secret-keeping proofs (used by Aztec)\nCosts: a search for the low card,\ntwo cards change, the seal depends\non the order of arrival" as CC
+
+rectangle "The checker's rules" as RULES {
+  rectangle "Album: no real sticker\ncan look like an empty slot" as RA #FFFFFF
+  rectangle "Rule 1: strictly smaller,\nnever equal" as R1 #FFFFFF
+  rectangle "Rule 2: refuse\nthe blank card" as R2 #FFFFFF
+  rectangle "Rule 3: always check\nthe seal" as R3 #FFFFFF
+  rectangle "Rule 4: one meaning for\nend of the line" as R4 #FFFFFF
+  rectangle "Rule 5: check against\ntoday's seal" as R5 #FFFFFF
+}
+
+rectangle "One missing check: a ticket that is in the book\npasses as missing, so the same coin can be spent twice\n(double spend)" as F #FDEEEE
+
+Q --> A
+Q --> C
+A --> AE
+C --> CE
+AE --> AC
+CE --> CC
+AC --> RULES
+CC --> RULES
+RULES --> F
+@enduml

@@ -2,6 +2,7 @@
 layout: post
 title: "Post-Quantum Migration Deadlines by Country - What Each Issuer Requires and When"
 date:   2026-12-04
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography post-quantum regulation
@@ -38,7 +39,7 @@ This article relies only on the issuers' own publications up to 4 December 2026:
 
 Some texts are known only through another issuer: OMB M-26-15, EO 14412 and NSM-10 through NIST IR 8547, the G7 call to action through ANSSI's announcement, and the four papers of 30 November 2026 through the NCSC's statement. These are marked where they appear and listed in Gaps. Translations from French and German are the author's. When the article says that an issuer sets no date, it means that none of these publications gives one.
 
-## The issuers at a glance
+## Summary by issuer
 
 The table gives the short answer for each issuer; the sections below quote the wording, and [Milestones side by side](#milestones-side-by-side) has the full comparison.
 
@@ -329,11 +330,39 @@ The issuers agree on the target algorithms and on the order of work, and they di
 - **China.** ICCS is selecting its own algorithms through NGCC and publishes no migration deadline.
 - **For an organisation.** The earliest applicable date governs each system. [The companion article]({{site.url_complet}}/2026/12/04/post-quantum-migration-roadmap-inventory-hybrids-suppliers/) turns these dates into an inventory, an order of work, a choice between hybrid and pure cryptography, parameter sets and supplier requirements.
 
+The diagram summarises the issuers by binding force, from the only dated obligation down to the issuers with no date, and how their dates combine for one system. A dashed arrow marks an acceleration that adds no date.
+
+```mermaid
+flowchart TD
+    D["2 December 2026 statements: accelerate, no new dates"]
+    O["Obligation, OMB M-26-15: US federal HVA and high impact systems, PQ key establishment by 31 Dec 2030, signatures by 31 Dec 2031"]
+    C["Requirement for National Security Systems, CNSA 2.0: ML-KEM-1024 and ML-DSA-87"]
+    N["Schedule for NIST standards, IR 8547: deprecated after 2030, disallowed after 2035"]
+    F["Supervisory recommendation, FINMA: roadmap by mid-2027"]
+    P["Recommendation sheet, Swiss Government PKI: no RSA from 2030, all switched by 2035"]
+    K["Advice, UK NCSC: 2028, 1 January 2031, 2035"]
+    Z["No date: ANSSI hybridation, BACS medium term, China NGCC"]
+    E["The earliest applicable date governs each system"]
+    R["Companion roadmap: inventory, order of work, hybrid or pure, parameter sets, suppliers"]
+    D -.->|"accelerates"| O
+    D -.->|"accelerates"| C
+    O --> E
+    C --> E
+    N --> E
+    F --> E
+    P --> E
+    K --> E
+    Z --> E
+    E --> R
+```
+
 ![Mindmap of post-quantum migration deadlines covering the United States (NIST IR 8547, OMB M-26-15, CNSA 2.0, the December 2026 statements), the UK NCSC milestones, Swiss FINMA, federal cyber-security office and government PKI recommendations, France's ANSSI hybrid position, China's NGCC, and the resulting inventory and roadmap steps]({{site.url_complet}}/assets/article/cryptographie/post-quantum/2026-12-04-post-quantum-migration-deadlines-by-country-mindmap.png)
 
 ## Annex
 
 ### Key Terms
+
+The table defines the policy and algorithm terms the article uses, from the threat model to the names of the issuers' programmes.
 
 | Term | Definition |
 |------|------------|
@@ -414,14 +443,15 @@ The documents read leave these points open; each should be checked before the ar
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
 | EO 14412, OMB M-26-15 and NSM-10 were not read directly; their content comes through NIST IR 8547's summary. | The federal deadlines and their scope are quoted second-hand. | [OMB M-26-15](https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf) and [EO 14412](https://www.govinfo.gov/app/details/DCPD-202600417), URLs as cited in IR 8547. |
-| The CNSA 2.0 transition dates per system category are not in the documents read. | The article gives CNSA 2.0 algorithms but no NSS deadline. | NSA, [*CNSA 2.0 and Quantum Computing FAQ*](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0__FAQ_v2.2.PDF) (October 2026), and [CNSS Policy 15](https://www.cnss.gov/CNSS/issuances/Policies.cfm), both cited by the NSA advisory. The FAQ's URL, as the advisory gives it, keeps a 2022 path and a v2.2 file name. Cloudflare's [*State of the post-quantum Internet in 2025*](https://blog.cloudflare.com/pq-2025) reports CNSA 2.0 deadlines "between 2030 and 2033", which this article did not verify against the NSA. |
+| The CNSA 2.0 transition dates were not in the documents read when the article was written. Checked on 2026-12-29 in the NSA's FAQ (version 2.2, October 2026, p. 17): under CNSS Policy 15, CNSA 2.0 algorithms are required in all new NSS acquisitions by 1 January 2027; NSS equipment and services that cannot support CNSA 2.0 must be phased out by 31 December 2030 unless an exception is granted; CNSA 2.0 is mandated, for full quantum resistance, by 31 December 2031. NSM-10's 2035 goal stays the outer limit. The FAQ says "specific deadlines are dependent on equipment type" (p. 9) but lists none, and it gives no 2033 date, so Cloudflare's "between 2030 and 2033" is not what version 2.2 states. | NSS now have three dates, all earlier than NIST's 2035 disallowance; the earliest applicable date still governs each system. | NSA, [*CNSA 2.0 and Quantum Computing FAQ*](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0__FAQ_v2.2.PDF), U/OO/6072712-26, version 2.2, October 2026, p. 17, accessed 2026-12-29 (the server refuses automated requests; the URL, as the advisory gives it, keeps a 2022 path and a v2.2 file name); [CNSS Policy 15](https://www.cnss.gov/CNSS/issuances/Policies.cfm), cited by the NSA advisory. Cloudflare's [*State of the post-quantum Internet in 2025*](https://blog.cloudflare.com/pq-2025) is the source of the 2030 to 2033 figure. |
+| The section "From deadlines to a roadmap" says a hybrid TLS 1.3 key exchange "is accepted by every issuer that addresses hybrid TLS, provided its parameters meet the strictest regime that applies". Checked on 2026-12-29, this does not hold for CNSA 2.0. The NSA's CNSA 2.0 profile for TLS 1.3, cited by the NSA advisory as its reference [4], requires ML-KEM-1024 (group `0x0202`) and states that "Any algorithm other than ML-KEM-1024 offered by the client MUST NOT be accepted by a CNSA TLS server establishing a CNSA-compliant connection" (section 7.2.1). The FAQ (p. 28) says that "only the hybrid solution identified by NSA would be considered 'CNSA 2.0 compliant'", and the one public-key case it names is IKEv2, not TLS (p. 29). | For National Security Systems no RFC 10024 hybrid group, `SecP384r1MLKEM1024` included, is CNSA 2.0 compliant in TLS 1.3; the advisory's RFC 10024 sentence is configuration advice for whoever needs a hybrid. | A. Becker, M. Jenkins (NSA), [*CNSA Suite 2.0 Profile for TLS 1.3*](https://datatracker.ietf.org/doc/draft-becker-cnsa2-tls-profile/), draft-becker-cnsa2-tls-profile-07, Informational Internet-Draft, 6 December 2026, accessed 2026-12-29; NSA, *CNSA 2.0 and Quantum Computing FAQ*, version 2.2, pp. 28-29. |
 | No agency names the cryptography affected by the discoveries that "American SI companies" disclosed in December 2026, nor says whether they relate to the 30 November lattice papers. | Claims that a specific curve or RSA size is broken would be speculation. | Later NSA, CISA and NIST publications. |
 | IR 8547 defines legacy use but does not say whether it applies to quantum-vulnerable algorithms after 2035. | Verifying old signatures or decrypting archives after 2035 may or may not be allowed. | The revision of SP 800-131A that IR 8547 announces ([Rev. 3 initial public draft](https://csrc.nist.gov/pubs/sp/800/131/a/r3/ipd), cited by IR 8547). |
 | How IR 8547 binds non-federal organisations is inferred (FIPS 140 validation, contracts), not stated in the report. | The article's statement on private companies is an inference. | SP 800-131A revision; sector regulators' rules. |
 | The Swiss Government PKI documents do not say whom they bind, on what legal basis, or which systems rely on the PKI, and carry no date in their text ("February 2026" is when they were online). | Whether their 2030 and 2035 dates concern a given organisation, and how firm they are. | FOITT/BIT Swiss Government PKI publications. |
 | No NCSC text says whether "by 2028" and "by 2035" mean the start or the end of the year. | The chart draws them as one-year bars. | NCSC [migration timelines](https://www.ncsc.gov.uk/guidance/pqc-migration-timelines). |
 | Whether ANSSI issued the security visas for hybrid post-quantum products it expected in 2024–2025 is not reported. | France's practical progress is unknown. | ANSSI's lists of evaluated products. |
-| The NSA advisory does not explain why RSA-3072 or P-384 is the base size for post-quantum roots. | The article reads it as a minimum for classical roots during the transition, which is an interpretation. | Later NSA guidance; the CNSA 2.0 FAQ. |
+| The NSA advisory does not explain why RSA-3072 or P-384 is the base size for post-quantum roots. The FAQ (version 2.2, p. 24) gives the classical rule behind it: since CNSS Policy 15 of 2025 revoked the exemptions for small curves, "compliant devices should be using either Curve P-384, RSA with at least a 3072-bit modulus, or an NSA-approved alternative" (checked on 2026-12-29). | The article's reading, a minimum for classical roots during the transition, matches that rule; why roots in particular are singled out is still not explained. | NSA, [*CNSA 2.0 and Quantum Computing FAQ*](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0__FAQ_v2.2.PDF), version 2.2, October 2026, p. 24, accessed 2026-12-29. |
 | ANSSI's 2022 position, to which the 2023 text is an addendum and which sets the three-phase roadmap for security visas, was not read. | France's "no dated deadline" rests partly on an unread base document. | ANSSI's 2022 position on the migration to post-quantum cryptography. |
 | The four papers of 30 November 2026 are known only through the NCSC's statement. | Their scope is described second-hand. | The papers themselves. |
 | That RSA-2048 provides 112 bits of security is general knowledge, not checked against SP 800-57 for this article. | The RSA-2048 FAQ depends on it. | [SP 800-57 Part 1](https://doi.org/10.6028/NIST.SP.800-57pt1r5), comparable-strength table. |
@@ -497,5 +527,4 @@ The documents read leave these points open; each should be checked before the ar
 - [Post-Quantum Cryptography on Blockchains — Where Bitcoin, Ethereum, Solana and Others Stand in 2026]({{site.url_complet}}/2026/10/29/post-quantum-cryptography-blockchains/)
 - [ML-KEM — The Module-Lattice Key-Encapsulation Standard (FIPS 203)]({{site.url_complet}}/2026/06/29/ml-kem-fips-203-post-quantum-key-encapsulation/)
 - [ML-DSA — The Module-Lattice Digital Signature Standard (FIPS 204)]({{site.url_complet}}/2026/06/29/ml-dsa-fips-204-post-quantum-signatures/)
-- [TLS 1.3 - Overview]({{site.url_complet}}/2024/11/04/TLS1.3-overview/)
 - [AWS-LC Post-Quantum Support - How ML-KEM and ML-DSA Fit in a FIPS 140-3 Module]({{site.url_complet}}/2026/12/04/aws-lc-ml-kem-ml-dsa-fips-library/)

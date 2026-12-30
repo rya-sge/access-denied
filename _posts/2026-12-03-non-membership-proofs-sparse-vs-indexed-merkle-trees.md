@@ -2,7 +2,7 @@
 layout: post
 title: "Proving That Something Is Not There - Sparse vs Indexed Merkle Trees"
 date:   2026-12-03
-last_modified_at: 2026-12-06
+last_modified_at: 2026-12-29
 lang: en
 locale: en-GB
 categories: cryptography ZKP aztec
@@ -91,7 +91,7 @@ The paper's own encoding, in section 5.2, keeps the same constant across updates
 
 ### Worked example: a sparse tree of depth 8
 
-The script `nonmembership.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees) builds a sparse tree of depth 8 with SHA-256. Key `k` (0 to 255) sits at leaf index `k`. A stored leaf is `SHA-256(0x00 || k || value)`, an empty leaf is 32 zero bytes, and an inner node is `SHA-256(0x01 || left || right)`. It stores keys 3, 77 and 200.
+The script `nonmembership.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees) builds a sparse tree of depth 8 with SHA-256. Key `k` (0 to 255) sits at leaf index `k`. A stored leaf is `SHA-256(0x00 || k || value)`, an empty leaf is 32 zero bytes, and an inner node is `SHA-256(0x01 || left || right)`. It stores keys 3, 77 and 200.
 
 The proof that key 100 is absent is an inclusion proof of the empty leaf at index 100. In binary, 100 is `01100100`. Reading from the root, the path goes left (bit 0), then right twice, then down through a subtree that holds no key.
 
@@ -382,6 +382,8 @@ flowchart TD
 
 ### Key Terms
 
+The table defines the terms this article uses for both tree designs and for Aztec's implementation.
+
 | Term | Definition |
 |------|------------|
 | **Proof of non-membership** | A proof that a key is not in the set committed to by a root. |
@@ -466,6 +468,7 @@ The sources leave these points open:
 
 | Gap | Why it matters | What to read or verify |
 |-----|----------------|------------------------|
+| The worked example's table gives the compressed proof as "bitmap `11100000` and 3 siblings, 96 bytes". The 96 bytes are the three 32-byte siblings only, as the script's line `bitmap 11100000 + 3 x 32 = 96 bytes` shows; with the one-byte bitmap of this 8-level tree the proof is 97 bytes. | The plain-language companion gives 97 bytes for the same proof, and a reader comparing the two sees two totals. For a 256-level tree the bitmap alone takes 32 bytes. | `compress` in `nonmembership.py` in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees) and the [plain-language companion]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/#a-small-album-to-try). |
 | The Aztec documentation gives a depth of 32 and the code a height of 42. | The documentation's hash counts (8x, 327 hashes) are for depth 32, not for the deployed height. | `constants.nr` at the commit in use; recount with height 42. |
 | The documentation's breakdown of the batch cost (4 × (32 + 32) + 67) gives 323, not the 327 it states, and "~67" is approximate. | The exact batch cost is not known from the sources. | The base rollup circuit's hash count for a nullifier batch. |
 | The initial size of Aztec's deployed trees is not confirmed. A comment in `public_data_tree_leaf_preimage.nr` gives 128 for the public data tree, and the world-state code in the `labs` submodule sets the nullifier tree's initial size to `2 * MAX_NULLIFIERS_PER_TX`, that is 128. Whether the deployed node uses that code was not checked. | The worked example uses two padding leaves, the library's minimum, as a reduced version. | `labs/yarn-project/world-state/src/world-state-db/merkle_tree_db.ts` and the node's genesis configuration. |
@@ -489,7 +492,7 @@ The sources leave these points open:
   - `data/storage_read.nr` (public data reads);
   - `constants.nr` (tree heights, lines 38-40);
   - and `barretenberg/cpp/src/barretenberg/crypto/merkle_tree/indexed_tree/content_addressed_indexed_tree.hpp` (genesis padding leaves).
-- Verification code: `nonmembership.py` and its output in the [verification directory](https://github.com/rya-sge/access-denied/tree/main/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees) (25 checks, Python standard library).
+- Verification code: `nonmembership.py` and its output in the [verification directory](https://github.com/rya-sge/access-denied/tree/master/verification/non-membership-proofs-sparse-vs-indexed-merkle-trees) (25 checks, Python standard library).
 
 ### Related articles
 
@@ -497,9 +500,5 @@ The sources leave these points open:
 - [How Certificate Transparency and Sigstore Keep a Log Honest]({{site.url_complet}}/2026/12/02/certificate-transparency-sigstore-log-honesty/)
 - [Reading Ethereum State Without Trusting the RPC - eth_getProof Step by Step]({{site.url_complet}}/2026/12/02/eth-getproof-state-verification-step-by-step/)
 - [How Aztec Works — Private Execution, Notes and Nullifiers]({{site.url_complet}}/2026/09/08/how-aztec-works-private-execution-model/)
-- [Poseidon Hash Function - Overview]({{site.url_complet}}/2025/05/27/poseidon-hash-function-overview/)
-- [Zero-Knowledge Proof Vulnerabilities — A Technical Classification]({{site.url_complet}}/2026/06/19/zkp-vulnerability-taxonomy/)
-- [Merkle Patricia Forestry on Cardano]({{site.url_complet}}/2026/08/28/merkle-patricia-forestry-cardano/)
 - [Proving Something Is Not There, Explained Like I'm Ten — Sticker Albums and Cards That Hold Hands]({{site.url_complet}}/2026/12/03/proving-absence-merkle-trees-eli10/)
-- [CVE-2012-2459 - How Bitcoin's Merkle Tree Let Two Blocks Share One Hash]({{site.url_complet}}/2026/12/03/bitcoin-cve-2012-2459-merkle-duplicate-leaf/)
-- [Partial Notes on Aztec — Deferred Completion and Private DeFi Composability]({{site.url_complet}}/2026/09/09/aztec-partial-notes-private-defi-composability/)
+- [Merkle Tree Variants - What Each Design Changes and Why]({{site.url_complet}}/2026/12/03/merkle-tree-variants-glossary/)

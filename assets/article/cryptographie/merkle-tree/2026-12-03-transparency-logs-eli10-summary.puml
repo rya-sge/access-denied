@@ -1,0 +1,46 @@
+@startuml
+title What each tool of the public notebook catches
+skinparam shadowing false
+left to right direction
+skinparam rectangle {
+  BackgroundColor #F3EEFB
+  BorderColor #7A5BB5
+  RoundCorner 12
+}
+skinparam note {
+  BackgroundColor #FFF4D6
+  BorderColor #B58A1E
+}
+skinparam ArrowColor #7A5BB5
+
+rectangle "Keeper of the public notebook\n(log operator)" as K #7A5BB5;text:white
+
+rectangle "Claims a page is inside\nwhen it is not" as T1 #FDEEEE
+rectangle "Secretly changes\nan old page" as T2 #FDEEEE
+rectangle "Signs two top codes\nthat do not join" as T3 #FDEEEE
+rectangle "Shows a second notebook\nto one victim" as T4 #FDEEEE
+rectangle "Writes a wrong card\nwithout cheating" as T5 #FDEEEE
+
+rectangle "The receipt does not rebuild\nthe published top code\n(inclusion proof)" as F1
+rectangle "No growth proof joins\nyesterday's top code to today's\n(consistency proof)" as F2
+rectangle "Both signed notes carry\nthe keeper's own stamp\n(checkpoint)" as F3
+rectangle "Witnesses that stamped notebook A\nrefuse to stamp notebook B\n(cosignatures and a quorum)" as F4
+rectangle "The bakery reads the pages\nand spots the card\n(monitor)" as F5
+
+K --> T1
+K --> T2
+K --> T3
+K --> T4
+K --> T5
+T1 --> F1 : caught by
+T2 --> F2 : caught by
+T3 --> F3 : caught by
+T4 --> F4 : caught by
+T5 --> F5 : caught by
+
+note right of F4
+  Works while any two sets of stamps
+  the checker accepts share
+  at least one honest witness
+end note
+@enduml
